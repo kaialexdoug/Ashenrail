@@ -11,7 +11,7 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public class NetworkPacket {
-    private static final String PROTOCOL_VERSION = "5";
+    private static final String PROTOCOL_VERSION = "6";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(AshenRail.MODID, "main"),
@@ -145,6 +145,32 @@ public class NetworkPacket {
                                 player.displayClientMessage(Component.translatable("message.ashenrail.power.none"), true);
                             } else {
                                 trainCar.switchPower(!trainCar.isPowered());
+                            }
+                        }
+                    });
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                LightRequest.class,
+                LightRequest::write,
+                LightRequest::read,
+                (message, context) -> {
+                    context.get().enqueueWork(() -> {
+                        ServerPlayer player = context.get().getSender();
+
+                        // anyone riding a train can reach the light switch of the car they are
+                        // in, and can set the switches of all its cars
+                        if (player != null && player.getVehicle() instanceof TrainCar trainCar) {
+                            if (message.wholeTrain) {
+                                if (message.mode != null) trainCar.switchTrainInteriorLights(message.mode);
+                            } else if (message.mode != null) {
+                                trainCar.switchInteriorLights(message.mode);
+                            } else {
+                                // thrown over: off if the lamps are lit, on if they are not
+                                trainCar.switchInteriorLights(trainCar.areInteriorLightsOn() ? LightMode.OFF : LightMode.ON);
                             }
                         }
                     });

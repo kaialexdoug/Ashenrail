@@ -33,12 +33,19 @@ public class ElectricLocomotiveModel<T extends Entity> extends EntityModel<T> {
 	// the two small red tail lamps of each end
 	private final ModelPart tailFront;
 	private final ModelPart tailRear;
+	// what is inside the two cabs, which is drawn lit while their lights are on (see
+	// InteriorLights)
+	private final ModelPart inside;
+	private final ModelPart glow;
+	private final ModelPart lightsInside;
 
 	// The end facing the way the locomotive is set to drive shows its white lamps, and the
 	// other end its red ones - while the locomotive is switched on. Switched off, it is dark.
 	// (The item is drawn with the lamps of a locomotive that is switched on.)
 	private boolean drivingBackwards = false;
 	private boolean powered = true;
+	// (the item is drawn with the lights in its cabs off)
+	private boolean interiorLit = false;
 
 	public ElectricLocomotiveModel(ModelPart root) {
 		this.bogieFront = root.getChild("bogie_front");
@@ -56,6 +63,9 @@ public class ElectricLocomotiveModel<T extends Entity> extends EntityModel<T> {
 		this.lightsRear = this.wholebody.getChild("lights_rear");
 		this.tailFront = this.wholebody.getChild("tail_front");
 		this.tailRear = this.wholebody.getChild("tail_rear");
+		this.inside = this.wholebody.getChild("inside");
+		this.glow = this.wholebody.getChild("glow");
+		this.lightsInside = this.wholebody.getChild("lights_inside");
 	}
 
 	@Override
@@ -83,6 +93,7 @@ public class ElectricLocomotiveModel<T extends Entity> extends EntityModel<T> {
 
 		this.drivingBackwards = trainCar.isReversed();
 		this.powered = trainCar.isPowered();
+		this.interiorLit = trainCar.areInteriorLightsOn();
 	}
 
 	@Override
@@ -93,11 +104,17 @@ public class ElectricLocomotiveModel<T extends Entity> extends EntityModel<T> {
 		this.couplerfront.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
 		this.couplerback.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
 
-		// Draw the body without its lamps (skipDraw only suppresses a part's own cubes).
+		// Draw the body without its lamps (skipDraw only suppresses a part's own cubes), and
+		// without what is inside the cabs.
 		ModelPart[] lamps = {this.lightsFront, this.lightsRear, this.tailFront, this.tailRear};
 		for (ModelPart lamp : lamps) lamp.skipDraw = true;
+		InteriorLights.hide(this.inside, this.glow, this.lightsInside);
 		this.wholebody.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
 		for (ModelPart lamp : lamps) lamp.skipDraw = false;
+
+		// the inside of the cabs, lit or not
+		InteriorLights.draw(poseStack, vertexConsumer, this.wholebody, this.inside, this.glow, this.lightsInside, this.interiorLit,
+				packedLight, packedOverlay, red, green, blue, alpha);
 
 		// the leading end: white lamps on, red ones off. the trailing end: the other way round.
 		renderLights(poseStack, vertexConsumer, this.lightsFront, this.powered && !this.drivingBackwards, packedLight, packedOverlay, red, green, blue, alpha);

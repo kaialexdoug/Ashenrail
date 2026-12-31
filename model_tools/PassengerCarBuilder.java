@@ -178,18 +178,24 @@ public class PassengerCarBuilder {
     static final double WINDOW_HALF = 4.0;
     static final double WINDOW_LOW = 26.0, WINDOW_HIGH = 34.0;
 
-    // The three seats, one behind the other down the middle of the car, all facing its front:
-    // the middle of each, the front one first. Each is beside a window, so that the passengers
-    // can be seen in them. (There is no seat beside the front window: a sitting passenger's
-    // legs would reach through the end wall. That end is where one gets in.)
-    static final double[] SEAT_Z = {7.0, -7.0, -21.0};
+    // The four seats, one behind the other down the middle of the car, all facing its front:
+    // the middle of each, the front one first. They are as far forward as they can be: a
+    // sitting passenger's legs reach 11 pixels ahead, and stop just short of the front wall and
+    // of the back of the seat ahead. That puts each passenger a little behind the middle of a
+    // window.
+    static final double[] SEAT_Z = {18.0, 4.0, -10.0, -24.0};
     // the game puts a sitting player's feet this high (the same as the locomotives)
     static final double SEAT_HEIGHT = 0.4;
 
-    // the two poles to hold on to, by the way in: this far from the middle of the car to each
-    // side, and this far ahead of it
-    static final double POLE_X = 7.0;
-    static final double POLE_Z = 14.0;
+    // The lamps on the ceiling: the middle of each, the front one first. Each is a little
+    // ahead of a seat - over the knees of whoever sits there, and clear of their head, which
+    // reaches the ceiling.
+    static final double[] LAMP_Z = {25.0, 11.0, -3.0, -17.0};
+
+    // The lining: what the inside of the car looks like while its lights are on. It is the
+    // walls, the floor and the ceiling over again, this far inside them, and the game draws it
+    // lit (see InteriorLights in the mod). While the lights are off it is not drawn at all.
+    static final double LINING = 0.25;
 
     static void build() {
         // --- the bogies. each is its own part so it can follow the track by itself, and each
@@ -263,18 +269,26 @@ public class PassengerCarBuilder {
         box(body, "roof", "roof", -12.0, WALL_TOP, -31.0, 12.0, ROOF_TOP, 31.0);
         box(body, "raised", "raised", -RAISED_X, ROOF_TOP, -RAISED_END, RAISED_X, RAISED_TOP, RAISED_END);
 
+        // What is inside the car is in three parts of its own, so that the game can draw it lit
+        // while the car's lights are on: what stands in it, its lining, and its lamps.
+
         // inside: the seats. each is the locomotives' stool with a back to lean on, and its
         // cushions are the colour of the car.
+        Part inside = part("inside", body, 0.0, 0.0, 0.0);
         for (double seat : SEAT_Z) {
-            box(body, "seatpost", "seatpost", -1.0, FLOOR_H, seat - 1.0, 1.0, 16.0, seat + 1.0);
-            box(body, "seat", "seat", -3.0, 16.0, seat - 3.0, 3.0, 18.0, seat + 3.0);
-            box(body, "seatback", "seatback", -3.0, 18.0, seat - 3.0, 3.0, 28.0, seat - 2.0);
+            box(inside, "seatpost", "seatpost", -1.0, FLOOR_H, seat - 1.0, 1.0, 16.0, seat + 1.0);
+            box(inside, "seat", "seat", -3.0, 16.0, seat - 3.0, 3.0, 18.0, seat + 3.0);
+            box(inside, "seatback", "seatback", -3.0, 18.0, seat - 3.0, 3.0, 28.0, seat - 2.0);
         }
-        // ... and a pole to hold on to, on each side of the way in
-        for (int side = -1; side <= 1; side += 2) {
-            box(body, "pole", "pole",
-                    side > 0 ? POLE_X : -POLE_X - 1.0, FLOOR_H, POLE_Z,
-                    side > 0 ? POLE_X + 1.0 : -POLE_X, WALL_TOP, POLE_Z + 1.0);
+
+        // the lining (see LINING)
+        Part glow = part("glow", body, 0.0, 0.0, 0.0);
+        box(glow, "lining", "lining", -BODY_X, FLOOR_H, -BODY_END, BODY_X, WALL_TOP, BODY_END).inflate = -LINING;
+
+        // the lamps: a flat fitting on the ceiling over each seat
+        Part lamps = part("lights_inside", body, 0.0, 0.0, 0.0);
+        for (double lamp : LAMP_Z) {
+            box(lamps, "ceilinglamp", "ceilinglamp", -2.0, WALL_TOP - 1.0, lamp - 1.0, 2.0, WALL_TOP, lamp + 1.0).inflate = -0.02;
         }
 
         for (int end = -1; end <= 1; end += 2) {
@@ -396,6 +410,18 @@ public class PassengerCarBuilder {
         return shade(PAINT, level, a, b, 5);
     }
 
+    // one pixel of the floor: boards laid along the car
+    static int floorBoard(int ix, int iz) {
+        if (Math.floorMod(ix + 1, 4) == 0) return solid(FLOOR[3]);                            // between two boards
+        if (Math.floorMod(iz + Math.floorDiv(ix + 1, 4) * 9, 20) == 0) return solid(FLOOR[3]);   // where a board ends
+        return shade(FLOOR, 1, ix, iz, 14);
+    }
+
+    // one pixel of the ceiling
+    static int ceiling(int ix, int iz) {
+        return shade(DARK, 4, ix, iz, 21);
+    }
+
     // one pixel of a side wall: paint along its foot, bare iron above it, and four windows
     static int wallSide(int iz, int ih, double z, double h) {
         if (h < PAINT_TOP) return painted(iz, ih);
@@ -469,10 +495,7 @@ public class PassengerCarBuilder {
                 if (top) {
                     // the ledge outside the walls
                     if (Math.abs(x) >= BODY_X) return calm(DARK, 1, ix, iz, 15);
-                    // the floor: boards laid along the car
-                    if (Math.floorMod(ix + 1, 4) == 0) return solid(FLOOR[3]);                            // between two boards
-                    if (Math.floorMod(iz + Math.floorDiv(ix + 1, 4) * 9, 20) == 0) return solid(FLOOR[3]);   // where a board ends
-                    return shade(FLOOR, 1, ix, iz, 14);
+                    return floorBoard(ix, iz);
                 }
                 if (face == Face.UP) return shade(DARK, 4, ix, iz, 15);
                 if (end) return CLEAR;                                           // behind the beams
@@ -491,13 +514,10 @@ public class PassengerCarBuilder {
             case "roof": {
                 if (top) return calm(DARK, Math.abs(x) >= 11.0 || Math.abs(z) >= 30.0 ? 0 : 1, ix, iz, 18);
                 if (face == Face.UP) {
-                    // its underside: the eaves outside the walls, and inside them the ceiling,
-                    // with three lamps along the middle
+                    // its underside: the eaves outside the walls, and inside them the ceiling
+                    // (the lamps on it are boxes of their own)
                     if (Math.abs(x) >= BODY_X || Math.abs(z) >= BODY_END) return shade(DARK, 3, ix, iz, 20);
-                    double fromLamp = Math.min(Math.abs(z), Math.abs(Math.abs(z) - 14.0));
-                    if (Math.abs(x) < 1.0 && fromLamp < 1.0) return solid(LAMP[1]);
-                    if (Math.abs(x) < 2.0 && fromLamp < 2.0) return solid(DARK[1]);
-                    return shade(DARK, 4, ix, iz, 21);
+                    return ceiling(ix, iz);
                 }
                 return calm(DARK, ih == 37 ? 0 : 1, side ? iz : ix, ih, 22);
             }
@@ -556,11 +576,22 @@ public class PassengerCarBuilder {
                 return shade(DARK, ih == 27 ? 1 : 2, side ? iz : ix, ih, 49);
             }
 
-            case "pole":
-                // (its two ends are on the floor and under the roof)
-                if (top || face == Face.UP) return CLEAR;
-                if (ih == 14 || ih == 35) return solid(IRON[4]);                 // its collars
-                return calm(IRON, 1, side ? iz : ix, ih, 58);
+            case "lining": {
+                // The inside of the car over again, for when its lights are on (see LINING):
+                // its walls are the shell's, its floor the frame's boards, and its ceiling the
+                // underside of the roof.
+                if (top) return ceiling(ix, iz);
+                if (face == Face.UP) return floorBoard(ix, iz);
+                return end ? wallEnd(ix, ih, x, h) : wallSide(iz, ih, z, h);
+            }
+
+            case "ceilinglamp": {
+                // a flat lamp: a pane of glass, brightest in the middle, in an iron rim. (Its
+                // back is on the ceiling.)
+                if (top) return CLEAR;
+                if (face == Face.UP) return solid(LAMP[Math.abs(x) < 1.0 ? 0 : 1]);
+                return solid(IRON[3]);
+            }
 
             case "bogie": {
                 if (top || face == Face.UP) return shade(DARK, 4, ix, iz, 27);
@@ -867,7 +898,7 @@ public class PassengerCarBuilder {
     }
 
     // the parts of the outside that a cutaway view leaves out, to show the seats
-    static final List<String> SHELL = List.of("shell", "roof", "raised");
+    static final List<String> SHELL = List.of("shell", "roof", "raised", "lining");
 
     static void draw(Canvas canvas, BufferedImage texture, View view, boolean shaded) {
         draw(canvas, texture, view, shaded, false);

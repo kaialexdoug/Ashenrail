@@ -9,8 +9,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 
-// How the iron passenger car moves. The boxes themselves are in IronPassengerCarParts, which
-// is written by model_tools/PassengerCarBuilder.java.
+// How the iron passenger car moves, and how it is lit inside. The boxes themselves are in
+// IronPassengerCarParts, which is written by model_tools/PassengerCarBuilder.java.
 public class IronPassengerCarModel<T extends Entity> extends EntityModel<T> {
 	public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(new ResourceLocation(AshenRail.MODID, "iron_passenger_car"), "main");
 
@@ -21,6 +21,13 @@ public class IronPassengerCarModel<T extends Entity> extends EntityModel<T> {
 	private final ModelPart couplerfront;
 	private final ModelPart couplerback;
 	private final ModelPart wholebody;
+	// what is inside the car, which is drawn lit while its lights are on (see InteriorLights)
+	private final ModelPart inside;
+	private final ModelPart glow;
+	private final ModelPart lightsInside;
+
+	// (the item is drawn with its lights off)
+	private boolean interiorLit = false;
 
 	public IronPassengerCarModel(ModelPart root) {
 		this.bogieFront = root.getChild("bogie_front");
@@ -34,6 +41,9 @@ public class IronPassengerCarModel<T extends Entity> extends EntityModel<T> {
 		this.couplerfront = root.getChild("couplerfront");
 		this.couplerback = root.getChild("couplerback");
 		this.wholebody = root.getChild("wholebody");
+		this.inside = this.wholebody.getChild("inside");
+		this.glow = this.wholebody.getChild("glow");
+		this.lightsInside = this.wholebody.getChild("lights_inside");
 	}
 
 	@Override
@@ -58,6 +68,8 @@ public class IronPassengerCarModel<T extends Entity> extends EntityModel<T> {
 		// each coupler turns toward the coupler it holds
 		TrainCarRenderer.poseCoupler(this.couplerfront, trainCar, true, partialTicks);
 		TrainCarRenderer.poseCoupler(this.couplerback, trainCar, false, partialTicks);
+
+		this.interiorLit = trainCar.areInteriorLightsOn();
 	}
 
 	@Override
@@ -67,6 +79,11 @@ public class IronPassengerCarModel<T extends Entity> extends EntityModel<T> {
 		this.underframe.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
 		this.couplerfront.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
 		this.couplerback.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
+
+		// the body without what is inside it, and then that, lit or not
+		InteriorLights.hide(this.inside, this.glow, this.lightsInside);
 		this.wholebody.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
+		InteriorLights.draw(poseStack, vertexConsumer, this.wholebody, this.inside, this.glow, this.lightsInside, this.interiorLit,
+				packedLight, packedOverlay, red, green, blue, alpha);
 	}
 }

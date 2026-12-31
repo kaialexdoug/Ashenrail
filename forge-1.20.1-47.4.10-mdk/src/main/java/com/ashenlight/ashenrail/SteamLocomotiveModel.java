@@ -36,9 +36,15 @@ public class SteamLocomotiveModel<T extends Entity> extends EntityModel<T> {
 	private final ModelPart wholebody;
 	private final ModelPart headlight;
 	private final ModelPart headlightbulb;
+	// what is inside the cab, which is drawn lit while its light is on (see InteriorLights)
+	private final ModelPart inside;
+	private final ModelPart glow;
+	private final ModelPart lightsInside;
 
 	// The headlight is lit while the locomotive is switched on. (The item is drawn with it lit.)
 	private boolean powered = true;
+	// (the item is drawn with the light in its cab off)
+	private boolean interiorLit = false;
 	// how dark it is drawn while it is off (1 = as bright as the rest of the locomotive)
 	private static final float UNLIT_LAMP = 0.4f;
 
@@ -56,6 +62,9 @@ public class SteamLocomotiveModel<T extends Entity> extends EntityModel<T> {
 		this.wholebody = root.getChild("wholebody");
 		this.headlight = this.wholebody.getChild("headlight");
 		this.headlightbulb = this.headlight.getChild("headlightbulb");
+		this.inside = this.wholebody.getChild("inside");
+		this.glow = this.wholebody.getChild("glow");
+		this.lightsInside = this.wholebody.getChild("lights_inside");
 	}
 
 	@Override
@@ -98,6 +107,7 @@ public class SteamLocomotiveModel<T extends Entity> extends EntityModel<T> {
 		TrainCarRenderer.poseCoupler(this.couplerback, trainCar, false, partialTicks);
 
 		this.powered = trainCar.isPowered();
+		this.interiorLit = trainCar.areInteriorLightsOn();
 	}
 
 	@Override
@@ -106,10 +116,16 @@ public class SteamLocomotiveModel<T extends Entity> extends EntityModel<T> {
 		bogieRear.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
 		underside.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
 
-		// Draw the body without the bulb (skipDraw only suppresses the bulb's own cubes).
+		// Draw the body without the bulb (skipDraw only suppresses the bulb's own cubes), and
+		// without what is inside the cab.
 		headlightbulb.skipDraw = true;
+		InteriorLights.hide(this.inside, this.glow, this.lightsInside);
 		wholebody.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
 		headlightbulb.skipDraw = false;
+
+		// the inside of the cab, lit or not
+		InteriorLights.draw(poseStack, vertexConsumer, this.wholebody, this.inside, this.glow, this.lightsInside, this.interiorLit,
+				packedLight, packedOverlay, red, green, blue, alpha);
 
 		// Draw the bulb on its own, re-applying its ancestors' transforms: at full brightness
 		// while it is lit, so that it glows in the dark, and darker than it is painted while

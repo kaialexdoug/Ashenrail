@@ -84,6 +84,12 @@ public class TrainCar extends Entity {
 
     // which dye colour the car is painted (see "colour" below)
     private static final EntityDataAccessor<Integer> COLOR = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.INT);
+    // whether the lights inside it are on (see "the lights inside" below)
+    private static final EntityDataAccessor<Boolean> INTERIOR_LIGHTS = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.BOOLEAN);
+    // how its light switch is set: off, on or auto (the number of a LightMode)
+    private static final EntityDataAccessor<Byte> INTERIOR_LIGHT_MODE = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.BYTE);
+    // how the light switches of its whole train are set (see getTrainLights)
+    private static final EntityDataAccessor<Byte> TRAIN_LIGHTS = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.BYTE);
     // whether its horn is sounding (see "the horn" below)
     private static final EntityDataAccessor<Boolean> HORN = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.BOOLEAN);
     // whether a locomotive is switched on (see "the power switch" below)
@@ -119,6 +125,9 @@ public class TrainCar extends Entity {
         this.entityData.define(LEVER, 0);
         this.entityData.define(BRAKING, 0.0f);
         this.entityData.define(COLOR, this.getPlainColor() == null ? 0 : this.getPlainColor().getId());
+        this.entityData.define(INTERIOR_LIGHTS, false);
+        this.entityData.define(INTERIOR_LIGHT_MODE, LightMode.OFF.id());
+        this.entityData.define(TRAIN_LIGHTS, (byte) TRAIN_LIGHTS_NONE);
         this.entityData.define(HORN, false);
         this.entityData.define(POWERED, false);
         this.entityData.define(SUPPLIED, true);
@@ -146,6 +155,7 @@ public class TrainCar extends Entity {
         if (this.getPlainColor() != null && compoundTag.contains("Color", Tag.TAG_STRING)) {
             this.setColor(DyeColor.byName(compoundTag.getString("Color"), this.getPlainColor()));
         }
+        this.setInteriorLightMode(LightMode.byId(compoundTag.getByte("InteriorLights")));
 
         this.riderSeats.clear();
         ListTag seats = compoundTag.getList("Seats", Tag.TAG_COMPOUND);
@@ -206,6 +216,7 @@ public class TrainCar extends Entity {
         }
 
         if (this.getPlainColor() != null) compoundTag.putString("Color", this.getColor().getName());
+        if (this.hasInteriorLights()) compoundTag.putByte("InteriorLights", this.getInteriorLightMode().id());
 
         if (this.frontReleased) compoundTag.putBoolean("FrontReleased", true);
         if (this.rearReleased) compoundTag.putBoolean("RearReleased", true);
@@ -359,6 +370,148 @@ public class TrainCar extends Entity {
     // the name of a car in a colour: of its item, and of its texture
     public static String coloredId(String car, DyeColor color, DyeColor plain) {
         return color == plain ? car : color.getName() + "_" + car;
+    }
+
+    // ---- the lights inside ----------------------------------------------------------------
+    //
+    // A car with a room in it - a locomotive's cab, a passenger car - has lamps on its ceiling.
+    // Anyone riding it can set its light switch in the train menu: on, off, or auto, which
+    // leaves the lamps to the daylight - they come on when it gets dark round the car, at night
+    // or in a tunnel, and go out when it is light again. The menu can also set the switch of
+    // every car of the train at once. In a car that has no power switch, the power key throws
+    // the switch over as well. The lights have nothing to do with the power switch, or with
+    // live track: they work wherever the car stands. They are off when a car is put on the
+    // track. The server keeps the switch and says whether the lamps are lit, and clients are
+    // told both, and how the switches of the whole train are set: they draw the inside of the
+    // car lit (see InteriorLights), and show the switches in the menu.
+
+    public boolean hasInteriorLights() {
+        return false;
+    }
+
+    // whether the lamps are lit now
+    public boolean areInteriorLightsOn() {
+        return this.entityData.get(INTERIOR_LIGHTS);
+    }
+
+    public LightMode getInteriorLightMode() {
+        return LightMode.byId(this.entityData.get(INTERIOR_LIGHT_MODE));
+    }
+
+    // server: sets the switch. On auto the lamps are lit or not by how dark it is now. (A car
+    // that is still being read from its save cannot look yet: it does on its first tick, and
+    // does not wait then.)
+    public void setInteriorLightMode(LightMode mode) {
+        if (!this.hasInteriorLights()) mode = LightMode.OFF;
+        boolean here = this.isAddedToWorld();
+        this.entityData.set(INTERIOR_LIGHT_MODE, mode.id());
+        this.entityData.set(INTERIOR_LIGHTS, mode == LightMode.ON || (mode == LightMode.AUTO && here && this.isDarkAround()));
+        this.autoLightsWait = here ? 0 : AUTO_LIGHTS_OFF_AFTER;
+    }
+
+    // server: the switch set to on or to off (not to auto: the lamps stay as this leaves them)
+    public void setInteriorLights(boolean on) {
+        this.setInteriorLightMode(on ? LightMode.ON : LightMode.OFF);
+    }
+
+    // On auto, the lamps are lit while the light round the car is below this. (That light is
+    // the brighter of the sky's, as dim as the hour and the weather make it, and that of the
+    // lamps and torches near by: a clear night under the open sky is 4.)
+    public static final int AUTO_LIGHTS_BELOW = 5;
+    // A car sees to its lights every half second. On auto, its lamps come on once it has been
+    // dark for a second, and go out once it has been light for three: a train running past the
+    // torches of a tunnel does not flick them.
+    private static final int LIGHTS_LOOK = 10;
+    private static final int AUTO_LIGHTS_ON_AFTER = 20;
+    private static final int AUTO_LIGHTS_OFF_AFTER = 60;
+    // server, on auto: for how many ticks the light round the car has disagreed with its lamps
+    private int autoLightsWait = 0;
+
+    // (the block the body of the car is in, over the track)
+    private boolean isDarkAround() {
+        net.minecraft.core.BlockPos inside = net.minecraft.core.BlockPos.containing(this.getX(), this.getY() + 1.0d, this.getZ());
+        return this.level().getMaxLocalRawBrightness(inside) < AUTO_LIGHTS_BELOW;
+    }
+
+    // (The game calls this once a tick, from tick(). Only the lights use it.)
+    @Override
+    public void baseTick() {
+        super.baseTick();
+        if (this.level().isClientSide || this.tickCount % LIGHTS_LOOK != 0) return;
+
+        // (cars join and leave a train, and a switch can be set from elsewhere)
+        this.entityData.set(TRAIN_LIGHTS, this.trainLights());
+
+        if (this.getInteriorLightMode() != LightMode.AUTO) return;
+        boolean lit = this.areInteriorLightsOn();
+        if (this.isDarkAround() == lit) {
+            this.autoLightsWait = 0;
+            return;
+        }
+        this.autoLightsWait += LIGHTS_LOOK;
+        if (this.autoLightsWait >= (lit ? AUTO_LIGHTS_OFF_AFTER : AUTO_LIGHTS_ON_AFTER)) {
+            this.entityData.set(INTERIOR_LIGHTS, !lit);
+            this.autoLightsWait = 0;
+        }
+    }
+
+    // A light switch is smaller than the power switch, and clicks higher and more quietly.
+    private static final float LIGHTS_ON_PITCH = 1.3f;
+    private static final float LIGHTS_OFF_PITCH = 1.15f;
+
+    private void clickLightSwitch(LightMode mode) {
+        this.level().playSound(null, this.getX(), this.getY() + 1.0d, this.getZ(),
+                SoundEvents.LEVER_CLICK, SoundSource.NEUTRAL, 0.35f, mode == LightMode.OFF ? LIGHTS_OFF_PITCH : LIGHTS_ON_PITCH);
+    }
+
+    // server: sets this car's light switch, with the click of it
+    public void switchInteriorLights(LightMode mode) {
+        if (!this.hasInteriorLights()) return;
+        this.setInteriorLightMode(mode);
+        this.clickLightSwitch(mode);
+        this.tellTrainLights();
+    }
+
+    // server: sets the light switch of every car of this car's train (a car with no lights has
+    // none to set), with one click, here
+    public void switchTrainInteriorLights(LightMode mode) {
+        boolean any = false;
+        for (TrainCar car : this.getGroupCars()) {
+            if (!car.hasInteriorLights()) continue;
+            car.setInteriorLightMode(mode);
+            any = true;
+        }
+        if (any) this.clickLightSwitch(mode);
+        this.tellTrainLights();
+    }
+
+    // How the light switches of this car's whole train are set, for the train menu: the number
+    // of a LightMode if every car of it that has lights is at that setting, TRAIN_LIGHTS_MIXED
+    // if they are at different ones, TRAIN_LIGHTS_NONE if no car of it has lights. The server
+    // works it out and clients are told: they do not know all of a long train.
+    public static final int TRAIN_LIGHTS_MIXED = -1;
+    public static final int TRAIN_LIGHTS_NONE = -2;
+
+    public int getTrainLights() {
+        return this.entityData.get(TRAIN_LIGHTS);
+    }
+
+    private byte trainLights() {
+        LightMode shared = null;
+        for (TrainCar car : this.getGroupCars()) {
+            if (!car.hasInteriorLights()) continue;
+            LightMode mode = car.getInteriorLightMode();
+            if (shared == null) shared = mode;
+            else if (shared != mode) return TRAIN_LIGHTS_MIXED;
+        }
+        return shared == null ? TRAIN_LIGHTS_NONE : shared.id();
+    }
+
+    // server: a switch has just been set - every car of the train says so at once (the menu of
+    // someone in another car shows it without waiting)
+    private void tellTrainLights() {
+        byte now = this.trainLights();
+        for (TrainCar car : this.getGroupCars()) car.entityData.set(TRAIN_LIGHTS, now);
     }
 
     // ---- the horn -------------------------------------------------------------------------

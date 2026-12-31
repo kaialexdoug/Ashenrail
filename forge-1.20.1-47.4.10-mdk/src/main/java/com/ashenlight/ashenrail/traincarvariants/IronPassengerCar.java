@@ -11,7 +11,7 @@ import net.minecraft.world.phys.Vec3;
 import static com.ashenlight.ashenrail.AshenRail.IRON_PASSENGER_CAR_ITEMS;
 
 // An iron passenger car: one long room on two bogies, with four windows down each side, a door
-// in each end and three seats. It has no engine: a locomotive pulls it.
+// in each end, four seats and a lamp over each. It has no engine: a locomotive pulls it.
 public class IronPassengerCar extends TrainCar {
     public IronPassengerCar(EntityType<?> type, Level level) {
         super(type, level);
@@ -34,7 +34,7 @@ public class IronPassengerCar extends TrainCar {
         return "iron_passenger_car";
     }
 
-    // three seats, one behind the other, all facing the front of the car. a passenger takes
+    // four seats, one behind the other, all facing the front of the car. a passenger takes
     // the one nearest to where they clicked on the car.
     @Override
     public int getSeatCount() {
@@ -76,6 +76,12 @@ public class IronPassengerCar extends TrainCar {
     @Override
     public double getCarWidth() {
         return 1.5d;
+    }
+
+    // its ceiling lamps: any passenger can switch them, with the power key or in the train menu
+    @Override
+    public boolean hasInteriorLights() {
+        return true;
     }
 
     @Override
