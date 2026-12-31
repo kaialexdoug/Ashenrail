@@ -1,0 +1,6 @@
+{
+  "parent": "ashenrail:block/powered_train_track_diagonal",
+  "textures": {
+    "sleeper": "minecraft:block/acacia_planks"
+  }
+}

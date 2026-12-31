@@ -1,0 +1,6 @@
+{
+  "parent": "ashenrail:block/powered_train_track",
+  "textures": {
+    "sleeper": "minecraft:block/andesite"
+  }
+}

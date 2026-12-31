@@ -1,0 +1,192 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "axis": "z"
+      },
+      "apply": {
+        "model": "ashenrail:block/track/blackstone_train_track"
+      }
+    },
+    {
+      "when": {
+        "axis": "x"
+      },
+      "apply": {
+        "model": "ashenrail:block/track/blackstone_train_track",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "axis": "nw_se"
+      },
+      "apply": {
+        "model": "ashenrail:block/track/blackstone_train_track_diagonal"
+      }
+    },
+    {
+      "when": {
+        "axis": "ne_sw"
+      },
+      "apply": {
+        "model": "ashenrail:block/track/blackstone_train_track_diagonal",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "cross": "z",
+        "axis": "x"
+      },
+      "apply": {
+        "model": "ashenrail:block/track/blackstone_train_track_crossing"
+      }
+    },
+    {
+      "when": {
+        "cross": "z",
+        "axis": "nw_se|ne_sw"
+      },
+      "apply": {
+        "model": "ashenrail:block/track/blackstone_train_track"
+      }
+    },
+    {
+      "when": {
+        "cross": "x",
+        "axis": "z"
+      },
+      "apply": {
+        "model": "ashenrail:block/track/blackstone_train_track_crossing",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "cross": "x",
+        "axis": "nw_se|ne_sw"
+      },
+      "apply": {
+        "model": "ashenrail:block/track/blackstone_train_track",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "cross": "nw_se",
+        "axis": "ne_sw"
+      },
+      "apply": {
+        "model": "ashenrail:block/track/blackstone_train_track_diagonal_crossing"
+      }
+    },
+    {
+      "when": {
+        "cross": "nw_se",
+        "axis": "z|x"
+      },
+      "apply": {
+        "model": "ashenrail:block/track/blackstone_train_track_diagonal"
+      }
+    },
+    {
+      "when": {
+        "cross": "ne_sw",
+        "axis": "nw_se"
+      },
+      "apply": {
+        "model": "ashenrail:block/track/blackstone_train_track_diagonal_crossing",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "cross": "ne_sw",
+        "axis": "z|x"
+      },
+      "apply": {
+        "model": "ashenrail:block/track/blackstone_train_track_diagonal",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "axis": "z",
+        "lever": "left"
+      },
+      "apply": {
+        "model": "ashenrail:block/track_lever"
+      }
+    },
+    {
+      "when": {
+        "axis": "z",
+        "lever": "right"
+      },
+      "apply": {
+        "model": "ashenrail:block/track_lever",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "axis": "x",
+        "lever": "left"
+      },
+      "apply": {
+        "model": "ashenrail:block/track_lever",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "axis": "x",
+        "lever": "right"
+      },
+      "apply": {
+        "model": "ashenrail:block/track_lever",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "axis": "nw_se",
+        "lever": "left"
+      },
+      "apply": {
+        "model": "ashenrail:block/track_lever_diagonal"
+      }
+    },
+    {
+      "when": {
+        "axis": "nw_se",
+        "lever": "right"
+      },
+      "apply": {
+        "model": "ashenrail:block/track_lever_diagonal",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "axis": "ne_sw",
+        "lever": "left"
+      },
+      "apply": {
+        "model": "ashenrail:block/track_lever_diagonal",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "axis": "ne_sw",
+        "lever": "right"
+      },
+      "apply": {
+        "model": "ashenrail:block/track_lever_diagonal",
+        "y": 270
+      }
+    }
+  ]
+}

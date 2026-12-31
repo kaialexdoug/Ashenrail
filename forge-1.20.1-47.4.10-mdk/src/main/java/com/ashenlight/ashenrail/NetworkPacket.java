@@ -1,12 +1,17 @@
 package com.ashenlight.ashenrail;
 
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public class NetworkPacket {
-    private static final String PROTOCOL_VERSION = "1";
+    private static final String PROTOCOL_VERSION = "5";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(AshenRail.MODID, "main"),
@@ -17,11 +22,28 @@ public class NetworkPacket {
 
     private static int packetId = 0;
 
+    // The click of the reverser is the game's own lever click, played as low as the game can
+    // play a sound (a lever in the world clicks at 0.5 to 0.6, and 0.5 is the lowest there is).
+    private static final float REVERSER_PITCH = 0.5f;
+
     private static int nextPacketId() {
         return packetId++;
     }
 
     public static void register() {
+        // the tracks, for the players' maps: from the server to a player's game
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                TrackMapMessage.class,
+                TrackMapMessage::write,
+                TrackMapMessage::read,
+                (message, context) -> {
+                    context.get().enqueueWork(() ->
+                            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> TrackMapLines.receive(message)));
+                    context.get().setPacketHandled(true);
+                }
+        );
+
         CHANNEL.registerMessage(
                 nextPacketId(),
                 ReverseRequest.class,
@@ -30,13 +52,100 @@ public class NetworkPacket {
                 },
                 buffer -> new ReverseRequest(),
                 (message, context) -> {
-                    ServerPlayer player = context.get().getSender();
+                    context.get().enqueueWork(() -> {
+                        ServerPlayer player = context.get().getSender();
 
-                    if (player != null) {
-                        if (player.getVehicle() instanceof TrainCar trainCar) {
+                        if (player != null && player.getVehicle() instanceof TrainCar trainCar) {
                             trainCar.toggleReversed();
+
+                            // the reverser is a heavy lever: it goes over with a low click,
+                            // heard by the rider and by anyone standing near
+                            if (trainCar.isLocomotive()) {
+                                trainCar.level().playSound(null, trainCar.getX(), trainCar.getY() + 1.0d, trainCar.getZ(),
+                                        SoundEvents.LEVER_CLICK, SoundSource.NEUTRAL, 0.6f, REVERSER_PITCH);
+                            }
                         }
-                    }
+                    });
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                LeverRequest.class,
+                (message, buffer) -> buffer.writeByte(message.steps),
+                buffer -> new LeverRequest(buffer.readByte()),
+                (message, context) -> {
+                    context.get().enqueueWork(() -> {
+                        ServerPlayer player = context.get().getSender();
+
+                        // only the driver of a locomotive has a lever to move
+                        if (player != null && player.getVehicle() instanceof TrainCar trainCar && trainCar.isDriver(player)) {
+                            trainCar.setLever(trainCar.getLever() + message.steps);
+                        }
+                    });
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                HornRequest.class,
+                (message, buffer) -> buffer.writeBoolean(message.on),
+                buffer -> new HornRequest(buffer.readBoolean()),
+                (message, context) -> {
+                    context.get().enqueueWork(() -> {
+                        ServerPlayer player = context.get().getSender();
+
+                        // anyone riding a locomotive can sound its horn
+                        if (player != null && player.getVehicle() instanceof TrainCar trainCar) {
+                            trainCar.blowHorn(player, message.on);
+                        }
+                    });
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                SteerRequest.class,
+                (message, buffer) -> buffer.writeByte(message.steer),
+                buffer -> new SteerRequest(buffer.readByte()),
+                (message, context) -> {
+                    context.get().enqueueWork(() -> {
+                        ServerPlayer player = context.get().getSender();
+
+                        // only the driver of a locomotive steers
+                        if (player != null && player.getVehicle() instanceof TrainCar trainCar && trainCar.isDriver(player)) {
+                            trainCar.steer(player, message.steer);
+                        }
+                    });
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                PowerRequest.class,
+                (message, buffer) -> {
+
+                },
+                buffer -> new PowerRequest(),
+                (message, context) -> {
+                    context.get().enqueueWork(() -> {
+                        ServerPlayer player = context.get().getSender();
+
+                        // only the driver of a locomotive has its switch in reach
+                        if (player != null && player.getVehicle() instanceof TrainCar trainCar && trainCar.isDriver(player)) {
+                            if (!trainCar.isPowered() && !trainCar.hasPowerSupply()) {
+                                // nothing to switch it on with (an electric locomotive off live track)
+                                player.displayClientMessage(Component.translatable("message.ashenrail.power.none"), true);
+                            } else {
+                                trainCar.switchPower(!trainCar.isPowered());
+                            }
+                        }
+                    });
+                    context.get().setPacketHandled(true);
                 }
         );
     }

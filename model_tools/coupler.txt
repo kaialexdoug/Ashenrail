@@ -1,0 +1,54 @@
+# The coupler of every car and locomotive: a knuckle coupler.
+#
+# All the model tools read this file (RollingStockBuilder, ElectricLocoBuilder and
+# DieselLocoBuilder), so every vehicle has the same coupler in the same place, and any two of
+# them couple properly whichever way round they are. A new vehicle takes its couplers from
+# here too, never ones of its own - and after a change here, all the model tools are run again.
+#
+# Where it is on a car:
+#   - on the middle line of the car, at each end
+#   - its face - the plane where two couplers meet - is `reach` pixels beyond the end of the
+#     car's body. The end of the body is half the car's length (getCarLength in the car's
+#     class) from its middle. The game stands coupled cars with their faces together
+#     (TrainCar.COUPLER_GAP is twice the reach, in blocks).
+#   - it turns about a pin at the end of the body, `pin_height` above the ground
+#     (TrainCar.COUPLER_LENGTH is the reach, in blocks)
+#
+# The boxes are in pixels (16 to a block), for the coupler at the FRONT of a car:
+#   x   across the car: + is the car's right, looking out of that end
+#   h   height above the bottom of the track block (the top of the rails is 3)
+#   d   along the car, from the face: - is toward the car, + is beyond the face
+# The rear coupler is the same thing turned half round.
+#
+# From above (the car is at the bottom, the car it couples to at the top):
+#
+#     d  1 |  . T T K        K  the knuckle, on the right
+#        0 |  . . . K        T  its tip, turned in: it hooks behind the other coupler's tip
+#       -1 |  G . . K        G  the guard, on the left
+#       -2 |  H H H H        H  the head
+#       -3 |  H H H H        S  the shank, which goes into the car
+#       -4 |  . S S .
+#
+# Two of them, face to face, fill each other's gaps.
+
+reach       4
+pin_height  9
+
+#    name     paint     x0  x1    h0   h1    d0  d1
+box  shank    coupler   -1   1   8.5  9.5    -6  -4
+box  head     coupler   -2   2   8    10     -4  -2
+box  guard    coupler   -2  -1   8    10     -2  -1
+box  knuckle  knuckle    1   2   8    10     -2   1
+box  tip      knuckle   -1   1   8    10      0   1
+
+# The colours. Every side of a box is one flat colour, with no grain, and the same on every
+# vehicle: two couplers that touch are then one piece of iron to look at.
+#       paint     side    colour
+colour  coupler   top     4C4F55
+colour  coupler   side    3E4146
+colour  coupler   end     35383C
+colour  coupler   under   292B2F
+colour  knuckle   top     666970
+colour  knuckle   side    54575D
+colour  knuckle   end     494C51
+colour  knuckle   under   303236

@@ -1,0 +1,6 @@
+{
+  "parent": "ashenrail:item/train_car",
+  "textures": {
+    "particle": "ashenrail:item/diesel_locomotive"
+  }
+}

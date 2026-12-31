@@ -1,0 +1,114 @@
+package com.ashenlight.ashenrail;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.model.geom.EntityModelSet;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.registries.ForgeRegistries;
+import org.joml.Vector3f;
+
+import java.util.HashMap;
+import java.util.Map;
+
+// Draws a train car's item as the car itself, the way the game draws a chest's item as a chest:
+// the same model and texture as the car on the track, standing still. The model is fitted into
+// the one-block box that an item is drawn in - its middle in the middle, its longest side one
+// block long - and from there models/item/train_car.json turns and sizes it for the inventory,
+// the hand and so on, as a block's model does for a block.
+public class TrainCarItemRenderer extends BlockEntityWithoutLevelRenderer {
+    private static TrainCarItemRenderer instance;
+
+    // one model for each car, with where its middle is and how long its longest side is (blocks)
+    private record Fitted(EntityModel<?> model, ResourceLocation texture, Vector3f middle, float size) {}
+
+    private static final Map<String, Fitted> MODELS = new HashMap<>();
+
+    private TrainCarItemRenderer() {
+        super(Minecraft.getInstance().getBlockEntityRenderDispatcher(), Minecraft.getInstance().getEntityModels());
+    }
+
+    // (made when an item is first drawn: the game has everything this needs by then)
+    public static TrainCarItemRenderer get() {
+        if (instance == null) instance = new TrainCarItemRenderer();
+        return instance;
+    }
+
+    // The models are made from the game's model layers, which are made again when resources are
+    // reloaded (F3 + T): the ones kept here are dropped then, and made again when next drawn.
+    public static void forgetModels() {
+        MODELS.clear();
+    }
+
+    private static Fitted fit(String car) {
+        EntityModelSet layers = Minecraft.getInstance().getEntityModels();
+
+        // (a car's colour comes before its name: "blue_steam_locomotive")
+        ModelPart root;
+        EntityModel<?> model;
+        if (car.endsWith("ore_car")) {
+            root = layers.bakeLayer(OreCarModel.LAYER_LOCATION);
+            model = new OreCarModel<>(root);
+        } else if (car.endsWith("electric_locomotive")) {
+            root = layers.bakeLayer(ElectricLocomotiveModel.LAYER_LOCATION);
+            model = new ElectricLocomotiveModel<>(root);
+        } else if (car.endsWith("diesel_locomotive")) {
+            root = layers.bakeLayer(DieselLocomotiveModel.LAYER_LOCATION);
+            model = new DieselLocomotiveModel<>(root);
+        } else {
+            root = layers.bakeLayer(SteamLocomotiveModel.LAYER_LOCATION);
+            model = new SteamLocomotiveModel<>(root);
+        }
+
+        // the box that holds every corner of every box of the model
+        Vector3f low = new Vector3f(Float.MAX_VALUE);
+        Vector3f high = new Vector3f(-Float.MAX_VALUE);
+        root.visit(new PoseStack(), (pose, path, index, cube) -> {
+            for (int corner = 0; corner < 8; corner++) {
+                Vector3f point = new Vector3f(
+                        ((corner & 1) == 0 ? cube.minX : cube.maxX) / 16.0f,
+                        ((corner & 2) == 0 ? cube.minY : cube.maxY) / 16.0f,
+                        ((corner & 4) == 0 ? cube.minZ : cube.maxZ) / 16.0f);
+                pose.pose().transformPosition(point);
+                low.min(point);
+                high.max(point);
+            }
+        });
+
+        Vector3f middle = new Vector3f(low).add(high).mul(0.5f);
+        Vector3f sides = new Vector3f(high).sub(low);
+        float size = Math.max(sides.x, Math.max(sides.y, sides.z));
+
+        ResourceLocation texture = new ResourceLocation(AshenRail.MODID, "textures/entity/" + car + "_texture.png");
+        return new Fitted(model, texture, middle, size);
+    }
+
+    @Override
+    public void renderByItem(ItemStack stack, ItemDisplayContext context, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        ResourceLocation item = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        if (item == null) return;
+
+        // (the items are named after their cars, and so are the cars' textures: a coloured
+        // locomotive's item and texture both have the colour in the name)
+        Fitted car = MODELS.computeIfAbsent(item.getPath(), TrainCarItemRenderer::fit);
+
+        pose.pushPose();
+        pose.translate(0.5f, 0.5f, 0.5f);
+        pose.scale(1.0f / car.size, 1.0f / car.size, 1.0f / car.size);
+        // (models are built upside down: see TrainCarRenderer)
+        pose.mulPose(Axis.ZP.rotationDegrees(180.0f));
+        pose.translate(-car.middle.x, -car.middle.y, -car.middle.z);
+
+        VertexConsumer consumer = ItemRenderer.getFoilBufferDirect(buffers, car.model.renderType(car.texture), false, stack.hasFoil());
+        car.model.renderToBuffer(pose, consumer, light, overlay, 1.0f, 1.0f, 1.0f, 1.0f);
+        pose.popPose();
+    }
+}

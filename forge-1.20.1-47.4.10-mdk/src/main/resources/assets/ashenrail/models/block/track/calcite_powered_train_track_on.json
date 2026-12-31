@@ -1,0 +1,6 @@
+{
+  "parent": "ashenrail:block/powered_train_track_on",
+  "textures": {
+    "sleeper": "minecraft:block/calcite"
+  }
+}

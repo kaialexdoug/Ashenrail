@@ -1,0 +1,6 @@
+{
+  "parent": "ashenrail:block/train_track_crossing",
+  "textures": {
+    "sleeper": "minecraft:block/granite"
+  }
+}

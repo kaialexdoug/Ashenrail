@@ -1,21 +1,26 @@
 package com.ashenlight.ashenrail;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.DyeItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.MinecartItem;
@@ -23,13 +28,18 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkHooks;
+import org.joml.Vector3f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 import static com.ashenlight.ashenrail.AshenRail.*;
 import static com.ashenlight.ashenrail.Debug.logInGame;
@@ -40,19 +50,49 @@ public class TrainCar extends Entity {
     private static final EntityDataAccessor<Float> DISTANCE_ALONG_EDGE = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> WHEEL_ROTATION = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Boolean> IS_REVERSED = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.BOOLEAN);
+    // how much power a locomotive is putting down right now: 0 = none, 1 = everything it has
     public static final EntityDataAccessor<Float> THROTTLE = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.FLOAT);
     public static final EntityDataAccessor<Float> SPEED = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.FLOAT);
+    // where a locomotive's driving lever stands: 1 to LEVER_STEPS are the power steps, 0 is
+    // neutral, -1 to -LEVER_STEPS the brake steps
+    private static final EntityDataAccessor<Integer> LEVER = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.INT);
+    // how hard the brakes of the train this car is in are on: 0 = off, 1 = as hard as they go.
+    // every car of the train is told, because every car's wheels are braked.
+    private static final EntityDataAccessor<Float> BRAKING = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.FLOAT);
 
-    // TrackEdge itself is never networked. Instead we ship the block span the edge covers,
-    // which is exact, tiny, and lets the client rebuild an identical edge with pure math.
-    // NOTE: define order matters - these are applied to the client in id order, so the axis
-    // must land before the endpoints and EDGE_END must be last (it triggers the rebuild).
-    private static final EntityDataAccessor<Integer> EDGE_AXIS = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Optional<BlockPos>> EDGE_START = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
-    private static final EntityDataAccessor<Optional<BlockPos>> EDGE_END = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
+    // TrackEdge itself is never networked. Instead we ship a small description of the edge the
+    // car is on (a block span for a straight run, four control points for a curve), which is
+    // exact, tiny, and lets the client rebuild an identical edge with pure math. An empty tag
+    // means the car is not on an edge. It is one value so that it can never arrive half-updated.
+    private static final EntityDataAccessor<CompoundTag> EDGE = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.COMPOUND_TAG);
+    // which way the car points along its edge: true if its nose is toward node B
+    private static final EntityDataAccessor<Boolean> FACING_NODE_B = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.BOOLEAN);
 
-    private static final int AXIS_X = 0;
-    private static final int AXIS_Z = 1;
+    // Cars on bogies only (see measureBogies). Both are measured against the track under the
+    // middle of the car, so they are small numbers that stay the same on straight track.
+    //   BODY_SHIFT: where the body is - x = blocks to the left of the track, y = blocks ahead
+    //               along it, z = degrees the body is turned away from it
+    //   BOGIE_TURN: x = degrees the front bogie is turned against the body, y = the rear one
+    private static final EntityDataAccessor<Vector3f> BODY_SHIFT = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.VECTOR3);
+    private static final EntityDataAccessor<Vector3f> BOGIE_TURN = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.VECTOR3);
+
+    // Which seat each rider is in: four bits per rider, in the order of getPassengers(), each
+    // holding the seat's number plus one. Zero means a client has not been told yet - it
+    // hears who the riders are and where they sit in two separate messages.
+    private static final EntityDataAccessor<Integer> SEATS = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.INT);
+
+    // which dye colour the car is painted (see "colour" below)
+    private static final EntityDataAccessor<Integer> COLOR = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.INT);
+    // whether its horn is sounding (see "the horn" below)
+    private static final EntityDataAccessor<Boolean> HORN = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.BOOLEAN);
+    // whether a locomotive is switched on (see "the power switch" below)
+    private static final EntityDataAccessor<Boolean> POWERED = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.BOOLEAN);
+    // whether it has what it needs to be switched on, where it stands (the same)
+    private static final EntityDataAccessor<Boolean> SUPPLIED = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.BOOLEAN);
+    // the cars coupled to this one at its nose and at its tail: their entity ids, or -1 for
+    // none. Clients turn the two couplers toward each other by these (see getCouplerPose).
+    private static final EntityDataAccessor<Integer> FRONT_COUPLED = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> REAR_COUPLED = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.INT);
 
     private static final Logger log = LoggerFactory.getLogger(TrainCar.class);
 
@@ -64,42 +104,126 @@ public class TrainCar extends Entity {
     @Override
     protected void defineSynchedData() {
         this.entityData.define(DISTANCE_ALONG_EDGE, 0.0f);
-        this.entityData.define(EDGE_AXIS, AXIS_X);
-        this.entityData.define(EDGE_START, Optional.empty());
-        this.entityData.define(EDGE_END, Optional.empty());
+        this.entityData.define(EDGE, new CompoundTag());
+        this.entityData.define(FACING_NODE_B, true);
+        this.entityData.define(BODY_SHIFT, new Vector3f());
+        this.entityData.define(BOGIE_TURN, new Vector3f());
+        this.entityData.define(SEATS, 0);
         this.entityData.define(WHEEL_ROTATION, 0.0f);
         this.entityData.define(IS_REVERSED, false);
         this.entityData.define(THROTTLE, 0.0f);
         this.entityData.define(SPEED, 0.0f);
+        this.entityData.define(LEVER, 0);
+        this.entityData.define(BRAKING, 0.0f);
+        this.entityData.define(COLOR, this.getPlainColor() == null ? 0 : this.getPlainColor().getId());
+        this.entityData.define(HORN, false);
+        this.entityData.define(POWERED, false);
+        this.entityData.define(SUPPLIED, true);
+        this.entityData.define(FRONT_COUPLED, -1);
+        this.entityData.define(REAR_COUPLED, -1);
     }
 
     @Override
     protected void readAdditionalSaveData(CompoundTag compoundTag) {
-        // TrackGraph.edgesByPos is rebuilt from block placements only, so it is empty after a
-        // world reload. Rebuild this car's edge from its own saved span instead of relying on it.
-        if (compoundTag.contains("EdgeStart") && compoundTag.contains("EdgeEnd")) {
-            BlockPos start = NbtUtils.readBlockPos(compoundTag.getCompound("EdgeStart"));
-            BlockPos end = NbtUtils.readBlockPos(compoundTag.getCompound("EdgeEnd"));
-            Direction.Axis axis = compoundTag.getInt("EdgeAxis") == AXIS_X ? Direction.Axis.X : Direction.Axis.Z;
+        // (the switch before the lever: the lever cannot stand on power with the switch off)
+        this.setPowered(compoundTag.getBoolean("Powered"));
+        this.setLever(compoundTag.getInt("Lever"));
+        this.entityData.set(IS_REVERSED, compoundTag.getBoolean("Reversed"));
 
-            TrackEdge known = TrackGraph.edgesByPos.get(start);
-            this.currentEdge = (known != null) ? known : buildEdge(start, end, axis);
+        // couplers that were let go with the railroad pole, and not yet parted
+        this.frontReleased = compoundTag.getBoolean("FrontReleased");
+        this.rearReleased = compoundTag.getBoolean("RearReleased");
+        // (the trains that come back with the world couple up again without a sound)
+        this.quietCoupling = QUIET_AFTER_LOADING;
 
-            this.distanceAlongEdge = compoundTag.getDouble("DistanceAlongEdge");
-            this.prevDistanceAlongEdge = this.distanceAlongEdge;
-
-            this.currentEdge.addTrainCar(this);
-            publishEdgeToClients();
+        // (cars saved before there were colours have none, and stay the plain one)
+        if (this.getPlainColor() != null && compoundTag.contains("Color", Tag.TAG_STRING)) {
+            this.setColor(DyeColor.byName(compoundTag.getString("Color"), this.getPlainColor()));
         }
+
+        this.riderSeats.clear();
+        ListTag seats = compoundTag.getList("Seats", Tag.TAG_COMPOUND);
+        for (int i = 0; i < seats.size(); i++) {
+            CompoundTag entry = seats.getCompound(i);
+            if (entry.hasUUID("Rider")) this.riderSeats.put(entry.getUUID("Rider"), entry.getInt("Seat"));
+        }
+
+        // (before the car is put on its track: its bogies go by this)
+        this.ownRoute.load(compoundTag.getList("Route", Tag.TAG_COMPOUND));
+
+        TrackEdge saved = null;
+
+        if (compoundTag.contains("Edge", Tag.TAG_COMPOUND)) {
+            saved = TrackEdge.fromTag(compoundTag.getCompound("Edge"));
+        } else if (compoundTag.contains("EdgeStart") && compoundTag.contains("EdgeEnd")) {
+            // cars saved before diagonal track existed: a block span and an axis (0 = x, 1 = z)
+            saved = TrackEdge.straight(
+                    NbtUtils.readBlockPos(compoundTag.getCompound("EdgeStart")),
+                    NbtUtils.readBlockPos(compoundTag.getCompound("EdgeEnd")),
+                    compoundTag.getInt("EdgeAxis") == 0 ? TrackShape.X : TrackShape.Z
+            );
+        }
+        if (saved == null) return;
+
+        // Prefer the graph's own copy of the edge, because only that one is connected to the
+        // rest of the track. If the track has changed since the car was saved, ride the saved
+        // shape for now; being flagged as removed makes the first tick look for what is there.
+        TrackGraph graph = TrackGraph.get(this.level());
+        TrackEdge known = (graph != null) ? graph.findMatching(saved) : null;
+        if (known == null) saved.removed = true;
+
+        this.currentEdge = (known != null) ? known : saved;
+
+        this.distanceAlongEdge = Mth.clamp(compoundTag.getDouble("DistanceAlongEdge"), 0.0d, this.currentEdge.length);
+        this.prevDistanceAlongEdge = this.distanceAlongEdge;
+
+        if (compoundTag.contains("FacingNodeB")) {
+            this.facingNodeB = compoundTag.getBoolean("FacingNodeB");
+        } else {
+            // older saves only have the yaw, which is already loaded by the time we get here
+            this.facingNodeB = forwardFromYaw(this.getYRot()).dot(this.currentEdge.tangentAt(this.distanceAlongEdge)) > 0.0d;
+        }
+
+        this.currentEdge.addTrainCar(this);
+        measureBogies();
+        publishEdgeToClients();
     }
 
     @Override
     protected void addAdditionalSaveData(CompoundTag compoundTag) {
+        // where the driving lever and the reverser were left, and whether the locomotive was
+        // switched on
+        if (this.isLocomotive()) {
+            compoundTag.putInt("Lever", this.getLever());
+            compoundTag.putBoolean("Powered", this.isPowered());
+            compoundTag.putBoolean("Reversed", this.isReversed());
+        }
+
+        if (this.getPlainColor() != null) compoundTag.putString("Color", this.getColor().getName());
+
+        if (this.frontReleased) compoundTag.putBoolean("FrontReleased", true);
+        if (this.rearReleased) compoundTag.putBoolean("RearReleased", true);
+
         if (this.currentEdge != null) {
-            compoundTag.put("EdgeStart", NbtUtils.writeBlockPos(this.currentEdge.startPos));
-            compoundTag.put("EdgeEnd", NbtUtils.writeBlockPos(this.currentEdge.endPos));
-            compoundTag.putInt("EdgeAxis", this.currentEdge.axis == Direction.Axis.X ? AXIS_X : AXIS_Z);
+            compoundTag.put("Edge", this.currentEdge.toTag());
             compoundTag.putDouble("DistanceAlongEdge", this.distanceAlongEdge);
+            compoundTag.putBoolean("FacingNodeB", this.facingNodeB);
+        }
+
+        // the way its train goes at the junctions it is standing across
+        ListTag route = this.route().save();
+        if (!route.isEmpty()) compoundTag.put("Route", route);
+
+        // who sits where, so that riders saved with the car come back to their own seat
+        if (!this.riderSeats.isEmpty()) {
+            ListTag seats = new ListTag();
+            this.riderSeats.forEach((rider, seat) -> {
+                CompoundTag entry = new CompoundTag();
+                entry.putUUID("Rider", rider);
+                entry.putInt("Seat", seat);
+                seats.add(entry);
+            });
+            compoundTag.put("Seats", seats);
         }
     }
 
@@ -136,6 +260,12 @@ public class TrainCar extends Entity {
 
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
+        InteractionResult poled = this.pole(player, hand);
+        if (poled != null) return poled;
+
+        InteractionResult dyed = this.dye(player, hand);
+        if (dyed != null) return dyed;
+
         if (player.isSecondaryUseActive()) {
             return InteractionResult.PASS;
         }
@@ -162,8 +292,132 @@ public class TrainCar extends Entity {
         return "default";
     }
 
+    // ---- colour ---------------------------------------------------------------------------
+    //
+    // Locomotives and ore cars come in the sixteen dye colours. The colour belongs to the car:
+    // it is saved with it, and known on clients, which pick the texture by it. There is an item
+    // for each colour, and a car on the track takes the colour of a dye it is clicked with. The
+    // colour a car had before the others were added keeps the plain names ("steam_locomotive",
+    // for its item and for its texture), and the others have their colour in front
+    // ("blue_steam_locomotive").
+
+    // the colour that has the plain names, or null for a car that does not come in colours
+    public DyeColor getPlainColor() {
+        return null;
+    }
+
+    public DyeColor getColor() {
+        return DyeColor.byId(this.entityData.get(COLOR));
+    }
+
+    public void setColor(DyeColor color) {
+        this.entityData.set(COLOR, color.getId());
+    }
+
+    // A car that comes in colours takes the colour of a dye it is clicked with, as a sheep
+    // does, and the dye is used up (not in creative mode). Returns null when the click is not
+    // that - there is no dye in that hand, or the car has that colour already - and so means
+    // what a click means otherwise.
+    private InteractionResult dye(Player player, InteractionHand hand) {
+        ItemStack held = player.getItemInHand(hand);
+        if (this.getPlainColor() == null || !(held.getItem() instanceof DyeItem dye)) return null;
+        if (dye.getDyeColor() == this.getColor()) return null;
+
+        if (!this.level().isClientSide) {
+            this.setColor(dye.getDyeColor());
+            this.level().playSound(null, this, SoundEvents.DYE_USE, SoundSource.PLAYERS, 1.0f, 1.0f);
+            if (!player.getAbilities().instabuild) held.shrink(1);
+        }
+        return InteractionResult.sidedSuccess(this.level().isClientSide);
+    }
+
+    // A click with the railroad pole picks the car out instead of getting on it: two cars
+    // picked one after the other are uncoupled from each other (see RailroadPoleItem).
+    // Returns null when the click is not that.
+    private InteractionResult pole(Player player, InteractionHand hand) {
+        ItemStack held = player.getItemInHand(hand);
+        if (!(held.getItem() instanceof RailroadPoleItem)) return null;
+
+        if (!this.level().isClientSide) RailroadPoleItem.click(held, player, this);
+        return InteractionResult.sidedSuccess(this.level().isClientSide);
+    }
+
+    // the name of a car in a colour: of its item, and of its texture
+    public static String coloredId(String car, DyeColor color, DyeColor plain) {
+        return color == plain ? car : color.getName() + "_" + car;
+    }
+
+    // ---- the horn -------------------------------------------------------------------------
+    //
+    // A locomotive's horn sounds for as long as someone riding it holds the horn key - if the
+    // locomotive is switched on: one that is switched off has no horn (see "the power switch").
+    // The server only keeps whether it is on. The sound itself (HornSounds), and the steam
+    // locomotive's jet of steam, are made by each client that can see the locomotive.
+
+    // what the horn of this car sounds like, or null if it has none
+    public SoundEvent getHornSound() {
+        return null;
+    }
+
+    // How far under its note this car's horn starts and ends, as a share of the note (0.14 is
+    // a little more than two semitones). 0: it stays on its note, and only swells and fades.
+    public float getHornFlat() {
+        return 0.0f;
+    }
+
+    public boolean isHornOn() {
+        return this.entityData.get(HORN);
+    }
+
+    // who is holding the horn key (server only)
+    private Entity hornBlower = null;
+
+    // called on the server when a rider presses the horn key or lets go of it
+    public void blowHorn(Entity rider, boolean on) {
+        if (on) {
+            if (this.getHornSound() == null || !this.isPowered()) return;
+            this.hornBlower = rider;
+            this.entityData.set(HORN, true);
+        } else if (rider == this.hornBlower) {
+            this.hornBlower = null;
+            this.entityData.set(HORN, false);
+        }
+    }
+
     public Vec3 getSeatOffset() {
         return new Vec3(0.0d, 0.6d, 0.0d);
+    }
+
+    // Cars with more than one seat say how many, where each one is, and which of them look
+    // back down the train. A rider picks a seat by right-clicking the part of the car it is in.
+    public int getSeatCount() {
+        return 1;
+    }
+
+    public Vec3 getSeatOffset(int seat) {
+        return this.getSeatOffset();
+    }
+
+    public boolean seatFacesBackward(int seat) {
+        return false;
+    }
+
+    // How far each bogie's pin is from the middle of the car, in blocks. 0 means the car has
+    // no bogies: it sits on the track at one point and points along the track there.
+    public double getBogieOffset() {
+        return 0.0d;
+    }
+
+    // Where the axles are: how far each one is from the middle of the car, toward its front,
+    // in blocks. (The sparks come from under them.)
+    public double[] getAxleOffsets() {
+        return new double[0];
+    }
+
+    // The same for the rear bogie's pin, for a car whose two bogies are not the same distance
+    // from its middle. getBogieOffset() is then the front one.
+    public double getRearBogieOffset() {
+        return this.getBogieOffset();
     }
 
     public double getWheelRadius() {
@@ -182,22 +436,273 @@ public class TrainCar extends Entity {
         return DEFAULT_WIDTH;
     }
 
+    // how high the top of the car is above the bottom of the track it stands on, in blocks
+    public double getCarHeight() {
+        return 2.5d;
+    }
+
     public boolean isLocomotive() {
         return false;
     }
 
-    public void dropCarItem() {
-        ItemStack stackToDrop = new ItemStack(EXAMPLE_ITEM.get());
-        this.spawnAtLocation(stackToDrop);
+    // true for cars with a motor sound (played on the client by EngineSounds)
+    public boolean hasEngineSound() {
+        return false;
     }
 
+    // the recordings of this car's engine, for a car with a motor sound
+    public EngineSet getEngineSet() {
+        return null;
+    }
+
+    // What a car with an engine sounds like for as long as it is switched on, whatever its
+    // lever is doing: the sound's name, how loud it is at the normal setting (1 is the sound
+    // file at full volume), and how much of that is left while the engine is heard working
+    // (1: it does not change). These are the electric locomotive's buzz.
+    public String getIdleSound() {
+        return "engine/electric_idle";
+    }
+
+    public float getIdleVolume() {
+        return 0.3f;
+    }
+
+    public float getIdleUnderEngine() {
+        return 1.0f;
+    }
+
+    // ---- the power switch -----------------------------------------------------------------
+    //
+    // A locomotive has a switch, which its driver throws with the power key. Switched on, its
+    // lamps are lit and its engine is heard: idling, and working when the lever asks for it.
+    // Switched off it is dark, its engine and its horn are silent, and its lever gives no
+    // power: it cannot be moved above neutral. (The brakes work either way, so that a train
+    // can always be stopped.) A locomotive is switched off when it is put on the track. The server keeps the
+    // switch, and clients are told.
+
+    public boolean isPowered() {
+        return this.entityData.get(POWERED);
+    }
+
+    public void setPowered(boolean powered) {
+        this.entityData.set(POWERED, powered);
+        // a lever left on power goes back to neutral, and a horn that is sounding stops
+        if (!powered && this.getLever() > 0) this.setLever(0);
+        if (!powered && this.isHornOn()) {
+            this.hornBlower = null;
+            this.entityData.set(HORN, false);
+        }
+    }
+
+    // The switch is a small one: it clicks higher than the reverser, and higher going on than
+    // going off.
+    private static final float SWITCH_ON_PITCH = 0.9f;
+    private static final float SWITCH_OFF_PITCH = 0.75f;
+
+    // server: throws the switch, with the click of it
+    public void switchPower(boolean on) {
+        this.setPowered(on);
+        this.level().playSound(null, this.getX(), this.getY() + 1.0d, this.getZ(),
+                SoundEvents.LEVER_CLICK, SoundSource.NEUTRAL, 0.5f, on ? SWITCH_ON_PITCH : SWITCH_OFF_PITCH);
+    }
+
+    // Server: whether the locomotive has what it needs to be switched on, where it stands. (An
+    // electric locomotive needs live powered track: see ElectricLocomotive.)
+    public boolean hasPowerSupply() {
+        return true;
+    }
+
+    // The same, as it was when the locomotive last ticked. Clients are told this one: the
+    // driver's display says so when there is no power to be had (see LeverHud).
+    public boolean isSupplied() {
+        return this.entityData.get(SUPPLIED);
+    }
+
+    // Server: whether any of the track the car stands on - under its middle, or under either
+    // of its bogies - is powered track with power on it.
+    public boolean touchesLiveTrack() {
+        TrackGraph graph = TrackGraph.get(this.level());
+        if (graph == null || this.currentEdge == null) return false;
+
+        for (double offset : new double[]{0.0d, this.getBogieOffset(), -this.getRearBogieOffset()}) {
+            TrackCursor cursor = this.cursor();
+            cursor.advance(graph, offset);
+            if (graph.isLiveAt(this.level(), cursor.edge, cursor.distance)) return true;
+        }
+        return false;
+    }
+
+    // drops the item the car was put on the track with (each kind of car has its own)
+    public void dropCarItem() {
+    }
+
+    // ---- junctions ------------------------------------------------------------------------
+    //
+    // Where the track divides, a train goes the way its driver steers: to the left while the
+    // key for left is held, to the right while the key for right is, and otherwise straight on
+    // - left and right as seen in the direction the train is travelling. The first car to reach
+    // the junction decides, and the rest of the train follows it (see TrackRoute). The server
+    // keeps the steering, as it keeps the lever.
+
+    // the route of a car that is on its own (a car in a train goes by the train's)
+    private final TrackRoute ownRoute = new TrackRoute();
+
+    public TrackRoute route() {
+        return this.assembly == null ? this.ownRoute : this.assembly.route;
+    }
+
+    // what this locomotive's driver is steering: -1 left, 0 straight on, 1 right
+    private int steer = 0;
+    // who is holding the key (server only)
+    private Entity steerer = null;
+
+    public int getSteer() {
+        return this.steer;
+    }
+
+    // called on the server when the driver presses a steering key or lets go of it
+    public void steer(Entity driver, int steer) {
+        this.steer = Mth.clamp(steer, -1, 1);
+        this.steerer = this.steer == 0 ? null : driver;
+    }
+
+
+    // ---- seats ----------------------------------------------------------------------------
+
+    // server only: the seat of each rider, by the rider's UUID
+    private final Map<UUID, Integer> riderSeats = new HashMap<>();
+    // server only: the seat asked for by the click that is being handled right now (-1 = any)
+    private int wantedSeat = -1;
+    // Riders that have already been turned to face the way their seat does. It is tidied up
+    // in tick() rather than when a rider leaves, because a client takes every rider off and
+    // puts them back on whenever anyone gets on or off, and the ones who stay must not be
+    // turned again.
+    private final Set<Integer> turnedRiders = new HashSet<>();
+
+    private boolean hasPassengerWithId(int id) {
+        for (Entity passenger : this.getPassengers()) {
+            if (passenger.getId() == id) return true;
+        }
+        return false;
+    }
+
+    // the seat a rider is in, or -1 while that is not known yet. works on both sides.
+    private int findSeatOf(Entity passenger) {
+        int index = this.getPassengers().indexOf(passenger);
+        if (index < 0 || index > 7) return -1;
+
+        int seat = ((this.entityData.get(SEATS) >> (index * 4)) & 0xF) - 1;
+        return Math.min(seat, this.getSeatCount() - 1);
+    }
+
+    // the seat a rider is in. works on both sides.
+    public int getSeatOf(Entity passenger) {
+        return Math.max(findSeatOf(passenger), 0);
+    }
+
+    private boolean isSeatTaken(int seat) {
+        for (Entity passenger : this.getPassengers()) {
+            Integer taken = this.riderSeats.get(passenger.getUUID());
+            if (taken != null && taken == seat) return true;
+        }
+        return false;
+    }
+
+    // tells clients who sits where
+    private void publishSeats() {
+        int packed = 0;
+        List<Entity> passengers = this.getPassengers();
+        for (int i = 0; i < passengers.size() && i < 8; i++) {
+            packed |= ((this.riderSeats.getOrDefault(passengers.get(i).getUUID(), 0) + 1) & 0xF) << (i * 4);
+        }
+        this.entityData.set(SEATS, packed);
+    }
+
+    @Override
+    protected boolean canAddPassenger(Entity passenger) {
+        return this.getPassengers().size() < this.getSeatCount();
+    }
+
+    @Override
+    protected void addPassenger(Entity passenger) {
+        super.addPassenger(passenger);
+        if (this.level().isClientSide) return;
+
+        // The seat that was clicked, or the one the rider was saved in, if it is free;
+        // otherwise the first free one.
+        Integer seat = this.wantedSeat >= 0 ? Integer.valueOf(this.wantedSeat) : this.riderSeats.get(passenger.getUUID());
+        this.riderSeats.remove(passenger.getUUID());
+        if (seat == null || seat >= this.getSeatCount() || isSeatTaken(seat)) {
+            seat = 0;
+            while (seat < this.getSeatCount() - 1 && isSeatTaken(seat)) seat++;
+        }
+
+        this.riderSeats.put(passenger.getUUID(), seat);
+        publishSeats();
+    }
+
+    @Override
+    protected void removePassenger(Entity passenger) {
+        super.removePassenger(passenger);
+        if (this.level().isClientSide) return;
+
+        this.riderSeats.remove(passenger.getUUID());
+        publishSeats();
+    }
+
+    // Right-clicking a car with several seats puts the player in the seat nearest to where
+    // they clicked. (Cars with one seat are handled by interact, below.)
+    @Override
+    public InteractionResult interactAt(Player player, Vec3 hit, InteractionHand hand) {
+        // (a click with the railroad pole picks the car out, whichever of its seats is nearest)
+        InteractionResult poled = this.pole(player, hand);
+        if (poled != null) return poled;
+
+        // (a click with a dye paints the car, whichever of its seats is nearest)
+        InteractionResult dyed = this.dye(player, hand);
+        if (dyed != null) return dyed;
+
+        if (this.getSeatCount() <= 1 || player.isSecondaryUseActive()) {
+            return InteractionResult.PASS;
+        }
+        if (this.level().isClientSide) {
+            return InteractionResult.SUCCESS;
+        }
+
+        // `hit` is measured from the car's position; how far toward the nose is it?
+        double along = hit.dot(forwardFromYaw(this.getYRot()));
+
+        int best = -1;
+        for (int seat = 0; seat < this.getSeatCount(); seat++) {
+            if (isSeatTaken(seat)) continue;
+            if (best < 0 || Math.abs(this.getSeatOffset(seat).z - along) < Math.abs(this.getSeatOffset(best).z - along)) {
+                best = seat;
+            }
+        }
+        if (best < 0) return InteractionResult.PASS;
+
+        this.wantedSeat = best;
+        boolean riding = player.startRiding(this);
+        this.wantedSeat = -1;
+        return riding ? InteractionResult.SUCCESS : InteractionResult.PASS;
+    }
 
     @Override
     public void positionRider(Entity passenger, Entity.MoveFunction moveFunction) {
         // called once per tick from Entity.rideTick(), never from the renderer - the passenger
         // gets its own xOld -> x frame interpolation exactly like the car does.
         if (this.hasPassenger(passenger)) {
-            Vec3 offset = this.getSeatOffset();
+            int seat = this.getSeatOf(passenger);
+            Vec3 offset = this.getSeatOffset(seat);
+
+            // someone who has just sat down in a car with cabs looks out of their own
+            // cab's windscreen to begin with
+            if (this.getSeatCount() > 1 && findSeatOf(passenger) >= 0 && this.turnedRiders.add(passenger.getId())) {
+                float facing = this.getYRot() + (this.seatFacesBackward(seat) ? 180.0f : 0.0f);
+                passenger.setYRot(facing);
+                passenger.setYHeadRot(facing);
+                passenger.yRotO = facing;
+            }
 
             double yawRad = Math.toRadians(this.getYRot());
             double rotatedX = offset.x * Math.cos(yawRad) - offset.z * Math.sin(yawRad);
@@ -208,15 +713,88 @@ public class TrainCar extends Entity {
             double z = this.getZ() + rotatedZ;
 
             moveFunction.accept(passenger, x, y, z);
+
+            // turn the rider with the car, the way a boat does, so going round a curve does
+            // not leave them looking out of the side window
+            if (Math.abs(this.yawChange) < 45.0f) {
+                passenger.setYRot(passenger.getYRot() + this.yawChange);
+                passenger.setYHeadRot(passenger.getYHeadRot() + this.yawChange);
+            }
         }
     }
 
-    protected AABB makeBoundingBox(double x, double y, double z) {
-        float yaw = (this.getYRot() % 360.0f + 360.0f) % 360.0f;
-        boolean facingEastWest = (yaw >= 45.0f && yaw < 135.0f) || (yaw >= 225.0f && yaw < 315.0f);
+    // how far the car turned during its last tick, in degrees
+    private float yawChange = 0.0f;
 
-        double halfX = facingEastWest ? this.getCarLength() / 2.0d : this.getCarWidth() / 2.0d;
-        double halfZ = facingEastWest ? this.getCarWidth() / 2.0d : this.getCarLength() / 2.0d;
+    // ---- leaning in curves ----------------------------------------------------------------
+    //
+    // A car's body rides on springs. In a curve it is thrown outward and leans that way - the
+    // tighter the curve and the faster the car, the further. It does not jump to its lean or
+    // back out of it: it swings there, a little past, and settles. When the curve ends, or
+    // the car stops in the middle of one, it sways back upright the same way.
+    //
+    // This is only how the car looks, so every client works it out for itself.
+
+    // How far the body leans for how hard it is thrown outward (see updateLean): this many
+    // degrees for each block per tick per tick, while the lean is small. The harder it is
+    // thrown the less each bit more adds, and it never settles past MOST_LEAN degrees.
+    public static final double LEAN_PER_PUSH = 110.0d;
+    public static final double MOST_LEAN = 3.0d;
+    // The springs: how strongly the body is pulled toward where it should lean, and how much
+    // of its swing it loses each tick. With these it swings once in 1.2 seconds, and each
+    // swing past the middle is a third of the one before.
+    public static final float LEAN_SPRING = 0.0685f;
+    public static final float LEAN_DAMPING = 0.173f;
+    // a car that turns more than this in one tick, in degrees, was not carried round a curve:
+    // it was put down or moved
+    private static final float LEAN_TURN_LIMIT = 20.0f;
+
+    // client: the lean this tick and last tick, and how fast it is swinging, in degrees
+    private float lean = 0.0f;
+    private float prevLean = 0.0f;
+    private float leanSwing = 0.0f;
+
+    // how far the body leans, in degrees: positive toward the car's left, negative toward its right
+    public float getLean(float partialTicks) {
+        return Mth.lerp(partialTicks, this.prevLean, this.lean);
+    }
+
+    // client: moves the lean on by one tick
+    private void updateLean() {
+        // How hard the car is thrown outward: its speed times how fast it turns, which is its
+        // speed squared over the radius of the curve. A car that backs round a curve has a
+        // negative speed and turns the other way, so the sign is the side the outside of the
+        // curve is on whichever way the car travels: positive is its left.
+        double push = Math.abs(this.yawChange) < LEAN_TURN_LIMIT ? this.speed * Math.toRadians(this.yawChange) : 0.0d;
+        float wanted = (float) (MOST_LEAN * Math.tanh(push * LEAN_PER_PUSH / MOST_LEAN));
+
+        this.prevLean = this.lean;
+        this.leanSwing += (wanted - this.lean) * LEAN_SPRING - this.leanSwing * LEAN_DAMPING;
+        this.lean += this.leanSwing;
+
+        // upright and at rest, near enough
+        if (wanted == 0.0f && Math.abs(this.lean) < 0.001f && Math.abs(this.leanSwing) < 0.001f) {
+            this.lean = 0.0f;
+            this.leanSwing = 0.0f;
+        }
+    }
+
+    // how tight the track under the car is: the radius of the curve, in blocks (infinitely
+    // large on straight track). Works on the client too.
+    public double getTrackRadius() {
+        if (this.currentEdge == null) return Double.POSITIVE_INFINITY;
+        return this.currentEdge.radiusAt(this.distanceAlongEdge);
+    }
+
+    protected AABB makeBoundingBox(double x, double y, double z) {
+        // The box cannot turn with the car, so it is the smallest upright box the turned car
+        // fits in: exactly the car when it runs north-south or east-west, wider on a diagonal.
+        double yawRad = Math.toRadians(this.getYRot());
+        double sin = Math.abs(Math.sin(yawRad));
+        double cos = Math.abs(Math.cos(yawRad));
+
+        double halfX = (sin * this.getCarLength() + cos * this.getCarWidth()) / 2.0d;
+        double halfZ = (cos * this.getCarLength() + sin * this.getCarWidth()) / 2.0d;
         double height = 2.0d;
 
         double yOffset = 0.5d;
@@ -231,27 +809,77 @@ public class TrainCar extends Entity {
 
     public static final double COUPLER_GAP = 0.5d;
 
+    // Two cars are touching when their couplers are no further apart than this, in blocks
+    // (a sixtieth of a pixel: nothing that can be seen).
+    public static final double TOUCHING = 1.0e-3d;
+
     private TrainCar frontCoupledCar = null;
     private TrainCar rearCoupledCar = null;
 
-    public Direction.Axis getTrackAxis() {
-        float yaw = (this.getYRot() % 360.0f + 360.0f) % 360.0f;
-        boolean eastWest = (yaw >= 45.0f && yaw < 135.0f) || (yaw >= 225.0f && yaw < 315.0f);
-        return eastWest ? Direction.Axis.X : Direction.Axis.Z;
+    // A coupler that was let go with the railroad pole stays open for as long as the car it
+    // held is still up against it. Once that car has moved off, it couples again like any
+    // other - to that car too, when it comes back.
+    private boolean frontReleased = false;
+    private boolean rearReleased = false;
+
+    // for a moment after a car comes back with the world, coupling it makes no sound
+    private static final int QUIET_AFTER_LOADING = 40;
+    private int quietCoupling = 0;
+
+    // the game time at which this car last took its step along the track
+    private long lastMoved = -1L;
+
+    // From the middle of the car to the face its couplers pull on, in blocks: a quarter of a
+    // block past the end of the car, at both ends, for every car. Two coupled cars stand
+    // this far apart, added up - which is where their two knuckles are closed round each
+    // other (see the couplers in the model tools).
+    public double getCouplerReach() {
+        return this.getCarLength() / 2.0d + COUPLER_GAP / 2.0d;
     }
 
-    public boolean isAlignedWith(TrainCar other) {
-        double tolerance = 0.3d;
+    // Where another car is, measured along the track from this one.
+    //   ahead        - it is in front of this car's nose (otherwise behind its tail)
+    //   distance     - how much track lies between the two car centres
+    //   noseTowardUs - the other car's nose points back at this car (otherwise its tail does)
+    //   scout        - the way the walk went at the junctions it crossed (see findAlongTrack)
+    private record Contact(boolean ahead, double distance, boolean noseTowardUs, TrackRoute scout) {}
 
-        if (this.getTrackAxis() != other.getTrackAxis() || Math.abs(this.getY() - other.getY()) > tolerance) {
-            return false;
-        }
+    // Looks for `other` by walking the track out from this car's nose, then from its tail,
+    // following the same connections a moving car would. Null if it is not within `reach`
+    // blocks of track - which is also what keeps cars on a neighbouring line from coupling,
+    // however close together they are in the world.
+    //
+    // Where the track divides on the way, the walk goes as this car's train would, and keeps
+    // the way it took in a route of its own (the scout): if the two cars couple, that is how
+    // their train lies across the junction.
+    private Contact findAlongTrack(TrainCar other, double reach) {
+        if (this.currentEdge == null || other.currentEdge == null) return null;
 
-        if (this.getTrackAxis() == Direction.Axis.Z) {
-            return Math.abs(this.getX() - other.getX()) < tolerance;
-        } else {
-            return Math.abs(this.getZ() - other.getZ()) < tolerance;
+        TrackGraph graph = TrackGraph.get(this.level());
+
+        for (int pass = 0; pass < 2; pass++) {
+            boolean ahead = (pass == 0);
+            TrackRoute scout = new TrackRoute();
+            scout.copyFrom(this.route());
+            TrackCursor cursor = this.cursor(scout).remember();
+            double walked = 0.0d;
+
+            for (int hop = 0; hop < 16 && walked <= reach; hop++) {
+                boolean towardB = cursor.headsTowardB(ahead);
+
+                if (other.currentEdge == cursor.edge) {
+                    double gap = (other.distanceAlongEdge - cursor.distance) * (towardB ? 1.0d : -1.0d);
+                    if (gap >= 0.0d) {
+                        if (walked + gap > reach) break;
+                        return new Contact(ahead, walked + gap, other.facingNodeB != towardB, scout);
+                    }
+                }
+
+                walked += cursor.room(ahead);
+                if (!cursor.cross(graph, ahead)) break;
+            }
         }
+        return null;
     }
 
     public boolean hasOpenCoupler() {
@@ -261,11 +889,249 @@ public class TrainCar extends Entity {
     public TrainCar getFrontCoupledCar() { return frontCoupledCar; }
     public TrainCar getRearCoupledCar() { return rearCoupledCar; }
 
-    public void setFrontCoupledCar(TrainCar car) { this.frontCoupledCar = car; }
-    public void setRearCoupledCar(TrainCar car) { this.rearCoupledCar = car; }
+    public void setFrontCoupledCar(TrainCar car) {
+        this.frontCoupledCar = car;
+        this.entityData.set(FRONT_COUPLED, car == null ? -1 : car.getId());
+    }
 
+    public void setRearCoupledCar(TrainCar car) {
+        this.rearCoupledCar = car;
+        this.entityData.set(REAR_COUPLED, car == null ? -1 : car.getId());
+    }
+
+    private boolean isReleased(boolean front) {
+        return front ? this.frontReleased : this.rearReleased;
+    }
+
+    // Where `other` is along the track from this car, if it is within `reach` blocks and the
+    // two trains do not go different ways at a junction that lies between them. Where the
+    // track divides in front of this car, looking from here may lead up the other branch;
+    // from the other car there is only one way back, so it is looked from too.
+    private Contact contactWith(TrainCar other, double reach) {
+        Contact contact = this.findAlongTrack(other, reach);
+        if (contact != null && contact.scout().agreesWith(other.route())) return contact;
+
+        Contact seen = other.findAlongTrack(this, reach);
+        if (seen == null || !seen.scout().agreesWith(this.route())) return null;
+
+        // (the same contact, as this car would have seen it)
+        return new Contact(seen.noseTowardUs(), seen.distance(), seen.ahead(), seen.scout());
+    }
+
+    // ---- running up against other cars ----------------------------------------------------
+
+    // what a car that is in the way leaves of a step, and whether the two will couple when
+    // they meet
+    public record Room(double step, boolean couples) {}
+
+    // How much of `step` (positive = nose first) this car can travel before its coupler meets
+    // the coupler of a car that is on the line in front of it. This is what makes coupling
+    // exact with nothing ever being moved into place: a train stops with its coupler against
+    // the other one, and is coupled there. Cars of this car's own train do not count, and
+    // neither does a car on a track that only crosses this one.
+    public Room clampToCars(double step) {
+        if (step == 0.0d || this.currentEdge == null) return new Room(step, false);
+
+        boolean ahead = step > 0.0d;
+        double wanted = Math.abs(step);
+        boolean couples = false;
+        long now = this.level().getGameTime();
+
+        AABB searchBox = this.getBoundingBox().inflate(wanted + 1.5d);
+        for (TrainCar other : this.level().getEntitiesOfClass(TrainCar.class, searchBox)) {
+            if (other == this || !other.onEdge() || (this.assembly != null && other.assembly == this.assembly)) continue;
+
+            double spacing = getSpacingBetweenCars(this, other);
+            Contact contact = this.findAlongTrack(other, spacing + wanted + MAX_SPEED);
+            if (contact == null || contact.ahead() != ahead) continue;
+
+            double room = contact.distance() - spacing;
+
+            // a car that has yet to take its step this tick, and is going the same way, will
+            // have made that much more room by the time this one gets there
+            if (other.lastMoved != now) {
+                double coming = other.comingStep();
+                room += Math.max(0.0d, contact.noseTowardUs() ? -coming : coming);
+            }
+
+            room = Math.max(0.0d, room);
+            if (room < wanted) {
+                wanted = room;
+                couples = canCouple(ahead, contact.noseTowardUs(), this, other)
+                        && !this.isReleased(ahead) && !other.isReleased(contact.noseTowardUs())
+                        && contact.scout().agreesWith(other.route());
+            }
+        }
+        return new Room(ahead ? wanted : -wanted, couples);
+    }
+
+    // the step this car is about to take, going by how fast its train is going now (positive
+    // = nose first)
+    private double comingStep() {
+        double own = this.isAlone() ? this.speed : this.assembly.assemblySpeed * this.getTrainFacing();
+        return this.clampStep(own);
+    }
+
+    // Called for a car that is being put on the track, before it is in the world. A car that
+    // would stand inside another one is put down with its coupler against that car's instead.
+    // False if there is no room for it there.
+    public boolean makeRoomWhenPlaced() {
+        if (this.currentEdge == null) return true;
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            Contact nearest = null;
+            double overlap = 0.0d;
+
+            AABB searchBox = this.getBoundingBox().inflate(1.5d);
+            for (TrainCar other : this.level().getEntitiesOfClass(TrainCar.class, searchBox)) {
+                if (other == this || !other.onEdge()) continue;
+
+                double spacing = getSpacingBetweenCars(this, other);
+                Contact contact = this.findAlongTrack(other, spacing - TOUCHING);
+                if (contact != null && spacing - contact.distance() > overlap) {
+                    overlap = spacing - contact.distance();
+                    nearest = contact;
+                }
+            }
+
+            if (nearest == null) return true;
+            // (moved once already, and now it is inside the car on its other side)
+            if (attempt > 0) return false;
+
+            double step = nearest.ahead() ? -overlap : overlap;
+            if (Math.abs(this.clampStep(step) - step) > 1.0e-9d) return false;
+
+            this.travel(step);
+            this.pendingRoll = 0.0d;
+            this.updatePosition();
+            this.prevDistanceAlongEdge = this.distanceAlongEdge;
+            this.setOldPosAndRot();
+        }
+        return false;
+    }
+
+    // A coupler that was let go is free again once no car is up against it.
+    private void checkReleasedCouplers(List<TrainCar> nearbyCars) {
+        boolean frontHeld = false;
+        boolean rearHeld = false;
+
+        for (TrainCar other : nearbyCars) {
+            if (other == this || !other.onEdge()) continue;
+
+            Contact contact = this.contactWith(other, getSpacingBetweenCars(this, other) + TOUCHING);
+            if (contact == null) continue;
+
+            if (contact.ahead()) frontHeld = true;
+            else rearHeld = true;
+        }
+
+        if (!frontHeld) this.frontReleased = false;
+        if (!rearHeld) this.rearReleased = false;
+    }
+
+    // Lets go of the coupling between this car and `other`, and of nothing else: the train
+    // becomes two. Both couplers stay open until the cars have parted. False if the two cars
+    // are not coupled to each other.
+    public boolean decoupleFrom(TrainCar other) {
+        if (other == null || other == this) return false;
+
+        boolean byFront = (this.frontCoupledCar == other);
+        boolean byRear = (this.rearCoupledCar == other);
+        if (!byFront && !byRear) return false;
+
+        TrainAssembly train = this.assembly;
+
+        if (byFront) {
+            this.setFrontCoupledCar(null);
+            this.frontReleased = true;
+        } else {
+            this.setRearCoupledCar(null);
+            this.rearReleased = true;
+        }
+
+        if (other.frontCoupledCar == this) {
+            other.setFrontCoupledCar(null);
+            other.frontReleased = true;
+        } else if (other.rearCoupledCar == this) {
+            other.setRearCoupledCar(null);
+            other.rearReleased = true;
+        }
+
+        if (train != null) train.splitBetween(this, other);
+        return true;
+    }
+
+    // ---- how the couplers are drawn ------------------------------------------------------
+    //
+    // A coupler turns about a pin at the end of its car, COUPLER_LENGTH back from the face
+    // it couples on. On straight track the two couplers of coupled cars point at each other
+    // by themselves. In a curve the cars stand at an angle, and their ends are a little
+    // further apart: there each coupler is turned to point at the other one's pin, and drawn
+    // out of its car by half of what the gap has grown, so that the knuckles still meet.
+
+    public static final double COUPLER_LENGTH = 0.25d;
+
+    // the most a coupler turns to the side (radians), and the most it moves in and out (blocks)
+    private static final float COUPLER_MOST_TURN = 0.7f;
+    private static final float COUPLER_MOST_IN = 1.0f / 16.0f;
+    private static final float COUPLER_MOST_OUT = 2.0f / 16.0f;
+
+    private static final float[] COUPLER_AT_REST = {0.0f, 0.0f};
+
+    // client: the car coupled at this car's nose (or tail), if it is in sight
+    public TrainCar getCoupledCar(boolean front) {
+        if (!this.level().isClientSide) return front ? this.frontCoupledCar : this.rearCoupledCar;
+
+        int id = this.entityData.get(front ? FRONT_COUPLED : REAR_COUPLED);
+        return id >= 0 && this.level().getEntity(id) instanceof TrainCar car ? car : null;
+    }
+
+    // where the pin of one of this car's couplers is, part of the way through a tick
+    private Vec3 couplerPin(boolean front, float partialTicks) {
+        float yaw = Mth.lerp(partialTicks, this.yRotO, this.getYRot());
+        double out = (this.getCouplerReach() - COUPLER_LENGTH) * (front ? 1.0d : -1.0d);
+        Vec3 forward = forwardFromYaw(yaw);
+        return new Vec3(
+                Mth.lerp(partialTicks, this.xo, this.getX()) + forward.x * out,
+                0.0d,
+                Mth.lerp(partialTicks, this.zo, this.getZ()) + forward.z * out);
+    }
+
+    // How the coupler at this car's nose (or tail) is drawn: {how far it is turned to the
+    // side, as a change of yaw in radians; how far it is drawn out of the car, in blocks}.
+    public float[] getCouplerPose(boolean front, float partialTicks) {
+        TrainCar other = this.getCoupledCar(front);
+        if (other == null) return COUPLER_AT_REST;
+
+        // which of the other car's couplers holds this one
+        boolean otherFront = (other.getCoupledCar(true) == this);
+        if (!otherFront && other.getCoupledCar(false) != this) return COUPLER_AT_REST;
+
+        Vec3 between = other.couplerPin(otherFront, partialTicks).subtract(this.couplerPin(front, partialTicks));
+        double length = between.horizontalDistance();
+        if (length < 1.0e-4d) return COUPLER_AT_REST;
+
+        float yaw = Mth.lerp(partialTicks, this.yRotO, this.getYRot()) + (front ? 0.0f : 180.0f);
+        float turn = Mth.wrapDegrees(yawOf(between) - yaw) * Mth.DEG_TO_RAD;
+        float out = (float) (length / 2.0d - COUPLER_LENGTH);
+
+        return new float[]{
+                Mth.clamp(turn, -COUPLER_MOST_TURN, COUPLER_MOST_TURN),
+                Mth.clamp(out, -COUPLER_MOST_IN, COUPLER_MOST_OUT)};
+    }
+
+    // the clank of two couplers closing on each other: an anvil's, played as low as it goes
+    private static void playCouplingSound(TrainCar one, TrainCar other) {
+        Vec3 between = one.position().add(other.position()).scale(0.5d);
+        one.level().playSound(null, between.x, between.y + 0.6d, between.z,
+                SoundEvents.ANVIL_LAND, SoundSource.NEUTRAL, 0.45f, 0.5f);
+    }
+
+    // Couples this car to `other` if their couplers have met. Nothing is moved to make them
+    // meet: a train runs up against another one (see clampToCars) and is coupled where it
+    // stands, and for as long as there is any gap between two cars they stay apart.
     public void tryCoupleWith(TrainCar other) {
-        if (other == this || !this.isAlignedWith(other)) return;
+        if (other == this) return;
         if (!this.hasOpenCoupler() || !other.hasOpenCoupler()) return;
 
         TrainCar anchor = determineAnchor(other);
@@ -273,34 +1139,54 @@ public class TrainCar extends Entity {
 
         TrainCar nonAnchor = other;
 
-        double distance = this.position().distanceTo(other.position());
         double targetCenterDistance = getSpacingBetweenCars(anchor, nonAnchor);
-        if (distance > targetCenterDistance + 1.0d) return;
 
-        boolean nonAnchorFurther = nonAnchor.getDistanceAlongEdge() >= anchor.getDistanceAlongEdge();
-        double offset = nonAnchorFurther ? targetCenterDistance : -targetCenterDistance;
+        // Both cars have to be on the same line of track, with their couplers touching, and
+        // their trains must not go different ways at a junction that lies between them.
+        Contact contact = anchor.contactWith(nonAnchor, targetCenterDistance + TOUCHING);
+        if (contact == null) return;
+
+        // which coupler on each car is the one doing the touching
+        boolean anchorTouchesFront = contact.ahead();
+        boolean nonAnchorTouchesFront = contact.noseTowardUs();
 
         // determining if coupled to front or back for both cars
-        if (!canCouple(nonAnchorFurther, anchor, nonAnchor)) {
+        if (!canCouple(anchorTouchesFront, nonAnchorTouchesFront, anchor, nonAnchor)) {
             return; // abort because slots are occupied.
         }
 
-        // The anchor's train is the reference frame and does not move. The non-anchor's ENTIRE
-        // train slides in to meet it as one rigid unit - shifting only the contacting car would
-        // close its gap to the anchor while tearing it away from its own train-mates behind it.
-        // A lone car is just a group of one, so both cases run through the same path.
-        double shift = (anchor.getDistanceAlongEdge() + offset) - nonAnchor.getDistanceAlongEdge();
-        List<TrainCar> incoming = new ArrayList<>(nonAnchor.getGroupCars());
+        // a coupler that was let go stays open until the two cars have parted
+        if (anchor.isReleased(anchorTouchesFront) || nonAnchor.isReleased(nonAnchorTouchesFront)) return;
 
-        // Refuse rather than trim: clamping a car back onto the edge would silently change the
-        // spacing inside the incoming train, which rigid coupling must never allow.
-        if (!canShiftGroup(incoming, shift)) return;
+        // Cars that stand closer together than their couplers allow are eased apart first.
+        // That only happens to trains saved before the couplers had their length: running, a
+        // car cannot get that close. The anchor's train stays put and the other one moves, as
+        // one rigid unit, so that nothing changes inside it.
+        //
+        // `away` is how far the incoming car has to back off from the anchor. Backing off is
+        // forward for a car touching with its tail, and reverse for one touching with its
+        // nose; the train's sense of forward then turns that into one shift for the group.
+        double away = targetCenterDistance - contact.distance();
+        if (away > TOUCHING) {
+            double carShift = nonAnchorTouchesFront ? -away : away;
+            double shift = carShift * nonAnchor.getTrainFacing();
+            List<TrainCar> incoming = new ArrayList<>(nonAnchor.getGroupCars());
 
-        connectCouplers(nonAnchorFurther, anchor, nonAnchor);
-        shiftGroup(incoming, shift);
+            // (where there is no track left to back off onto, they stay as they are)
+            if (canShiftGroup(incoming, shift)) shiftGroup(incoming, shift);
+        }
+
+        boolean quiet = anchor.quietCoupling > 0 || nonAnchor.quietCoupling > 0;
+
+        connectCouplers(anchorTouchesFront, nonAnchorTouchesFront, anchor, nonAnchor);
 
         // integrating Train Assembly
-        reconcileAssembly(nonAnchorFurther, anchor, nonAnchor);
+        reconcileAssembly(anchorTouchesFront, nonAnchorTouchesFront, anchor, nonAnchor);
+
+        // the train now lies across the junctions that were between the two
+        anchor.route().learn(contact.scout());
+
+        if (!quiet) playCouplingSound(anchor, nonAnchor);
     }
 
     // ---- group helpers: a lone car is an assembly of one ----------------------------------
@@ -317,20 +1203,19 @@ public class TrainCar extends Entity {
         return this.isAlone() ? List.of(this) : this.assembly.getCars();
     }
 
-    public boolean fitsOnEdgeAt(double distance) {
-        return this.currentEdge != null && distance >= 0.0d && distance <= this.currentEdge.length;
-    }
-
+    // `shift` is in the group's own terms: positive moves every car toward the front of its
+    // train. Each car turns that into its own forward or reverse (see getTrainFacing).
     public static boolean canShiftGroup(List<TrainCar> cars, double shift) {
         for (TrainCar car : cars) {
-            if (!car.fitsOnEdgeAt(car.getDistanceAlongEdge() + shift)) return false;
+            double wanted = shift * car.getTrainFacing();
+            if (Math.abs(car.clampStep(wanted) - wanted) > 1.0e-9d) return false;
         }
         return true;
     }
 
     public static void shiftGroup(List<TrainCar> cars, double shift) {
         for (TrainCar car : cars) {
-            car.setDistanceAlongEdge(car.getDistanceAlongEdge() + shift);
+            car.travel(shift * car.getTrainFacing());
             car.setPositionFromEdge();
         }
     }
@@ -344,11 +1229,10 @@ public class TrainCar extends Entity {
     // cars are renumbered around it. Coupling [0 1 2 3] onto the front of [0..7] gives [0..11]
     // as (0 1 2 3 | 0 1 2 3 4 5 6 7); if that first train met nose-to-nose it becomes
     // (3 2 1 0 | 0 1 2 3 4 5 6 7) - still [0..11], just walked the other way.
-    public static void reconcileAssembly(boolean nonAnchorFurther, TrainCar anchor, TrainCar nonAnchor) {
-        boolean anchorTouchesFront = (nonAnchorFurther == anchor.isFacingNodeB());
-        boolean nonAnchorTouchesFront = (!nonAnchorFurther == nonAnchor.isFacingNodeB());
-
-        // read the anchor's speed before anything is rewired - the merged train inherits it
+    public static void reconcileAssembly(boolean anchorTouchesFront, boolean nonAnchorTouchesFront, TrainCar anchor, TrainCar nonAnchor) {
+        // read the anchor's speed before anything is rewired - the merged train inherits it.
+        // a lone car always faces the front of its own one-car train, so its speed already
+        // means the same thing as an assembly's.
         double mergedSpeed = anchor.isAlone() ? anchor.speed : anchor.getAssembly().assemblySpeed;
 
         List<TrainCar> anchorCars = new ArrayList<>(anchor.getGroupCars());
@@ -356,14 +1240,27 @@ public class TrainCar extends Entity {
 
         List<TrainCar> merged = new ArrayList<>();
 
-        if (anchorTouchesFront) {
+        // "Touches front" is about each car's own nose. What decides the order is which end of
+        // each TRAIN is touching, and a car can sit in its train either way round.
+        boolean atAnchorTrainFront = (anchorTouchesFront == anchor.facingTrainFront);
+        boolean atIncomingTrainFront = (nonAnchorTouchesFront == nonAnchor.facingTrainFront);
+
+        // Two fronts (or two rears) meeting means the incoming train runs the other way round.
+        // Reversing its list also turns its idea of "front" around, so every car in it now
+        // faces the other way relative to the train it is joining.
+        if (atAnchorTrainFront == atIncomingTrainFront) {
+            Collections.reverse(incoming);
+            for (TrainCar car : incoming) {
+                car.facingTrainFront = !car.facingTrainFront;
+            }
+        }
+
+        if (atAnchorTrainFront) {
             // incoming train sits ahead, so nonAnchor has to end up adjacent to the anchor
-            if (nonAnchorTouchesFront) Collections.reverse(incoming);
             merged.addAll(incoming);
             merged.addAll(anchorCars);
         } else {
             // incoming train sits behind, so nonAnchor has to lead the spliced-on section
-            if (!nonAnchorTouchesFront) Collections.reverse(incoming);
             merged.addAll(anchorCars);
             merged.addAll(incoming);
         }
@@ -383,20 +1280,14 @@ public class TrainCar extends Entity {
         logInGame(anchor.level(), target.toString());
     }
 
-    public static boolean canCouple(boolean nonAnchorFurther, TrainCar anchor, TrainCar nonAnchor) {
-        boolean anchorTouchesFront = (nonAnchorFurther == anchor.isFacingNodeB());
-        boolean nonAnchorTouchesFront = (!nonAnchorFurther == nonAnchor.isFacingNodeB());
-
+    public static boolean canCouple(boolean anchorTouchesFront, boolean nonAnchorTouchesFront, TrainCar anchor, TrainCar nonAnchor) {
         TrainCar anchorTargetSlot = anchorTouchesFront ? anchor.getFrontCoupledCar() : anchor.getRearCoupledCar();
         TrainCar nonAnchorTargetSlot = nonAnchorTouchesFront ? nonAnchor.getFrontCoupledCar() : nonAnchor.getRearCoupledCar();
 
         return anchorTargetSlot == null && nonAnchorTargetSlot == null;
     }
 
-    public static void connectCouplers(boolean nonAnchorFurther, TrainCar anchor, TrainCar nonAnchor) {
-        boolean anchorTouchesFront = (nonAnchorFurther == anchor.isFacingNodeB());
-        boolean nonAnchorTouchesFront = (!nonAnchorFurther == nonAnchor.isFacingNodeB());
-
+    public static void connectCouplers(boolean anchorTouchesFront, boolean nonAnchorTouchesFront, TrainCar anchor, TrainCar nonAnchor) {
         updateFrontRearCoupling(anchorTouchesFront, anchor, nonAnchor);
         updateFrontRearCoupling(nonAnchorTouchesFront, nonAnchor, anchor);
     }
@@ -428,27 +1319,28 @@ public class TrainCar extends Entity {
         return (this.getGroupLead().getId() <= other.getGroupLead().getId()) ? this : other;
     }
 
+    // how far apart the middles of two coupled cars are
     public static double getSpacingBetweenCars(TrainCar carA, TrainCar carB) {
-        return (carA.getCarLength() / 2.0d + carB.getCarLength() / 2.0d) + COUPLER_GAP;
+        return carA.getCouplerReach() + carB.getCouplerReach();
     }
 
     public void uncoupleAll() {
         if (this.frontCoupledCar != null) {
             this.frontCoupledCar.uncouple(this);
-            this.frontCoupledCar = null;
+            this.setFrontCoupledCar(null);
         }
         if (this.rearCoupledCar != null) {
             this.rearCoupledCar.uncouple(this);
-            this.rearCoupledCar = null;
+            this.setRearCoupledCar(null);
         }
     }
 
     public void uncouple(TrainCar car) {
         if (this.frontCoupledCar == car) {
-            this.frontCoupledCar = null;
+            this.setFrontCoupledCar(null);
         }
         if (this.rearCoupledCar == car) {
-            this.rearCoupledCar = null;
+            this.setRearCoupledCar(null);
         }
     }
 
@@ -476,7 +1368,22 @@ public class TrainCar extends Entity {
     }
 
     public void setAssembly(TrainAssembly assembly) {
+        // on its own again, a car is the front of its own one-car train, and still goes the way
+        // its train went at the junctions it is near
+        if (assembly == null) {
+            if (this.assembly != null) this.ownRoute.copyFrom(this.assembly.route);
+            this.facingTrainFront = true;
+        }
         this.assembly = assembly;
+    }
+
+    // Whether this car's nose points toward the front of its train (index 0 of the assembly).
+    // Cars can be coupled either way round, and each sits on its own stretch of track, so this
+    // is what turns "the train moves forward" into forward or reverse for one car.
+    private boolean facingTrainFront = true;
+
+    public double getTrainFacing() {
+        return this.facingTrainFront ? 1.0d : -1.0d;
     }
 
     public boolean isAlone() {
@@ -513,9 +1420,11 @@ public class TrainCar extends Entity {
     private double prevWheelRotation = 0.0d;
     private double wheelRotation = 0.0d;
 
+    // how far the car has rolled forward (nose first) since its wheels were last turned
+    private double pendingRoll = 0.0d;
+
     private void rotateWheel(double step) {
-        double dirFactor = this.getDirFactor();
-        this.wheelRotation += (step / this.getWheelRadius()) * dirFactor;
+        this.wheelRotation -= step / this.getWheelRadius();
     }
 
     public double getWheelRotation() {
@@ -557,101 +1466,139 @@ public class TrainCar extends Entity {
         return this.currentEdge != null;
     }
 
-    public void spawnOnEdge(TrackEdge edge, Vec3 spawnPos, float yaw) {
+    // true if the car's nose points toward node B of the edge it is on. This is the car's
+    // whole sense of direction: its yaw is worked out from it, never the other way round.
+    private boolean facingNodeB = true;
+
+    public void spawnOnEdge(TrackEdge edge, Vec3 spawnPos, boolean facingNodeB) {
         if (edge == null) return;
 
         this.currentEdge = edge;
 
         // project onto the edge rather than measuring straight-line distance to node A, so the
         // block-centre spawn offset (and the 1/16 y nudge) doesn't leak into the distance.
-        Vec3 direction = edge.nodeB.position.subtract(edge.nodeA.position).normalize();
-        this.distanceAlongEdge = Mth.clamp(
-                spawnPos.subtract(edge.nodeA.position).dot(direction), 0.0d, edge.length);
+        this.distanceAlongEdge = edge.project(spawnPos);
         this.prevDistanceAlongEdge = this.distanceAlongEdge;
+        this.facingNodeB = facingNodeB;
 
-        this.setYRot(yaw);
-        this.yRotO = yaw;
         this.setXRot(0.0f);
         this.xRotO = 0.0f;
 
         this.currentEdge.addTrainCar(this);
+        measureBogies();
         setPositionFromEdge();
+        this.yRotO = this.getYRot();
 
         publishEdgeToClients();
     }
 
     public boolean isFacingNodeB() {
-        if (this.currentEdge == null) {
-            return false;
-        }
-
-        Vec3 nodeAPos = this.currentEdge.nodeA.position;
-        Vec3 nodeBPos = this.currentEdge.nodeB.position;
-        Vec3 edgeDir = nodeBPos.subtract(nodeAPos).normalize();
-
-        float yawRad = (float) Math.toRadians(this.getYRot());
-        Vec3 carForwardDir = new Vec3(-Math.sin(yawRad), 0.0d, Math.cos(yawRad));
-
-        return carForwardDir.dot(edgeDir) > 0.0d;
+        return this.currentEdge != null && this.facingNodeB;
     }
 
-    public double getDirFactor() {
-        return this.isFacingNodeB() ? -1.0d : 1.0d;
+    // the way a car with this yaw points, flat on the ground
+    private static Vec3 forwardFromYaw(float yaw) {
+        double yawRad = Math.toRadians(yaw);
+        return new Vec3(-Math.sin(yawRad), 0.0d, Math.cos(yawRad));
+    }
+
+    // where this car is on the track, as something that can be walked along it. Where the
+    // track divides, it goes the way this car's train does.
+    public TrackCursor cursor() {
+        return this.cursor(this.route());
+    }
+
+    // the same, going by a route that is not the train's own
+    private TrackCursor cursor(TrackRoute route) {
+        // (the route knows whether the train is going toward its front; the cursor has to know
+        // whether that is the way this car's nose points)
+        return new TrackCursor(this.currentEdge, this.distanceAlongEdge, this.facingNodeB)
+                .follow(route, route.headsTowardFront() == this.facingTrainFront);
+    }
+
+    private void setEdge(TrackEdge edge) {
+        if (edge == this.currentEdge) return;
+
+        if (this.currentEdge != null) this.currentEdge.removeTrainCar(this);
+        this.currentEdge = edge;
+        if (edge != null) edge.addTrainCar(this);
+    }
+
+    // The edge under this car was broken or rebuilt (track laid, removed or linked nearby).
+    // Whatever track is at the same spot now takes over, with the car pointing the same way.
+    // If there is none the car stays put on the old shape, exactly as it would at a buffer.
+    private void findReplacementEdge() {
+        TrackGraph graph = TrackGraph.get(this.level());
+        if (graph == null || this.currentEdge == null) return;
+
+        Vec3 here = this.currentEdge.positionAt(this.distanceAlongEdge);
+        Vec3 forward = this.currentEdge.tangentAt(this.distanceAlongEdge).scale(this.facingNodeB ? 1.0d : -1.0d);
+
+        // (track that runs the way this car points: where tracks cross, the other one is there too)
+        TrackEdge replacement = graph.edgeNear(this.level(), here, 0.75d, forward);
+        if (replacement == null) return;
+
+        setEdge(replacement);
+        this.distanceAlongEdge = replacement.project(here);
+        this.prevDistanceAlongEdge = this.distanceAlongEdge;
+        this.facingNodeB = forward.dot(replacement.tangentAt(this.distanceAlongEdge)) > 0.0d;
+
+        publishEdgeToClients();
     }
 
     // ---- client-side edge resolution ---------------------------------------------------
     //
-    // The client can't share the server's TrackEdge instances, so it is handed the edge's
-    // block span and rebuilds an equal one locally. This is pure arithmetic on two BlockPos:
-    // no level access, no isContiguous() scan, nothing that scales with segment length.
-
-    private static TrackEdge buildEdge(BlockPos start, BlockPos end, Direction.Axis axis) {
-        return new TrackEdge(
-                new TrackNode(TrackGraph.locateNodeA(start, axis)),
-                new TrackNode(TrackGraph.locateNodeB(end, axis)),
-                start,
-                end,
-                axis
-        );
-    }
+    // The client can't share the server's TrackEdge instances, so it is handed a description
+    // of the edge and rebuilds an equal one locally. This is pure arithmetic: no level access,
+    // no scanning, nothing that scales with segment length.
 
     private void publishEdgeToClients() {
         if (this.currentEdge == null) return;
 
-        this.entityData.set(EDGE_AXIS, this.currentEdge.axis == Direction.Axis.X ? AXIS_X : AXIS_Z);
-        this.entityData.set(EDGE_START, Optional.of(this.currentEdge.startPos));
-        this.entityData.set(EDGE_END, Optional.of(this.currentEdge.endPos));
+        this.entityData.set(EDGE, this.currentEdge.toTag());
+        this.entityData.set(FACING_NODE_B, this.facingNodeB);
         this.entityData.set(DISTANCE_ALONG_EDGE, (float) this.distanceAlongEdge);
     }
 
     private void rebuildEdgeFromSyncedData() {
-        Optional<BlockPos> start = this.entityData.get(EDGE_START);
-        Optional<BlockPos> end = this.entityData.get(EDGE_END);
+        boolean hadEdge = (this.currentEdge != null);
 
-        if (start.isEmpty() || end.isEmpty()) {
-            this.currentEdge = null;
-            return;
-        }
+        CompoundTag tag = this.entityData.get(EDGE);
+        this.currentEdge = tag.isEmpty() ? null : TrackEdge.fromTag(tag);
 
-        Direction.Axis axis = this.entityData.get(EDGE_AXIS) == AXIS_X ? Direction.Axis.X : Direction.Axis.Z;
-        this.currentEdge = buildEdge(start.get(), end.get(), axis);
+        // Moving from one edge onto the next needs nothing more: the two edges meet at the
+        // same spot, so the next tick carries on smoothly from wherever the car already is.
+        if (this.currentEdge == null || hadEdge) return;
 
-        // land on the exact edge position immediately, and clear the interpolation history so
-        // the first rendered frame doesn't slide in from wherever the spawn packet put us.
+        // The first edge after spawning is different: land on the exact edge position
+        // immediately, and clear the interpolation history so the first rendered frame doesn't
+        // slide in from wherever the spawn packet put us.
         this.distanceAlongEdge = this.entityData.get(DISTANCE_ALONG_EDGE);
         this.prevDistanceAlongEdge = this.distanceAlongEdge;
+        this.facingNodeB = this.entityData.get(FACING_NODE_B);
+        Vector3f turn = this.entityData.get(BOGIE_TURN);
+        this.bogieTurn[0] = this.prevBogieTurn[0] = turn.x();
+        this.bogieTurn[1] = this.prevBogieTurn[1] = turn.y();
         setPositionFromEdge();
         this.setOldPosAndRot();
     }
 
+    // The values of one packet are handed over one at a time, in no useful order: the track
+    // comes before the distance along it, the facing and the bogies' turn. Placing the car the
+    // moment its track arrived put a new car at the start of its track, facing the default way,
+    // and it then flew to its real place during its first tick. This is called once the whole
+    // packet is in, so everything the placing reads is there.
     @Override
-    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
-        super.onSyncedDataUpdated(key);
+    public void onSyncedDataUpdated(List<SynchedEntityData.DataValue<?>> values) {
+        super.onSyncedDataUpdated(values);
 
         if (!this.level().isClientSide) return;
 
-        if (EDGE_START.equals(key) || EDGE_END.equals(key) || EDGE_AXIS.equals(key)) {
-            rebuildEdgeFromSyncedData();
+        for (SynchedEntityData.DataValue<?> value : values) {
+            if (value.id() == EDGE.getId()) {
+                rebuildEdgeFromSyncedData();
+                break;
+            }
         }
     }
 
@@ -661,30 +1608,111 @@ public class TrainCar extends Entity {
         // actually interpolates), and those packets land between ticks, every updateInterval
         // ticks. That snap is what causes the rubberbanding: it fights the position we derive
         // from the edge and wrecks the renderer's xOld -> x lerp. The edge is authoritative
-        // whenever we have one; fall back to vanilla behaviour only if we somehow don't.
+        // whenever we have one - for the yaw as well, which is worked out from the direction of
+        // the track every tick and would otherwise jerk back every few ticks on a curve. Fall
+        // back to vanilla behaviour only if we somehow don't have an edge.
         if (this.currentEdge == null) {
             this.setPos(x, y, z);
+            this.setYRot(yaw);
+            this.setXRot(pitch);
         }
-
-        this.setYRot(yaw);
-        this.setXRot(pitch);
     }
 
     public void setPositionFromEdge() {
         setPositionFromEdge(this.distanceAlongEdge);
     }
 
+    // ---- bogies ---------------------------------------------------------------------------
+    //
+    // A car on bogies is carried by two pins, one over each bogie, and each pin follows the
+    // track by itself. The body is the straight line between the two pins: in a curve it cuts
+    // the corner a little, and it starts to turn as soon as its leading bogie does. The bogies
+    // themselves point along the track under them, so they turn against the body.
+    //
+    // The server works all of this out, because only it knows what the track does beyond the
+    // edge the car is on, and hands the result to clients as BODY_SHIFT and BOGIE_TURN.
+
+    // the yaw of something pointing along `direction`
+    private static float yawOf(Vec3 direction) {
+        return (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
+    }
+
+    // Where the track is `offset` blocks from the middle of the car (positive = toward the
+    // nose), and which way it points there, as {position, forward}. Past the end of the line
+    // the track is taken to carry straight on.
+    private Vec3[] trackAt(TrackGraph graph, double offset) {
+        // (a bogie is on the track for real: the way it takes at a junction is the train's)
+        TrackCursor cursor = this.cursor().remember();
+        double moved = cursor.advance(graph, offset);
+
+        Vec3 forward = cursor.edge.tangentAt(cursor.distance).scale(cursor.facingNodeB ? 1.0d : -1.0d);
+        Vec3 position = cursor.edge.positionAt(cursor.distance).add(forward.scale(offset - moved));
+        return new Vec3[]{position, forward};
+    }
+
+    // synced numbers are rounded a little, so that the tiny arithmetic differences between one
+    // tick and the next on straight track do not count as a change that has to be sent
+    private static float rounded(double value, double steps) {
+        return (float) (Math.round(value * steps) / steps);
+    }
+
+    // server: works out where the body and the bogies are for the spot the car is on now
+    private void measureBogies() {
+        double frontOffset = this.getBogieOffset();
+        double rearOffset = this.getRearBogieOffset();
+        if (frontOffset <= 0.0d || rearOffset <= 0.0d || this.currentEdge == null || this.level().isClientSide) return;
+
+        TrackGraph graph = TrackGraph.get(this.level());
+        Vec3 centre = this.currentEdge.positionAt(this.distanceAlongEdge);
+        Vec3 forward = this.currentEdge.tangentAt(this.distanceAlongEdge).scale(this.facingNodeB ? 1.0d : -1.0d);
+        Vec3 left = new Vec3(forward.z, 0.0d, -forward.x);
+
+        Vec3[] front = trackAt(graph, frontOffset);
+        Vec3[] rear = trackAt(graph, -rearOffset);
+
+        // the middle of the car is on the line between the two pins, rearOffset from the rear one
+        Vec3 middle = rear[0].add(front[0].subtract(rear[0]).scale(rearOffset / (frontOffset + rearOffset)));
+        Vec3 shift = middle.subtract(centre);
+        float bodyYaw = yawOf(front[0].subtract(rear[0]));
+
+        this.entityData.set(BODY_SHIFT, new Vector3f(
+                rounded(shift.dot(left), 4096.0d),
+                rounded(shift.dot(forward), 4096.0d),
+                rounded(Mth.wrapDegrees(bodyYaw - yawOf(forward)), 64.0d)));
+        this.entityData.set(BOGIE_TURN, new Vector3f(
+                rounded(Mth.wrapDegrees(yawOf(front[1]) - bodyYaw), 64.0d),
+                rounded(Mth.wrapDegrees(yawOf(rear[1]) - bodyYaw), 64.0d),
+                0.0f));
+    }
+
+    // client: the bogies' turn last tick and this tick, for the renderer to blend between
+    private final float[] bogieTurn = new float[2];
+    private final float[] prevBogieTurn = new float[2];
+
+    // how far a bogie is turned against the body, in degrees (0 = the front bogie, 1 = the rear)
+    public float getBogieTurn(int bogie, float partialTicks) {
+        return Mth.lerp(partialTicks, this.prevBogieTurn[bogie], this.bogieTurn[bogie]);
+    }
+
     public void setPositionFromEdge(double distance) {
         if (this.currentEdge == null) return;
 
-        Vec3 start = this.currentEdge.nodeA.position;
-        Vec3 end = this.currentEdge.nodeB.position;
+        Vec3 targetPos = this.currentEdge.positionAt(distance);
+        Vec3 forward = this.currentEdge.tangentAt(distance).scale(this.facingNodeB ? 1.0d : -1.0d);
+        float yaw = yawOf(forward);
 
-        double totalLength = this.currentEdge.length;
-        double t = totalLength > 0 ? (distance / totalLength) : 0.0;
-        t = Math.max(0.0, Math.min(1.0, t));
+        // a car on bogies sits where its two pins put it, not on the track under its middle
+        if (this.getBogieOffset() > 0.0d) {
+            Vector3f shift = this.entityData.get(BODY_SHIFT);
+            targetPos = targetPos.add(forward.z * shift.x() + forward.x * shift.y(), 0.0d, -forward.x * shift.x() + forward.z * shift.y());
+            yaw += shift.z();
+        }
 
-        Vec3 targetPos = start.lerp(end, t);
+        // Point the car that way. The yaw is always moved the short way round from
+        // where it was, and allowed to run past 360, so the renderer (which blends plainly
+        // from last tick's yaw to this one's) never sees 359 -> 0 and spins the car around.
+        float previousYaw = this.getYRot();
+        this.setYRot(previousYaw + Mth.wrapDegrees(yaw - previousYaw));
 
         this.setPos(targetPos.x, targetPos.y, targetPos.z);
 
@@ -699,35 +1727,117 @@ public class TrainCar extends Entity {
         return this.distanceAlongEdge;
     }
 
-    public void setDistanceAlongEdge(double newDistance) {
-        this.distanceAlongEdge = newDistance;
-    }
-
-    // ensuring the train car travels in the right direction
-    public double getEdgeAlignment() {
-        if (this.currentEdge == null) return 1.0;
-
-        Vec3 edgeVector = this.currentEdge.nodeB.position
-                .subtract(this.currentEdge.nodeA.position)
-                .normalize();
-
-        Vec3 forwardVector = this.getLookAngle();
-
-        double dot = edgeVector.dot(forwardVector);
-
-        return (dot >= 0) ? 1.0 : -1.0;
-    }
-
-    public double getPositionDifference() {
-        return this.distanceAlongEdge - this.prevDistanceAlongEdge;
-    }
-
     // movement
+    //
+    // A car's speed is in its own terms: positive is nose first, negative is backing up. Which
+    // way that is along the edge underneath changes from edge to edge, so nothing here looks
+    // at the edge's direction - the cursor takes care of that.
 
     public static final double MAX_SPEED = 0.4f;
-    public static final double ACCELERATION = 0.005d;
     public double speed = 0.0d;
-    public double throttle = 0.0d;
+
+    // ---- the driving lever ----------------------------------------------------------------
+    //
+    // A locomotive is driven with one lever. Pushed up from neutral it has LEVER_STEPS steps
+    // of power, pulled down it has LEVER_STEPS steps of brake. The lever moves in steps, but
+    // the train never does: the lever only says how hard to pull or to brake, the locomotive
+    // eases its effort toward that, and the effort changes the speed a little every tick.
+    //
+    // (All of these are per tick: blocks per tick for speeds, blocks per tick per tick for
+    // how fast a speed changes. There are 20 ticks in a second.)
+
+    public static final int LEVER_STEPS = 5;
+
+    // how fast the speed rises on the top power step, and how fast it falls on the top brake step
+    public static final double POWER_ACCELERATION = 0.004d;
+    public static final double BRAKE_DECELERATION = 0.008d;
+    // what a train loses while it rolls with the power off: a little always, and a little more
+    // the faster it goes. from top speed it rolls for about 40 seconds.
+    public static final double ROLLING_RESISTANCE = 0.0003d;
+    public static final double AIR_RESISTANCE = 0.001d;
+    // power fades out over the last part of the way to top speed (this share of it), so the
+    // train eases into its top speed and does not run into it
+    public static final double TOP_SPEED_EASE = 0.2d;
+    // how fast the effort follows the lever: from nothing to everything in a second
+    public static final double EFFORT_RATE = 1.0d / 20.0d;
+    // The engine sounds take a change of speed bigger than two fifths of this for speeding up
+    // or slowing down. It is set so that the first power step counts as speeding up, and
+    // rolling with the power off does not count as slowing down.
+    public static final double TYPICAL_ACCELERATION = 0.0019d;
+
+    // what the locomotive is really doing, on its way to what the lever asks for:
+    // 0 to 1 is power, 0 to -1 is brake
+    private double effort = 0.0d;
+
+    public int getLever() {
+        return this.entityData.get(LEVER);
+    }
+
+    public void setLever(int lever) {
+        // (a locomotive that is switched off has no power steps: see "the power switch")
+        this.entityData.set(LEVER, Mth.clamp(lever, -LEVER_STEPS, this.isPowered() ? LEVER_STEPS : 0));
+    }
+
+    // only the rider in the first seat drives
+    public boolean isDriver(Entity rider) {
+        return this.isLocomotive() && rider != null && this.getFirstPassenger() == rider;
+    }
+
+    // moves the effort one tick closer to what the lever asks for
+    public void easeEffort() {
+        double wanted = this.isLocomotive() ? this.getLever() / (double) LEVER_STEPS : 0.0d;
+
+        if (this.effort < wanted) this.effort = Math.min(wanted, this.effort + EFFORT_RATE);
+        else if (this.effort > wanted) this.effort = Math.max(wanted, this.effort - EFFORT_RATE);
+
+        this.entityData.set(THROTTLE, (float) Math.max(0.0d, this.effort));
+    }
+
+    // how hard the locomotive is pulling: -1 to 1, in its own terms (positive = nose first)
+    public double getPower() {
+        return this.effort > 0.0d ? this.effort * (this.isReversed() ? -1.0d : 1.0d) : 0.0d;
+    }
+
+    // how hard the locomotive's lever is braking: 0 to 1
+    public double getBrake() {
+        return this.effort < 0.0d ? -this.effort : 0.0d;
+    }
+
+    // how hard the brakes of this car's train are on, 0 to 1. known on clients too.
+    public float getBraking() {
+        return this.entityData.get(BRAKING);
+    }
+
+    public void setBraking(double braking) {
+        // rounded, so that it is not sent again for every tiny change
+        this.entityData.set(BRAKING, (float) (Math.round(braking * 20.0d) / 20.0d));
+    }
+
+    // true while the brakes are on as hard as they go
+    public boolean isBrakingHard() {
+        return this.getBraking() >= 0.95f;
+    }
+
+    // What a speed becomes one tick later. `power` is how hard the train is being pulled, -1 to
+    // 1 (its sign is the way it is pulled), and `brake` how hard it is being braked, 0 to 1.
+    // Used for a lone locomotive and for a whole train alike.
+    public static double nextSpeed(double speed, double power, double brake) {
+        if (power != 0.0d) {
+            // how fast it already goes the way it is being pulled
+            double along = speed * Math.signum(power);
+            double headroom = Mth.clamp((MAX_SPEED - along) / (MAX_SPEED * TOP_SPEED_EASE), 0.0d, 1.0d);
+            speed += power * POWER_ACCELERATION * headroom;
+        }
+
+        double drag = brake * BRAKE_DECELERATION;
+        if (power == 0.0d) drag += ROLLING_RESISTANCE + AIR_RESISTANCE * Math.abs(speed);
+
+        // drag can bring the train to a stand, but never push it the other way
+        if (Math.abs(speed) <= drag) speed = 0.0d;
+        else speed -= Math.signum(speed) * drag;
+
+        return Mth.clamp(speed, -MAX_SPEED, MAX_SPEED);
+    }
 
     public void toggleReversed() {
         this.entityData.set(IS_REVERSED, !this.entityData.get(IS_REVERSED));
@@ -737,28 +1847,7 @@ public class TrainCar extends Entity {
         return this.entityData.get(IS_REVERSED);
     }
 
-    public void accelerate() {
-        float multiplier = this.isReversed() ? -1 : 1;
-        double alignment = getEdgeAlignment();
-        double targetSpeed = this.throttle * alignment * multiplier;
-
-        double difference = targetSpeed - this.speed;
-
-        if (this.throttle == 0) {
-            this.applyCoastingFriction();
-        } else {
-            if (Math.abs(difference) <= ACCELERATION) {
-                this.speed = targetSpeed;
-            } else if (difference > 0) {
-                this.speed += ACCELERATION;
-            } else {
-                this.speed -= ACCELERATION;
-            }
-        }
-
-        this.speed = Math.max(-MAX_SPEED, Math.min(MAX_SPEED, this.speed));
-    }
-
+    // a lone car with no engine loses this share of its speed, and so rolls to a stand quickly
     public static final double FRICTION = 0.98d;
 
     public void applyCoastingFriction() {
@@ -774,38 +1863,46 @@ public class TrainCar extends Entity {
         return Math.abs(this.speed);
     }
 
-    public void processInput(Player player) {
-        float forwardInput = player.zza;
-
-        this.throttle += forwardInput * ACCELERATION;
-        this.throttle = Math.max(0, Math.min(MAX_SPEED, this.throttle));
-        this.entityData.set(THROTTLE, (float) throttle);
+    // How much of `step` this car can actually travel before it runs out of track. Returns a
+    // value with the same sign as `step` and never larger in magnitude, so callers can ask
+    // "what is the most everyone can move?" WITHOUT moving anything yet. Direction aware on
+    // purpose: a car parked against a buffer is not blocked when it is asked to back away.
+    public double clampStep(double step) {
+        if (this.currentEdge == null) return 0.0d;
+        return this.cursor().advance(TrackGraph.get(this.level()), step);
     }
 
-    // How much of `step` this car can actually travel before it runs into one end of its edge.
-    // Returns a value with the same sign as `step` and never larger in magnitude, so callers can
-    // ask "what is the most everyone can move?" WITHOUT moving anything yet. Direction aware on
-    // purpose: a car parked against node B is not blocked when it is asked to move toward node A.
-    public double clampStepToEdge(double step) {
+    // Moves the car `step` blocks along the track (positive = nose first), crossing onto the
+    // next piece of track where there is one. Returns how far it really went.
+    public double travel(double step) {
         if (this.currentEdge == null) return 0.0d;
 
-        if (step > 0.0d) {
-            return Math.min(step, Math.max(0.0d, this.currentEdge.length - this.distanceAlongEdge));
-        }
-        if (step < 0.0d) {
-            return Math.max(step, Math.min(0.0d, -this.distanceAlongEdge));
-        }
-        return 0.0d;
+        TrackCursor cursor = this.cursor().remember();
+        double moved = cursor.advance(TrackGraph.get(this.level()), step);
+
+        boolean changedEdge = (cursor.edge != this.currentEdge);
+        setEdge(cursor.edge);
+        this.distanceAlongEdge = cursor.distance;
+        this.facingNodeB = cursor.facingNodeB;
+        this.pendingRoll += moved;
+        this.lastMoved = this.level().getGameTime();
+
+        // clients are told which edge and which way round in the same update as the distance
+        if (changedEdge) publishEdgeToClients();
+
+        return moved;
     }
 
     public void updatePosition() {
         this.prevDistanceAlongEdge = this.distanceAlongEdge;
         this.prevWheelRotation = this.wheelRotation;
 
+        this.entityData.set(FACING_NODE_B, this.facingNodeB);
         this.entityData.set(DISTANCE_ALONG_EDGE, (float) this.distanceAlongEdge);
         this.entityData.set(WHEEL_ROTATION, (float) this.wheelRotation);
 
         this.currentEdge.updateCarPosition(this);
+        measureBogies();
         setPositionFromEdge();
     }
 
@@ -813,36 +1910,71 @@ public class TrainCar extends Entity {
     public void tick() {
         super.tick();
 
+        float yawBefore = this.getYRot();
+
         if (!this.level().isClientSide) {
             // SERVER SIDE
+            // the horn stops when whoever was sounding it gets off, or leaves the game
+            if (this.hornBlower != null && this.hornBlower.getVehicle() != this) {
+                blowHorn(this.hornBlower, false);
+            }
+            // and the steering goes back to straight on when the driver does
+            if (this.steerer != null && !this.isDriver(this.steerer)) {
+                this.steer(null, 0);
+            }
+
             if (this.onEdge()) {
+                // track was laid, broken or linked under the car: move over to what is there now
+                if (this.currentEdge.removed) {
+                    findReplacementEdge();
+                }
+
                 // movement
                 if (this.isAlone()) {
-                    if (this.isLocomotive() && this.getFirstPassenger() instanceof Player player) {
-                        processInput(player);
-                    } else if (!this.isLocomotive()) {
+                    if (this.isLocomotive()) {
+                        this.easeEffort();
+                        this.speed = nextSpeed(this.speed, this.getPower(), this.getBrake());
+                        this.setBraking(this.getBrake());
+                    } else {
+                        // (the friction is taken off twice a tick, as it always was)
                         applyCoastingFriction();
+                        applyCoastingFriction();
+                        this.setBraking(0.0d);
                     }
-                    accelerate();
 
-                    // move only as far as the edge allows, and stop dead if that cut us short
-                    double step = clampStepToEdge(this.speed);
-                    if (step != this.speed) this.speed = 0.0d;
-                    this.distanceAlongEdge += step;
+                    // where the track divides: the way the driver is steering, as seen in the
+                    // direction the car is going (standing, the one its reverser is set to)
+                    this.ownRoute.drive(this.steer, this.speed != 0.0d ? this.speed > 0.0d : !this.isReversed());
+                    this.ownRoute.forgetBehind(List.of(this));
+
+                    // Move only as far as the track allows, and stop dead if that cut us short.
+                    // A car in the way is run up against and no further: coupled to, if their
+                    // couplers will take each other; if not, this car goes no faster than it.
+                    Room room = this.clampToCars(this.speed);
+                    double moved = travel(room.step());
+                    if (moved != room.step()) {
+                        this.speed = 0.0d;
+                    } else if (moved != this.speed && !room.couples()) {
+                        this.speed = moved;
+                    }
                 } else if (this.isTickCoordinator()) {
                     this.assembly.tickAssembly();
                 }
 
                 this.entityData.set(SPEED, (float) this.speed);
-                this.rotateWheel(this.distanceAlongEdge - this.prevDistanceAlongEdge);
+                this.rotateWheel(this.pendingRoll);
+                this.pendingRoll = 0.0d;
 
                 // updating position to the server
                 updatePosition();
 
                 // coupling listener
+                if (this.quietCoupling > 0) this.quietCoupling--;
                 if (this.hasOpenCoupler()) {
                     AABB searchBox = this.getBoundingBox().inflate(1.5d);
                     List<TrainCar> nearbyCars = this.level().getEntitiesOfClass(TrainCar.class, searchBox);
+
+                    if (this.frontReleased || this.rearReleased) this.checkReleasedCouplers(nearbyCars);
 
                     for (TrainCar nearbyCar : nearbyCars) {
                         if (nearbyCar != this && (this.getAssembly() == null || this.getAssembly() != nearbyCar.getAssembly()) && nearbyCar.hasOpenCoupler()) {
@@ -852,6 +1984,7 @@ public class TrainCar extends Entity {
                 }
             }
 
+            if (this.isLocomotive()) this.entityData.set(SUPPLIED, this.hasPowerSupply());
         } else {
             // CLIENT SIDE
             // The server sends DISTANCE_ALONG_EDGE every tick it changes (SynchedEntityData is
@@ -866,9 +1999,16 @@ public class TrainCar extends Entity {
 
             this.prevDistanceAlongEdge = this.distanceAlongEdge;
             this.distanceAlongEdge = this.entityData.get(DISTANCE_ALONG_EDGE);
+            this.facingNodeB = this.entityData.get(FACING_NODE_B);
             this.prevWheelRotation = this.wheelRotation;
             this.wheelRotation = this.entityData.get(WHEEL_ROTATION);
             this.speed = this.entityData.get(SPEED);
+
+            Vector3f turn = this.entityData.get(BOGIE_TURN);
+            this.prevBogieTurn[0] = this.bogieTurn[0];
+            this.prevBogieTurn[1] = this.bogieTurn[1];
+            this.bogieTurn[0] = turn.x();
+            this.bogieTurn[1] = turn.y();
 
             if (this.currentEdge != null) {
                 setPositionFromEdge();
@@ -876,6 +2016,21 @@ public class TrainCar extends Entity {
 
             // playing sounds
             updateTrackClackSound();
+        }
+
+        this.yawChange = this.getYRot() - yawBefore;
+        if (this.level().isClientSide) updateLean();
+
+        if (!this.turnedRiders.isEmpty()) {
+            this.turnedRiders.removeIf(id -> !hasPassengerWithId(id));
+        }
+
+        // The yaw is left to run past 360 so that it never jumps (see setPositionFromEdge).
+        // Wind it back now and then, moving last tick's value with it so nothing shows.
+        if (Math.abs(this.getYRot()) > 720.0f) {
+            float turns = 360.0f * Math.round(this.getYRot() / 360.0f);
+            this.setYRot(this.getYRot() - turns);
+            this.yRotO -= turns;
         }
     }
 }

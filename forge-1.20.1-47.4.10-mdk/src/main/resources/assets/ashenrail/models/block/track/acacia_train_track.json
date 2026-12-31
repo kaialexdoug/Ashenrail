@@ -1,0 +1,6 @@
+{
+  "parent": "ashenrail:block/train_track",
+  "textures": {
+    "sleeper": "minecraft:block/acacia_planks"
+  }
+}

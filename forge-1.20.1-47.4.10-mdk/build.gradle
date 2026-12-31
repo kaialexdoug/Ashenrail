@@ -115,6 +115,24 @@ repositories {
     // Put repositories for dependencies here
     // ForgeGradle automatically adds the Forge maven and Maven Central for you
 
+    // Create's maven, for its Ponder library (see the dependencies below). Ponder names
+    // Create's Flywheel library as something it needs, so ForgeGradle looks that up as well.
+    maven {
+        url = "https://maven.createmod.net"
+        content {
+            includeGroup "net.createmod.ponder"
+            includeGroup "dev.engine-room.flywheel"
+        }
+    }
+
+    // Modrinth's maven, for Xaero's World Map and Xaero's Minimap (see the dependencies below)
+    maven {
+        url = "https://api.modrinth.com/maven"
+        content {
+            includeGroup "maven.modrinth"
+        }
+    }
+
     // If you have mod jar dependencies in ./libs, you can declare them as a repository like so.
     // See https://docs.gradle.org/current/userguide/declaring_repositories.html#sub:flat_dir_resolver
     // flatDir {
@@ -129,6 +147,18 @@ dependencies {
     // If the group id is "net.minecraft" and the artifact id is one of ["client", "server", "joined"],
     // then special handling is done to allow a setup of a vanilla dependency without the use of an external repository.
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+
+    // Create's settings screens are in its Ponder library. AshenRail does not need Create: it
+    // only tidies how its own settings look in those screens when Create is installed (see
+    // CreateSettingsLook), so the library is used for compiling and is not put in the jar.
+    // 1.0.91 is the version Create 6.0.8 for Minecraft 1.20.1 comes with.
+    compileOnly(fg.deobf("net.createmod.ponder:Ponder-Forge-${minecraft_version}:1.0.91")) { transitive = false }
+
+    // AshenRail draws its tracks on Xaero's World Map and Xaero's Minimap when they are
+    // installed (see the xaero package). It does not need them: they are used for compiling,
+    // and are not put in the jar.
+    compileOnly fg.deobf("maven.modrinth:xaeros-world-map:forge-1.20.1-1.47.0")
+    compileOnly fg.deobf("maven.modrinth:xaeros-minimap:forge-1.20.1-26.6.0")
 
     // Example mod dependency with JEI - using fg.deobf() ensures the dependency is remapped to your development mappings
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime

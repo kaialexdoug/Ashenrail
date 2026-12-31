@@ -1,5 +1,7 @@
 package com.ashenlight.ashenrail;
 
+import com.ashenlight.ashenrail.traincarvariants.DieselLocomotive;
+import com.ashenlight.ashenrail.traincarvariants.ElectricLocomotive;
 import com.ashenlight.ashenrail.traincarvariants.OreCar;
 import com.ashenlight.ashenrail.traincarvariants.SteamLocomotive;
 import net.minecraft.world.entity.Entity;
@@ -15,6 +17,14 @@ public class ModEntities {
     public static final RegistryObject<EntityType<SteamLocomotive>> STEAM_LOCOMOTIVE = ENTITIES.register("steam_locomotive", () -> EntityType.Builder.<SteamLocomotive>of(SteamLocomotive::new, MobCategory.MISC)
             .sized(1.5f, 1.5f)
             .build("steam_locomotive"));
+
+    public static final RegistryObject<EntityType<ElectricLocomotive>> ELECTRIC_LOCOMOTIVE = ENTITIES.register("electric_locomotive", () -> EntityType.Builder.<ElectricLocomotive>of(ElectricLocomotive::new, MobCategory.MISC)
+            .sized(1.5f, 1.5f)
+            .build("electric_locomotive"));
+
+    public static final RegistryObject<EntityType<DieselLocomotive>> DIESEL_LOCOMOTIVE = ENTITIES.register("diesel_locomotive", () -> EntityType.Builder.<DieselLocomotive>of(DieselLocomotive::new, MobCategory.MISC)
+            .sized(1.5f, 1.5f)
+            .build("diesel_locomotive"));
 
     public static final RegistryObject<EntityType<OreCar>> ORE_CAR = ENTITIES.register("ore_car", () -> EntityType.Builder.<OreCar>of(OreCar::new, MobCategory.MISC)
             .sized(1.5f, 1.5f)

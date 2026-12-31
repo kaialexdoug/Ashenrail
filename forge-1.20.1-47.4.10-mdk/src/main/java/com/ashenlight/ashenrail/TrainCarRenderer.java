@@ -5,11 +5,14 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 
 public class TrainCarRenderer extends EntityRenderer<TrainCar> {
 
@@ -17,6 +20,8 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
     private final SteamLocomotiveTest steamLocomotiveTest;
     private final SteamLocomotiveModel steamLocomotiveModel;
     private final OreCarModel oreCarModel;
+    private final ElectricLocomotiveModel electricLocomotiveModel;
+    private final DieselLocomotiveModel dieselLocomotiveModel;
 
     public TrainCarRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -26,6 +31,8 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
         this.steamLocomotiveTest = new SteamLocomotiveTest(context.bakeLayer(SteamLocomotiveTest.LAYER_LOCATION));
         this.steamLocomotiveModel = new SteamLocomotiveModel(context.bakeLayer(SteamLocomotiveModel.LAYER_LOCATION));
         this.oreCarModel = new OreCarModel(context.bakeLayer(OreCarModel.LAYER_LOCATION));
+        this.electricLocomotiveModel = new ElectricLocomotiveModel(context.bakeLayer(ElectricLocomotiveModel.LAYER_LOCATION));
+        this.dieselLocomotiveModel = new DieselLocomotiveModel(context.bakeLayer(DieselLocomotiveModel.LAYER_LOCATION));
     }
 
     @Override
@@ -40,8 +47,45 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
         return switch (trainCar.getModelId()) {
             case "steam_locomotive" -> this.steamLocomotiveModel;
             case "ore_car" -> this.oreCarModel;
+            case "electric_locomotive" -> this.electricLocomotiveModel;
+            case "diesel_locomotive" -> this.dieselLocomotiveModel;
             default -> this.steamLocomotiveModel;
         };
+    }
+
+    // The line a car's body rolls about when it leans: this far down from the model's origin,
+    // in model units. 15 is nine sixteenths of a block above the rails, where a body sits on
+    // its bogies.
+    private static final float ROLL_CENTRE_Y = 15.0f;
+
+    // Leans a car's body as far as the car is leaning (see the leaning in TrainCar). Only the
+    // body: the bogies, the frame under it and the couplers are parts of their own, and stay
+    // level on the track.
+    public static void leanBody(ModelPart body, TrainCar car, float partialTicks) {
+        // (a part turned by a positive angle tips toward the car's right)
+        float angle = -car.getLean(partialTicks) * Mth.DEG_TO_RAD;
+
+        // a part turns about its own pivot, which is not at that height in every model: the
+        // pivot is moved along with the turn, so that the body rolls about the line instead
+        PartPose rest = body.getInitialPose();
+        float below = ROLL_CENTRE_Y - rest.y;
+        body.zRot = angle;
+        body.x = rest.x + below * (float) Math.sin(angle);
+        body.y = rest.y + below * (1.0f - (float) Math.cos(angle));
+    }
+
+    // Turns a car's coupler toward the coupler it holds, and draws it out of the car as far
+    // as it takes for the two to meet (see the couplers in TrainCar). The part's pivot is the
+    // coupler's pin, and its boxes point away from the car: toward the nose (+z) for the
+    // front coupler, toward the tail for the rear one.
+    public static void poseCoupler(ModelPart coupler, TrainCar car, boolean front, float partialTicks) {
+        float[] pose = car.getCouplerPose(front, partialTicks);
+        PartPose rest = coupler.getInitialPose();
+        float out = pose[1] * 16.0f * (front ? 1.0f : -1.0f);
+
+        coupler.yRot = rest.yRot + pose[0];
+        coupler.x = rest.x + out * (float) Math.sin(pose[0]);
+        coupler.z = rest.z + out * (float) Math.cos(pose[0]);
     }
 
     @Override

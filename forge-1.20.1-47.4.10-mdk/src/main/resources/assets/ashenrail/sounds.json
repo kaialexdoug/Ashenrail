@@ -6,5 +6,500 @@
         "stream": true
       }
     ]
+  },
+  "engine/joetsu/accelerate_1": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/accelerate_1",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/accelerate_2": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/accelerate_2",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/accelerate_3": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/accelerate_3",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/accelerate_4": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/accelerate_4",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/accelerate_5": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/accelerate_5",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/accelerate_6": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/accelerate_6",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/accelerate_7": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/accelerate_7",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/accelerate_8": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/accelerate_8",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/accelerate_9": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/accelerate_9",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/accelerate_10": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/accelerate_10",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/accelerate_11": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/accelerate_11",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/accelerate_12": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/accelerate_12",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/accelerate_13": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/accelerate_13",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/accelerate_14": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/accelerate_14",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/accelerate_15": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/accelerate_15",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/decelerate_1": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/decelerate_1",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/decelerate_2": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/decelerate_2",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/decelerate_3": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/decelerate_3",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/decelerate_4": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/decelerate_4",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/decelerate_5": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/decelerate_5",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/decelerate_6": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/decelerate_6",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/decelerate_7": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/decelerate_7",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/decelerate_8": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/decelerate_8",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/decelerate_9": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/decelerate_9",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/decelerate_10": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/decelerate_10",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/joetsu/constant": {
+    "subtitle": "subtitles.ashenrail.electric_motor",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/joetsu/constant",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "train_screech": {
+    "subtitle": "subtitles.ashenrail.wheel_screech",
+    "sounds": [
+      {
+        "name": "ashenrail:train_screech",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "screech_suigun_1": {
+    "subtitle": "subtitles.ashenrail.wheel_screech",
+    "sounds": [
+      {
+        "name": "ashenrail:screech_suigun_1",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/accelerate_1": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/accelerate_1",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/accelerate_2": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/accelerate_2",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/accelerate_3": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/accelerate_3",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/accelerate_4": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/accelerate_4",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/accelerate_5": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/accelerate_5",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/accelerate_6": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/accelerate_6",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/accelerate_7": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/accelerate_7",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/accelerate_8": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/accelerate_8",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/accelerate_9": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/accelerate_9",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/accelerate_10": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/accelerate_10",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/accelerate_11": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/accelerate_11",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/decelerate_1": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/decelerate_1",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/decelerate_2": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/decelerate_2",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/decelerate_3": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/decelerate_3",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/decelerate_4": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/decelerate_4",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/decelerate_5": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/decelerate_5",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/decelerate_6": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/decelerate_6",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/decelerate_7": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/decelerate_7",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/decelerate_8": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/decelerate_8",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/decelerate_9": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/decelerate_9",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/suigun/constant": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/suigun/constant",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "engine/electric_idle": {
+    "subtitle": "subtitles.ashenrail.electric_idle",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/electric_idle",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "engine/diesel_idle": {
+    "subtitle": "subtitles.ashenrail.diesel_engine",
+    "sounds": [
+      {
+        "name": "ashenrail:engine/diesel_idle",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "steam_whistle": {
+    "subtitle": "subtitles.ashenrail.steam_whistle",
+    "sounds": [
+      {
+        "name": "ashenrail:horn/steam_whistle",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "electric_horn": {
+    "subtitle": "subtitles.ashenrail.electric_horn",
+    "sounds": [
+      {
+        "name": "ashenrail:horn/electric_horn",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "diesel_horn": {
+    "subtitle": "subtitles.ashenrail.diesel_horn",
+    "sounds": [
+      {
+        "name": "ashenrail:horn/diesel_horn",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "steam_chuff": {
+    "subtitle": "subtitles.ashenrail.steam_chuff",
+    "sounds": [
+      {
+        "name": "ashenrail:steam/chuff",
+        "attenuation_distance": 48
+      }
+    ]
   }
 }

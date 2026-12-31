@@ -7,7 +7,15 @@ import net.minecraftforge.fml.common.Mod;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
+import net.minecraftforge.client.ConfigScreenHandler;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
+import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.client.event.RegisterParticleProvidersEvent;
+import net.minecraftforge.fml.ModList;
+import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 
 @Mod.EventBusSubscriber(modid = AshenRail.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public class ClientModEvents {
@@ -18,22 +26,96 @@ public class ClientModEvents {
             "key.categories.ashenrail"
     );
 
+    // The horn of the locomotive you are riding, for as long as the key is held. (It was on
+    // Left Control until the power switch took that key. The game remembers every player's
+    // keys by their names, and would have left this one on Left Control for everybody who had
+    // it there: so it has a new name, and starts on X for everybody.)
+    public static final KeyMapping HORN_KEY = new KeyMapping(
+            "key.ashenrail.sound_horn",
+            InputConstants.Type.KEYSYM,
+            InputConstants.KEY_X,
+            "key.categories.ashenrail"
+    );
+
+    // The switch of the locomotive you are driving: on, off. (Left Control is also the game's
+    // own key for sprinting, which does nothing while riding; both work. The game's Controls
+    // screen marks the two as sharing a key, and either can be changed.)
+    public static final KeyMapping POWER_KEY = new KeyMapping(
+            "key.ashenrail.power",
+            InputConstants.Type.KEYSYM,
+            InputConstants.KEY_LCONTROL,
+            "key.categories.ashenrail"
+    );
+
+    // the menu of the train you are riding (see TrainMenuScreen)
+    public static final KeyMapping MENU_KEY = new KeyMapping(
+            "key.ashenrail.train_menu",
+            InputConstants.Type.KEYSYM,
+            InputConstants.KEY_G,
+            "key.categories.ashenrail"
+    );
+
     @SubscribeEvent
     public static void registerKeyMappings(RegisterKeyMappingsEvent event) {
         event.register(REVERSE_KEY);
+        event.register(HORN_KEY);
+        event.register(POWER_KEY);
+        event.register(MENU_KEY);
+    }
+
+    // the driving lever on the left of the screen, and the steering arrows above the hotbar
+    @SubscribeEvent
+    public static void registerOverlays(RegisterGuiOverlaysEvent event) {
+        event.registerAboveAll("driving_lever", LeverHud.OVERLAY);
+        event.registerAboveAll("steering_arrows", SteerHud.OVERLAY);
+    }
+
+    @SubscribeEvent
+    public static void registerParticles(RegisterParticleProvidersEvent event) {
+        event.registerSpriteSet(AshenRail.WHEEL_SPARK.get(), WheelSparkParticle.Provider::new);
+        event.registerSpriteSet(AshenRail.CHIMNEY_SMOKE.get(), SteamPuffParticle.Smoke::new);
+        event.registerSpriteSet(AshenRail.WHISTLE_STEAM.get(), SteamPuffParticle.Steam::new);
+        event.registerSpriteSet(AshenRail.DIESEL_EXHAUST.get(), SteamPuffParticle.Exhaust::new);
+    }
+
+    // the car items keep models of their own, which have to be made again after a reload
+    @SubscribeEvent
+    public static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
+        event.registerReloadListener((ResourceManagerReloadListener) manager -> TrainCarItemRenderer.forgetModels());
+    }
+
+    // the Config button of this mod in the game's Mods list opens the settings screen
+    @SubscribeEvent
+    public static void clientSetup(FMLClientSetupEvent event) {
+        ModList.get().getModContainerById(AshenRail.MODID).ifPresent(mod -> mod.registerExtensionPoint(
+                ConfigScreenHandler.ConfigScreenFactory.class,
+                () -> new ConfigScreenHandler.ConfigScreenFactory((minecraft, parent) -> new SettingsScreen(parent))));
+
+        // Create's settings menu shows this mod's settings too, in rows of its own: tidy those.
+        // (Create's settings screens are in its Ponder library.)
+        if (ModList.get().isLoaded("ponder")) {
+            MinecraftForge.EVENT_BUS.register(CreateSettingsLook.class);
+        }
     }
 
     @SubscribeEvent
     public static void registerLayerDefinitions(EntityRenderersEvent.RegisterLayerDefinitions event) {
         // official models
         event.registerLayerDefinition(SteamLocomotiveTest.LAYER_LOCATION, SteamLocomotiveTest::createBodyLayer);
-        event.registerLayerDefinition(SteamLocomotiveModel.LAYER_LOCATION, SteamLocomotiveModel::createBodyLayer);
-        event.registerLayerDefinition(OreCarModel.LAYER_LOCATION, OreCarModel::createBodyLayer);
+        event.registerLayerDefinition(SteamLocomotiveModel.LAYER_LOCATION, SteamLocomotiveParts::createBodyLayer);
+        event.registerLayerDefinition(OreCarModel.LAYER_LOCATION, OreCarParts::createBodyLayer);
+        event.registerLayerDefinition(ElectricLocomotiveModel.LAYER_LOCATION, ElectricLocomotiveParts::createBodyLayer);
+        event.registerLayerDefinition(DieselLocomotiveModel.LAYER_LOCATION, DieselLocomotiveParts::createBodyLayer);
     }
 
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModEntities.STEAM_LOCOMOTIVE.get(), TrainCarRenderer::new);
         event.registerEntityRenderer(ModEntities.ORE_CAR.get(), TrainCarRenderer::new);
+        event.registerEntityRenderer(ModEntities.ELECTRIC_LOCOMOTIVE.get(), TrainCarRenderer::new);
+        event.registerEntityRenderer(ModEntities.DIESEL_LOCOMOTIVE.get(), TrainCarRenderer::new);
+
+        // curved track
+        event.registerBlockEntityRenderer(AshenRail.TRACK_CURVE_BLOCK_ENTITY.get(), TrackCurveRenderer::new);
     }
 }

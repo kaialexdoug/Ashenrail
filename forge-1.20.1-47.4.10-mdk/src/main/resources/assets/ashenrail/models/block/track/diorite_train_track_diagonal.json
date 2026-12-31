@@ -1,0 +1,6 @@
+{
+  "parent": "ashenrail:block/train_track_diagonal",
+  "textures": {
+    "sleeper": "minecraft:block/diorite"
+  }
+}

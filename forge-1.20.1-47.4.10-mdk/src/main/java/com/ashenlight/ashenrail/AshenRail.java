@@ -1,33 +1,25 @@
 package com.ashenlight.ashenrail;
 
-import com.mojang.logging.LogUtils;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.Registry;
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.food.FoodProperties;
-import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockBehaviour;
-import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
@@ -35,45 +27,64 @@ import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 import net.minecraft.sounds.SoundEvent;
 import org.joml.Vector3f;
-import org.slf4j.Logger;
+
+import java.util.EnumMap;
+import java.util.Map;
 
 
 import static com.ashenlight.ashenrail.ModEntities.ENTITIES;
 import static com.ashenlight.ashenrail.TrainCarRenderer.*;
 
-// The value here should match an entry in the META-INF/mods.toml file
+// (the id here is the one in META-INF/mods.toml)
 @Mod(AshenRail.MODID)
 public class AshenRail
 {
-    // Define mod id in a common place for everything to reference
     public static final String MODID = "ashenrail";
-    // Directly reference a slf4j logger
-    private static final Logger LOGGER = LogUtils.getLogger();
-    // Create a Deferred Register to hold Blocks which will all be registered under the "examplemod" namespace
+
+    // what the mod adds to the game, by kind
     public static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, MODID);
-    // Create a Deferred Register to hold Items which will all be registered under the "examplemod" namespace
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, MODID);
+    // deferred register for block entities
+    public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, MODID);
     // deferred register for sounds
     public static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, MODID);
-    // Create a Deferred Register to hold CreativeModeTabs which will all be registered under the "examplemod" namespace
+    public static final DeferredRegister<ParticleType<?>> PARTICLES = DeferredRegister.create(ForgeRegistries.PARTICLE_TYPES, MODID);
     public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MODID);
 
-    // Creates a new Block with the id "examplemod:example_block", combining the namespace and path
-    public static final RegistryObject<Block> EXAMPLE_BLOCK = BLOCKS.register("example_block", () -> new Block(BlockBehaviour.Properties.of().mapColor(MapColor.STONE)));
-    // Creates a new BlockItem with the id "examplemod:example_block", combining the namespace and path
-    public static final RegistryObject<Item> EXAMPLE_BLOCK_ITEM = ITEMS.register("example_block", () -> new BlockItem(EXAMPLE_BLOCK.get(), new Item.Properties()));
-
-    // Creates a new food item with the id "examplemod:example_id", nutrition 1 and saturation 2
-    public static final RegistryObject<Item> EXAMPLE_ITEM = ITEMS.register("example_item", () -> new Item(new Item.Properties().food(new FoodProperties.Builder()
-            .alwaysEat().nutrition(1).saturationMod(2f).build())));
-
     // blocks
-    public static final RegistryObject<Block> NARROW_TRACK = BLOCKS.register("narrow_track", TrackBlock::new);
+    // Train track, and powered train track - train track with a third rail, which redstone
+    // switches on and electric locomotives run from. There is one of each for every material
+    // its sleepers can be made of (see TrackMaterial for what they are called in the files).
+    public static final Map<TrackMaterial, RegistryObject<Block>> TRAIN_TRACKS = tracksOfEveryMaterial(false);
+    public static final Map<TrackMaterial, RegistryObject<Block>> POWERED_TRAIN_TRACKS = tracksOfEveryMaterial(true);
+    // the invisible blocks that sit under a curved piece of track. it has no item: curves are
+    // made by linking two tracks with the track item.
+    public static final RegistryObject<Block> TRACK_FILLER = BLOCKS.register("track_filler", TrackFillerBlock::new);
+
+    // block entities
+    public static final RegistryObject<BlockEntityType<TrackCurveBlockEntity>> TRACK_CURVE_BLOCK_ENTITY = BLOCK_ENTITIES.register("track_curve",
+            () -> BlockEntityType.Builder.of(TrackCurveBlockEntity::new, TRACK_FILLER.get()).build(null));
 
     // official items (and block items)
-    public static final RegistryObject<Item> STEAM_LOCOMOTIVE_ITEM = ITEMS.register("steam_locomotive", () -> new TrainCarItem(ModEntities.STEAM_LOCOMOTIVE, new Item.Properties().stacksTo(1)));
-    public static final RegistryObject<Item> ORE_CAR_ITEM = ITEMS.register("ore_car", () -> new TrainCarItem(ModEntities.ORE_CAR, new Item.Properties().stacksTo(1)));
-    public static final RegistryObject<Item> NARROW_TRACK_ITEM = ITEMS.register("narrow_track", () -> new BlockItem(NARROW_TRACK.get(), new Item.Properties()));
+    // The locomotives come in every dye colour, with an item for each. The colour a locomotive
+    // had before the others were added keeps the plain id ("steam_locomotive" is the red one,
+    // "electric_locomotive" the gray one, "diesel_locomotive" the red one); the others have
+    // their colour in front, like
+    // "blue_steam_locomotive" (see TrainCar.coloredId).
+    public static final Map<DyeColor, RegistryObject<Item>> STEAM_LOCOMOTIVE_ITEMS = inEveryColor("steam_locomotive", ModEntities.STEAM_LOCOMOTIVE, DyeColor.RED);
+    public static final Map<DyeColor, RegistryObject<Item>> ELECTRIC_LOCOMOTIVE_ITEMS = inEveryColor("electric_locomotive", ModEntities.ELECTRIC_LOCOMOTIVE, DyeColor.GRAY);
+    public static final Map<DyeColor, RegistryObject<Item>> DIESEL_LOCOMOTIVE_ITEMS = inEveryColor("diesel_locomotive", ModEntities.DIESEL_LOCOMOTIVE, DyeColor.RED);
+    public static final RegistryObject<Item> STEAM_LOCOMOTIVE_ITEM = STEAM_LOCOMOTIVE_ITEMS.get(DyeColor.RED);
+    public static final RegistryObject<Item> ELECTRIC_LOCOMOTIVE_ITEM = ELECTRIC_LOCOMOTIVE_ITEMS.get(DyeColor.GRAY);
+    public static final RegistryObject<Item> DIESEL_LOCOMOTIVE_ITEM = DIESEL_LOCOMOTIVE_ITEMS.get(DyeColor.RED);
+    // (the ore car too: "ore_car" is the gray one)
+    public static final Map<DyeColor, RegistryObject<Item>> ORE_CAR_ITEMS = inEveryColor("ore_car", ModEntities.ORE_CAR, DyeColor.GRAY);
+    public static final RegistryObject<Item> ORE_CAR_ITEM = ORE_CAR_ITEMS.get(DyeColor.GRAY);
+    // the railroad pole, for uncoupling cars (see RailroadPoleItem)
+    public static final RegistryObject<Item> RAILROAD_POLE = ITEMS.register("railroad_pole",
+            () -> new RailroadPoleItem(new Item.Properties().stacksTo(1)));
+    public static final Map<TrackMaterial, RegistryObject<Item>> TRAIN_TRACK_ITEMS = itemsOf(TRAIN_TRACKS, false);
+    public static final Map<TrackMaterial, RegistryObject<Item>> POWERED_TRAIN_TRACK_ITEMS = itemsOf(POWERED_TRAIN_TRACKS, true);
 
     // sounds
     public static final RegistryObject<SoundEvent> TRACK_CLACK_SOUND = SOUNDS.register("track_clack",
@@ -81,87 +92,104 @@ public class AshenRail
                     new ResourceLocation(AshenRail.MODID, "track_clack")
             ));
 
-    // Creates a creative tab with the id "examplemod:example_tab" for the example item, that is placed after the combat tab
+    // the steam locomotive's whistle and the other locomotives' horns: each a short sound
+    // that repeats for as long as the horn key is held (see HornSounds)
+    public static final RegistryObject<SoundEvent> STEAM_WHISTLE_SOUND = SOUNDS.register("steam_whistle",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "steam_whistle")));
+    public static final RegistryObject<SoundEvent> ELECTRIC_HORN_SOUND = SOUNDS.register("electric_horn",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "electric_horn")));
+    public static final RegistryObject<SoundEvent> DIESEL_HORN_SOUND = SOUNDS.register("diesel_horn",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "diesel_horn")));
+    // one huff of the steam locomotive (see SteamChuff)
+    public static final RegistryObject<SoundEvent> STEAM_CHUFF_SOUND = SOUNDS.register("steam_chuff",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "steam_chuff")));
+
+    // particles
+    // a spark from under a wheel (see WheelSparks). false: like most particles it is only drawn
+    // near the player, and not at all for players who have set their particles to minimal.
+    public static final RegistryObject<SimpleParticleType> WHEEL_SPARK = PARTICLES.register("wheel_spark", () -> new SimpleParticleType(false));
+    // what comes out of the steam locomotive's chimney: the dark smoke of its fire, and the
+    // light gray steam of its whistle (see SteamPuffParticle)
+    public static final RegistryObject<SimpleParticleType> CHIMNEY_SMOKE = PARTICLES.register("chimney_smoke", () -> new SimpleParticleType(false));
+    public static final RegistryObject<SimpleParticleType> WHISTLE_STEAM = PARTICLES.register("whistle_steam", () -> new SimpleParticleType(false));
+    // the little exhaust of the diesel locomotive (the same particle, thinner and shorter-lived)
+    public static final RegistryObject<SimpleParticleType> DIESEL_EXHAUST = PARTICLES.register("diesel_exhaust", () -> new SimpleParticleType(false));
+
+    // the mod's own tab in the creative inventory, after the combat tab
     public static final RegistryObject<CreativeModeTab> ASHENRAIL_TAB = CREATIVE_MODE_TABS.register("ashenrail_tab", () -> CreativeModeTab.builder()
             .withTabsBefore(CreativeModeTabs.COMBAT)
             .title(Component.translatable("creativetab.ashenrail.ashen_rail"))
             .icon(() -> STEAM_LOCOMOTIVE_ITEM.get().getDefaultInstance())
             .displayItems((parameters, output) -> {
-                output.accept(EXAMPLE_ITEM.get()); // Add the example item to the tab. For your own tabs, this method is preferred over the event
-                // official
-                output.accept(STEAM_LOCOMOTIVE_ITEM.get());
-                output.accept(ORE_CAR_ITEM.get());
-                output.accept(NARROW_TRACK_ITEM.get());
+                for (DyeColor color : DyeColor.values()) output.accept(STEAM_LOCOMOTIVE_ITEMS.get(color).get());
+                for (DyeColor color : DyeColor.values()) output.accept(ELECTRIC_LOCOMOTIVE_ITEMS.get(color).get());
+                for (DyeColor color : DyeColor.values()) output.accept(DIESEL_LOCOMOTIVE_ITEMS.get(color).get());
+                for (DyeColor color : DyeColor.values()) output.accept(ORE_CAR_ITEMS.get(color).get());
+                output.accept(RAILROAD_POLE.get());
+                for (TrackMaterial material : TrackMaterial.values()) output.accept(TRAIN_TRACK_ITEMS.get(material).get());
+                for (TrackMaterial material : TrackMaterial.values()) output.accept(POWERED_TRAIN_TRACK_ITEMS.get(material).get());
             }).build());
+
+    // registers the item of a car once for each dye colour
+    private static Map<DyeColor, RegistryObject<Item>> inEveryColor(String car, RegistryObject<? extends EntityType<? extends TrainCar>> type, DyeColor plain) {
+        Map<DyeColor, RegistryObject<Item>> items = new EnumMap<>(DyeColor.class);
+        for (DyeColor color : DyeColor.values()) {
+            items.put(color, ITEMS.register(TrainCar.coloredId(car, color, plain),
+                    () -> new TrainCarItem(type, color, new Item.Properties().stacksTo(1))));
+        }
+        return items;
+    }
+
+    // registers the train track (or the powered train track) once for each sleeper material
+    private static Map<TrackMaterial, RegistryObject<Block>> tracksOfEveryMaterial(boolean powered) {
+        Map<TrackMaterial, RegistryObject<Block>> tracks = new EnumMap<>(TrackMaterial.class);
+        for (TrackMaterial material : TrackMaterial.values()) {
+            tracks.put(material, BLOCKS.register(material.trackId(powered),
+                    () -> powered ? new PoweredTrackBlock(material) : new TrackBlock(material)));
+        }
+        return tracks;
+    }
+
+    // ... and the item of each
+    private static Map<TrackMaterial, RegistryObject<Item>> itemsOf(Map<TrackMaterial, RegistryObject<Block>> tracks, boolean powered) {
+        Map<TrackMaterial, RegistryObject<Item>> items = new EnumMap<>(TrackMaterial.class);
+        for (TrackMaterial material : TrackMaterial.values()) {
+            items.put(material, ITEMS.register(material.trackId(powered),
+                    () -> new TrackItem(tracks.get(material).get(), new Item.Properties())));
+        }
+        return items;
+    }
+
+    // the track with sleepers of a material, plain or powered
+    public static Block trackBlock(TrackMaterial material, boolean powered) {
+        return (powered ? POWERED_TRAIN_TRACKS : TRAIN_TRACKS).get(material).get();
+    }
+
+    public static Item trackItem(TrackMaterial material, boolean powered) {
+        return (powered ? POWERED_TRAIN_TRACK_ITEMS : TRAIN_TRACK_ITEMS).get(material).get();
+    }
 
     public AshenRail(FMLJavaModLoadingContext context)
     {
         IEventBus modEventBus = context.getModEventBus();
 
-        // Register the commonSetup method for modloading
         modEventBus.addListener(this::commonSetup);
 
-        // Register the Deferred Register to the mod event bus so blocks get registered
         BLOCKS.register(modEventBus);
-        // Register the Deferred Register to the mod event bus so items get registered
         ITEMS.register(modEventBus);
-        // register the deferred register to the mod event bus so sounds get registered
+        BLOCK_ENTITIES.register(modEventBus);
         SOUNDS.register(modEventBus);
-        // Register the Deferred Register to the mod event bus so tabs get registered
+        PARTICLES.register(modEventBus);
         CREATIVE_MODE_TABS.register(modEventBus);
 
         ENTITIES.register(modEventBus);
 
-        // Register ourselves for server and other game events we are interested in
-        MinecraftForge.EVENT_BUS.register(this);
-
-        // Register the item to a creative tab
-        modEventBus.addListener(this::addCreative);
-
-        // Register our mod's ForgeConfigSpec so that Forge can create and load the config file for us
-        context.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
+        // each player's own settings (config/ashenrail-client.toml)
+        context.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
     }
 
     private void commonSetup(final FMLCommonSetupEvent event)
     {
         NetworkPacket.register();
-
-        // Some common setup code
-        LOGGER.info("HELLO FROM COMMON SETUP");
-
-        if (Config.logDirtBlock)
-            LOGGER.info("DIRT BLOCK >> {}", ForgeRegistries.BLOCKS.getKey(Blocks.DIRT));
-
-        LOGGER.info(Config.magicNumberIntroduction + Config.magicNumber);
-
-        Config.items.forEach((item) -> LOGGER.info("ITEM >> {}", item.toString()));
-    }
-
-    // Add the example block item to the building blocks tab
-    private void addCreative(BuildCreativeModeTabContentsEvent event)
-    {
-        if (event.getTabKey() == CreativeModeTabs.BUILDING_BLOCKS)
-            event.accept(EXAMPLE_BLOCK_ITEM);
-    }
-
-    // You can use SubscribeEvent and let the Event Bus discover methods to call
-    @SubscribeEvent
-    public void onServerStarting(ServerStartingEvent event)
-    {
-        // Do something when the server starts
-        LOGGER.info("HELLO from server starting");
-    }
-
-    // You can use EventBusSubscriber to automatically register all static methods in the class annotated with @SubscribeEvent
-    @Mod.EventBusSubscriber(modid = MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
-    public static class ClientModEvents
-    {
-        @SubscribeEvent
-        public static void onClientSetup(FMLClientSetupEvent event)
-        {
-            // Some client setup code
-            LOGGER.info("HELLO FROM CLIENT SETUP");
-            LOGGER.info("MINECRAFT NAME >> {}", Minecraft.getInstance().getUser().getName());
-        }
     }
 }

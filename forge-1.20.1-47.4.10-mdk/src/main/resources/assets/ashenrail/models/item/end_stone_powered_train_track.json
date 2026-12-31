@@ -1,0 +1,6 @@
+{
+  "parent": "ashenrail:item/powered_train_track",
+  "textures": {
+    "sleeper": "minecraft:block/end_stone"
+  }
+}

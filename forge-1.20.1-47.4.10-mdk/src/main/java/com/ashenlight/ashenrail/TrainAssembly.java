@@ -13,7 +13,13 @@ import static com.ashenlight.ashenrail.TrainCar.*;
 public class TrainAssembly {
     private final List<TrainCar> cars = new ArrayList<>();
 
+    // Positive means toward the front of the train (index 0). The cars can each face either
+    // way and sit on different pieces of track, so this is the one direction they all share;
+    // every car turns it into its own forward or reverse (see TrainCar.getTrainFacing).
     public double assemblySpeed = 0d;
+
+    // which way the train goes where the track divides: one way for all of its cars
+    public final TrackRoute route = new TrackRoute();
 
     // Ordered front to rear - index 0 is the lead car. Callers build that order; the assembly
     // does not try to infer it, because "front" is about how the cars face, not where they sit
@@ -30,6 +36,8 @@ public class TrainAssembly {
         this.cars.addAll(incoming);
 
         for (TrainCar car : this.cars) {
+            // a car that joins brings what its old train remembers of the junctions it is at
+            if (car.getAssembly() != this) this.route.learn(car.route());
             car.setAssembly(this);
         }
     }
@@ -128,38 +136,77 @@ public class TrainAssembly {
         }
     }
 
+    // The coupling between two neighbouring cars was let go: the train becomes two, each of
+    // which keeps coasting at whatever the whole train was doing. The half with the front of
+    // the train keeps this assembly; a half of one car is a lone car again.
+    public void splitBetween(TrainCar one, TrainCar other) {
+        int first = cars.indexOf(one);
+        int second = cars.indexOf(other);
+        if (first < 0 || second < 0 || Math.abs(first - second) != 1) return;
+
+        int cut = Math.max(first, second);
+
+        // copy before clearing - subList is a view onto the list we are about to empty
+        List<TrainCar> front = new ArrayList<>(cars.subList(0, cut));
+        List<TrainCar> back = new ArrayList<>(cars.subList(cut, cars.size()));
+
+        double inheritedSpeed = this.assemblySpeed;
+
+        this.cars.clear();
+
+        if (back.size() >= 2) {
+            TrainAssembly split = new TrainAssembly(back);
+            split.assemblySpeed = inheritedSpeed;
+        } else {
+            detach(back, inheritedSpeed);
+        }
+
+        if (front.size() >= 2) {
+            setCars(front); // this assembly carries on as the front half
+        } else {
+            detach(front, inheritedSpeed);
+        }
+    }
+
     // fewer than two cars cannot be an assembly, so whatever is left goes back to being solo.
     // it keeps the train's speed in its own field so it coasts away instead of stopping dead.
     private static void detach(List<TrainCar> remnant, double inheritedSpeed) {
         for (TrainCar car : remnant) {
+            // worked out before the car forgets which way round it sat in the train
+            double ownSpeed = inheritedSpeed * car.getTrainFacing();
+
             car.setAssembly(null);
-            car.speed = inheritedSpeed;
+            car.speed = ownSpeed;
         }
     }
 
+    // The train's speed for this tick, from what its locomotives' levers ask for (see the
+    // driving lever in TrainCar). Every car is told how hard the brakes are on.
     public void accelerate() {
-        double targetSpeed = 0.0d;
+        List<TrainCar> locomotives = this.getLocomotives();
+        double power = 0.0d;
+        double brake = 0.0d;
 
-        for (TrainCar locomotive : this.getLocomotives()) {
-            double multiplier = locomotive.isReversed() ? -1 : 1;
-            targetSpeed += locomotive.throttle * multiplier * locomotive.getEdgeAlignment();
+        for (TrainCar locomotive : locomotives) {
+            locomotive.easeEffort();
+            // a locomotive coupled in backwards pushes the train the other way
+            power += locomotive.getPower() * locomotive.getTrainFacing();
+            // the brakes are on as hard as the hardest-braking locomotive asks for
+            brake = Math.max(brake, locomotive.getBrake());
         }
 
-        double difference = targetSpeed - this.assemblySpeed;
-
-        if (targetSpeed == 0) {
+        if (locomotives.isEmpty()) {
+            // cars with no locomotive roll to a stand quickly, as a lone car does
             this.applyCoastingFriction();
         } else {
-            if (Math.abs(difference) <= ACCELERATION) {
-                this.assemblySpeed = targetSpeed;
-            } else if (difference > 0) {
-                this.assemblySpeed += ACCELERATION;
-            } else {
-                this.assemblySpeed -= ACCELERATION;
-            }
+            // locomotives pulling together pull no harder than one at full power
+            power = Mth.clamp(power, -1.0d, 1.0d);
+            this.assemblySpeed = TrainCar.nextSpeed(this.assemblySpeed, power, brake);
         }
 
-        this.assemblySpeed = Math.max(-MAX_SPEED, Math.min(TrainCar.MAX_SPEED, this.assemblySpeed));
+        for (TrainCar car : this.cars) {
+            car.setBraking(brake);
+        }
     }
 
     public void applyCoastingFriction() {
@@ -175,18 +222,29 @@ public class TrainAssembly {
         this.assemblySpeed = 0.0d;
     }
 
+    // Tells the route what the driver is steering, and which way the train is going: toward
+    // its front or toward its rear (standing, the way the driver's reverser is set). Of
+    // several locomotives, the first whose driver is steering at all is the one that counts.
+    private void steerRoute() {
+        TrainCar driven = null;
+        for (TrainCar locomotive : this.getLocomotives()) {
+            if (driven == null || (driven.getSteer() == 0 && locomotive.getSteer() != 0)) driven = locomotive;
+        }
+
+        boolean towardFront = this.assemblySpeed != 0.0d ? this.assemblySpeed > 0.0d
+                : driven == null || (driven.getTrainFacing() > 0.0d) != driven.isReversed();
+        this.route.drive(driven == null ? 0 : driven.getSteer(), towardFront);
+        this.route.forgetBehind(this.cars);
+    }
+
     public void syncAssemblyMovement(TrainCar car, double step) {
-        car.speed = step;
-        car.setDistanceAlongEdge(car.getDistanceAlongEdge() + step);
+        double ownStep = step * car.getTrainFacing();
+
+        car.speed = ownStep;
+        car.travel(ownStep);
     }
 
     public void tickAssembly() {
-        for (TrainCar car : this.cars) {
-            if (car.isLocomotive() && car.getFirstPassenger() instanceof  Player player) {
-                car.processInput(player);
-            }
-        }
-
         moveAssembly();
     }
 
@@ -197,25 +255,43 @@ public class TrainAssembly {
     // apply that one step to the whole train. One blocked car stops the entire assembly.
     public void moveAssembly() {
         this.accelerate();
+        this.steerRoute();
 
         double step = this.assemblySpeed;
 
         // pass 1 - decide. the most restricted car wins; nothing has moved yet.
         for (TrainCar car : this.cars) {
-            step = car.clampStepToEdge(step);
+            step = car.clampStep(step * car.getTrainFacing()) * car.getTrainFacing();
         }
 
         boolean blocked = (step != this.assemblySpeed);
+
+        // ... and the car at the head of the train, the way it is going, runs up against a car
+        // that is in its way and no further (see TrainCar.clampToCars)
+        boolean held = false;
+        boolean couples = false;
+        if (step != 0.0d) {
+            TrainCar leading = step > 0.0d ? this.getLead() : this.getRear();
+            TrainCar.Room room = leading.clampToCars(step * leading.getTrainFacing());
+            double allowed = room.step() * leading.getTrainFacing();
+
+            held = (allowed != step);
+            couples = room.couples();
+            step = allowed;
+        }
 
         // pass 2 - apply the agreed step, identically, to everyone.
         for (TrainCar car : this.cars) {
             syncAssemblyMovement(car, step);
         }
 
-        // being cut short means we ran into a buffer, so drop the throttle rather than letting
-        // it re-accelerate into the same wall next tick and creep the train forward.
+        // being cut short means we ran out of track, so drop the throttle rather than letting
+        // it re-accelerate into the same wall next tick and creep the train forward. A train
+        // held up by a car it cannot couple to goes no faster than that car does.
         if (blocked) {
             stopAssembly();
+        } else if (held && !couples) {
+            this.assemblySpeed = step;
         }
     }
 }

@@ -52,13 +52,11 @@ public class Debug {
         // node B (Blue)
         serverLevel.sendParticles(blueNode, end.x, end.y + 0.2, end.z, 5, 0.05, 0.05, 0.05, 0.0);
 
-        // edge (Green)
-        double distance = start.distanceTo(end);
-        int steps = Math.max((int) (distance * 4), 2);
+        // edge (Green) - follows the edge itself, so curves show up as curves
+        int steps = Math.max((int) (edge.length * 4), 2);
 
         for (int i = 0; i <= steps; i++) {
-            double t = (double) i / steps;
-            Vec3 pointAlongLine = start.lerp(end, t);
+            Vec3 pointAlongLine = edge.positionAt(edge.length * i / steps);
 
             serverLevel.sendParticles(
                     greenEdge,

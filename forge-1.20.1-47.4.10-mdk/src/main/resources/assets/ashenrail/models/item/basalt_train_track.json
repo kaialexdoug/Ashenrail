@@ -1,0 +1,6 @@
+{
+  "parent": "ashenrail:item/narrow_track",
+  "textures": {
+    "sleeper": "minecraft:block/basalt_side"
+  }
+}

@@ -1,6 +1,6 @@
 {
-  "parent": "minecraft:item/generated",
+  "parent": "ashenrail:item/train_car",
   "textures": {
-    "layer0": "ashenrail:item/ore_car"
+    "particle": "ashenrail:item/ore_car"
   }
 }

@@ -12,8 +12,10 @@ import java.util.regex.Pattern;
 
 // Draws the inventory icons of the vehicles that were modelled in Blockbench (the steam
 // locomotive and the ore car): the vehicle seen from the side, one texture pixel per icon pixel,
-// on a see-through background. It reads the boxes straight out of the model class Blockbench
-// exported and colours them from the entity texture, so the icon always matches the vehicle.
+// on a see-through background. It reads the boxes straight out of the class that holds them
+// (SteamLocomotiveParts, OreCarParts: Blockbench's export as model_tools/RollingStockBuilder.java
+// leaves it) and colours them from the entity texture, so the icon always matches the vehicle.
+// Run it again after RollingStockBuilder.
 //
 // Run it from the AshenRail folder:
 //
@@ -31,10 +33,10 @@ public class ItemIconBuilder {
     static final String MOD = "forge-1.20.1-47.4.10-mdk";
     static final int SIZE = 64;   // the icon is SIZE x SIZE pixels
 
-    // {model class, entity texture, item id}
+    // {class that holds the boxes, entity texture, item id}
     static final String[][] VEHICLES = {
-            {"SteamLocomotiveModel", "steam_locomotive_texture", "steam_locomotive"},
-            {"OreCarModel", "ore_car_texture", "ore_car"},
+            {"SteamLocomotiveParts", "steam_locomotive_texture", "steam_locomotive"},
+            {"OreCarParts", "ore_car_texture", "ore_car"},
     };
 
     // ------------------------------------------------------------------------------------
