@@ -253,26 +253,33 @@ public class TrainAssembly {
     // changes the coupling gap permanently. That means the step has to be agreed on BEFORE
     // anything moves: work out what each car can manage, take the most restrictive answer, then
     // apply that one step to the whole train. One blocked car stops the entire assembly.
+    //
+    // A train that cannot take its step whole has met something. The end of the line: the car
+    // that ran off it derails. A car that is in its way: the train stops against it - or, if
+    // the two met too fast for couplers, derails, every car of it (see TrainCrash).
     public void moveAssembly() {
         this.accelerate();
         this.steerRoute();
 
-        double step = this.assemblySpeed;
+        double speed = this.assemblySpeed;
+        double step = speed;
 
         // pass 1 - decide. the most restricted car wins; nothing has moved yet.
         for (TrainCar car : this.cars) {
             step = car.clampStep(step * car.getTrainFacing()) * car.getTrainFacing();
         }
 
-        boolean blocked = (step != this.assemblySpeed);
+        boolean blocked = (step != speed);
 
         // ... and the car at the head of the train, the way it is going, runs up against a car
         // that is in its way and no further (see TrainCar.clampToCars)
         boolean held = false;
         boolean couples = false;
+        TrainCar leading = null;
+        TrainCar.Room room = null;
         if (step != 0.0d) {
-            TrainCar leading = step > 0.0d ? this.getLead() : this.getRear();
-            TrainCar.Room room = leading.clampToCars(step * leading.getTrainFacing());
+            leading = step > 0.0d ? this.getLead() : this.getRear();
+            room = leading.clampToCars(step * leading.getTrainFacing());
             double allowed = room.step() * leading.getTrainFacing();
 
             held = (allowed != step);
@@ -285,9 +292,34 @@ public class TrainAssembly {
             syncAssemblyMovement(car, step);
         }
 
-        // being cut short means we ran out of track, so drop the throttle rather than letting
-        // it re-accelerate into the same wall next tick and creep the train forward. A train
-        // held up by a car it cannot couple to goes no faster than that car does.
+        // it ran into a car, too fast for couplers: the whole train comes off the track
+        if (held && room.crashes()) {
+            TrainCrash.collide(new ArrayList<>(this.cars), leading, room);
+            return;
+        }
+
+        // It ran off the end of the line. The car that is at the end of it derails, and the
+        // rest stops there - if the train was going slower than cars can meet at. Faster,
+        // and the rest runs into the wreck: the whole train derails.
+        if (blocked && !held) {
+            List<TrainCar> off = new ArrayList<>();
+            for (TrainCar car : this.cars) {
+                // (the cars that can go no further the way the train was going)
+                double further = Math.signum(speed) * car.getTrainFacing() * 1.0e-3d;
+                if (car.clampStep(further) != further) off.add(car);
+            }
+
+            if (!off.isEmpty()) {
+                boolean all = Math.abs(speed) > TrainCar.COUPLING_SPEED_LIMIT;
+                // (what is left of the train stands still: its cars take their speed from this)
+                stopAssembly();
+                TrainCrash.runOff(all ? new ArrayList<>(this.cars) : off, off.get(0), Math.abs(speed));
+                return;
+            }
+        }
+
+        // Stopped short of the end of the line by a car that stands there: the train stops. A
+        // train held up by a car it cannot couple to goes no faster than that car does.
         if (blocked) {
             stopAssembly();
         } else if (held && !couples) {

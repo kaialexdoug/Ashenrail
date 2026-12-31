@@ -137,7 +137,10 @@ public class NetworkPacket {
 
                         // only the driver of a locomotive has its switch in reach
                         if (player != null && player.getVehicle() instanceof TrainCar trainCar && trainCar.isDriver(player)) {
-                            if (!trainCar.isPowered() && !trainCar.hasPowerSupply()) {
+                            if (trainCar.isDerailed()) {
+                                // (off the track, it has no power at all)
+                                player.displayClientMessage(Component.translatable("message.ashenrail.power.derailed"), true);
+                            } else if (!trainCar.isPowered() && !trainCar.hasPowerSupply()) {
                                 // nothing to switch it on with (an electric locomotive off live track)
                                 player.displayClientMessage(Component.translatable("message.ashenrail.power.none"), true);
                             } else {

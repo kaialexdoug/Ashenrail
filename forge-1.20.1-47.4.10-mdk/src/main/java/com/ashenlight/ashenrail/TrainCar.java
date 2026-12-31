@@ -13,12 +13,14 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.DyeItem;
 import net.minecraft.world.item.Item;
@@ -42,7 +44,6 @@ import java.util.Set;
 import java.util.UUID;
 
 import static com.ashenlight.ashenrail.AshenRail.*;
-import static com.ashenlight.ashenrail.Debug.logInGame;
 import static com.ashenlight.ashenrail.TrainCarRenderer.*;
 
 public class TrainCar extends Entity {
@@ -93,6 +94,8 @@ public class TrainCar extends Entity {
     // none. Clients turn the two couplers toward each other by these (see getCouplerPose).
     private static final EntityDataAccessor<Integer> FRONT_COUPLED = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> REAR_COUPLED = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.INT);
+    // whether the car has come off the track (see "derailing" below)
+    private static final EntityDataAccessor<Boolean> DERAILED = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.BOOLEAN);
 
     private static final Logger log = LoggerFactory.getLogger(TrainCar.class);
 
@@ -121,6 +124,7 @@ public class TrainCar extends Entity {
         this.entityData.define(SUPPLIED, true);
         this.entityData.define(FRONT_COUPLED, -1);
         this.entityData.define(REAR_COUPLED, -1);
+        this.entityData.define(DERAILED, false);
     }
 
     @Override
@@ -133,6 +137,8 @@ public class TrainCar extends Entity {
         // couplers that were let go with the railroad pole, and not yet parted
         this.frontReleased = compoundTag.getBoolean("FrontReleased");
         this.rearReleased = compoundTag.getBoolean("RearReleased");
+        // a car that had come off the track is still off it
+        this.entityData.set(DERAILED, compoundTag.getBoolean("Derailed"));
         // (the trains that come back with the world couple up again without a sound)
         this.quietCoupling = QUIET_AFTER_LOADING;
 
@@ -203,6 +209,7 @@ public class TrainCar extends Entity {
 
         if (this.frontReleased) compoundTag.putBoolean("FrontReleased", true);
         if (this.rearReleased) compoundTag.putBoolean("RearReleased", true);
+        if (this.isDerailed()) compoundTag.putBoolean("Derailed", true);
 
         if (this.currentEdge != null) {
             compoundTag.put("Edge", this.currentEdge.toTag());
@@ -246,6 +253,13 @@ public class TrainCar extends Entity {
     @Override
     public boolean hurt(DamageSource source, float amount) {
         if (this.isInvulnerableTo(source)) {
+            return false;
+        }
+
+        // Nothing that is shot or thrown does anything to a car. (An arrow that is refused
+        // like this bounces off, and a snowball breaks on it, as they do on anything they
+        // cannot hurt.)
+        if (source.is(DamageTypeTags.IS_PROJECTILE) || source.getDirectEntity() instanceof Projectile) {
             return false;
         }
 
@@ -501,6 +515,9 @@ public class TrainCar extends Entity {
 
     // server: throws the switch, with the click of it
     public void switchPower(boolean on) {
+        // (a derailed locomotive has no power: see "derailing")
+        if (on && this.isDerailed()) return;
+
         this.setPowered(on);
         this.level().playSound(null, this.getX(), this.getY() + 1.0d, this.getZ(),
                 SoundEvents.LEVER_CLICK, SoundSource.NEUTRAL, 0.5f, on ? SWITCH_ON_PITCH : SWITCH_OFF_PITCH);
@@ -920,9 +937,16 @@ public class TrainCar extends Entity {
 
     // ---- running up against other cars ----------------------------------------------------
 
-    // what a car that is in the way leaves of a step, and whether the two will couple when
-    // they meet
-    public record Room(double step, boolean couples) {}
+    // What a car that is in the way leaves of a step, and whether the two will couple when
+    // they meet; which car that is (null: none), how fast the two are closing on each other,
+    // in blocks per tick, and how much of that is the other one's doing (negative: it is
+    // going the same way as this one, only slower).
+    public record Room(double step, boolean couples, TrainCar blocker, double closing, double oncoming) {
+        // true if the two meet too fast for their couplers (see "derailing")
+        public boolean crashes() {
+            return this.blocker != null && this.closing > COUPLING_SPEED_LIMIT;
+        }
+    }
 
     // How much of `step` (positive = nose first) this car can travel before its coupler meets
     // the coupler of a car that is on the line in front of it. This is what makes coupling
@@ -930,11 +954,14 @@ public class TrainCar extends Entity {
     // the other one, and is coupled there. Cars of this car's own train do not count, and
     // neither does a car on a track that only crosses this one.
     public Room clampToCars(double step) {
-        if (step == 0.0d || this.currentEdge == null) return new Room(step, false);
+        if (step == 0.0d || this.currentEdge == null) return new Room(step, false, null, 0.0d, 0.0d);
 
         boolean ahead = step > 0.0d;
         double wanted = Math.abs(step);
         boolean couples = false;
+        TrainCar blocker = null;
+        double closing = 0.0d;
+        double oncoming = 0.0d;
         long now = this.level().getGameTime();
 
         AABB searchBox = this.getBoundingBox().inflate(wanted + 1.5d);
@@ -959,17 +986,28 @@ public class TrainCar extends Entity {
                 wanted = room;
                 couples = canCouple(ahead, contact.noseTowardUs(), this, other)
                         && !this.isReleased(ahead) && !other.isReleased(contact.noseTowardUs())
-                        && contact.scout().agreesWith(other.route());
+                        && contact.scout().agreesWith(other.route())
+                        && !other.isDerailed();
+
+                // how fast the two come at each other: this car's own speed, and however
+                // fast the other one is coming to meet it (less, if it is going the same way)
+                blocker = other;
+                oncoming = other.ownSpeed() * (contact.noseTowardUs() ? 1.0d : -1.0d);
+                closing = Math.abs(step) + oncoming;
             }
         }
-        return new Room(ahead ? wanted : -wanted, couples);
+        return new Room(ahead ? wanted : -wanted, couples, blocker, closing, oncoming);
     }
 
     // the step this car is about to take, going by how fast its train is going now (positive
     // = nose first)
     private double comingStep() {
-        double own = this.isAlone() ? this.speed : this.assembly.assemblySpeed * this.getTrainFacing();
-        return this.clampStep(own);
+        return this.clampStep(this.ownSpeed());
+    }
+
+    // how fast this car's train is going, in the car's own terms (positive = nose first)
+    private double ownSpeed() {
+        return this.isAlone() ? this.speed : this.assembly.assemblySpeed * this.getTrainFacing();
     }
 
     // Called for a car that is being put on the track, before it is in the world. A car that
@@ -1061,6 +1099,70 @@ public class TrainCar extends Entity {
         return true;
     }
 
+    // ---- derailing ------------------------------------------------------------------------
+    //
+    // A car comes off the track when its train runs into another car faster than couplers
+    // can take, or runs off the end of the line (see TrainCrash, which also makes the noise
+    // and the smoke of it). A derailed car stays where it came to rest, coupled to nothing.
+    // It cannot move, nothing can couple to it, a locomotive has no power, and its bogies
+    // stand askew. It is still in the way of whatever comes down the line - which derails in
+    // its turn, if it comes too fast. All that is left to do with it is to break it.
+
+    // the fastest two cars can meet and still couple, in blocks per tick: 2 blocks a second
+    public static final double COUPLING_SPEED_LIMIT = 0.1d;
+
+    public boolean isDerailed() {
+        return this.entityData.get(DERAILED);
+    }
+
+    // server: takes the car off the track
+    public void derail() {
+        if (this.isDerailed()) return;
+
+        // it is coupled to nothing any more, and what is left of its train goes on without it
+        this.uncoupleAll();
+        if (this.assembly != null) this.assembly.removeCar(this);
+
+        this.entityData.set(DERAILED, true);
+
+        this.speed = 0.0d;
+        this.effort = 0.0d;
+        this.entityData.set(SPEED, 0.0f);
+        this.entityData.set(THROTTLE, 0.0f);
+        this.setBraking(0.0d);
+        this.steer(null, 0);
+        if (this.isLocomotive()) {
+            this.setPowered(false);
+            this.setLever(0);
+            this.entityData.set(SUPPLIED, false);
+        }
+
+        this.measureBogies();
+    }
+
+    // How far the bogies of a derailed car are turned out of line: each by this much at
+    // least and at most, in degrees, one way or the other.
+    private static final float BOGIE_ASKEW_LEAST = 12.0f;
+    private static final float BOGIE_ASKEW_MOST = 35.0f;
+
+    private Vector3f askew = null;
+
+    // The turn of a derailed car's two bogies (as BOGIE_TURN has it). It is picked at random,
+    // but by the car itself, so that it is the same again when the car comes back with the
+    // world.
+    private Vector3f askewBogies() {
+        if (this.askew == null) {
+            java.util.Random random = new java.util.Random(this.getUUID().getLeastSignificantBits());
+            float[] turn = new float[2];
+            for (int bogie = 0; bogie < 2; bogie++) {
+                float by = BOGIE_ASKEW_LEAST + random.nextFloat() * (BOGIE_ASKEW_MOST - BOGIE_ASKEW_LEAST);
+                turn[bogie] = random.nextBoolean() ? by : -by;
+            }
+            this.askew = new Vector3f(turn[0], turn[1], 0.0f);
+        }
+        return this.askew;
+    }
+
     // ---- how the couplers are drawn ------------------------------------------------------
     //
     // A coupler turns about a pin at the end of its car, COUPLER_LENGTH back from the face
@@ -1132,6 +1234,8 @@ public class TrainCar extends Entity {
     // stands, and for as long as there is any gap between two cars they stay apart.
     public void tryCoupleWith(TrainCar other) {
         if (other == this) return;
+        // (a derailed car is coupled to nothing, and nothing couples to it)
+        if (this.isDerailed() || other.isDerailed()) return;
         if (!this.hasOpenCoupler() || !other.hasOpenCoupler()) return;
 
         TrainCar anchor = determineAnchor(other);
@@ -1276,8 +1380,6 @@ public class TrainCar extends Entity {
         }
 
         target.assemblySpeed = mergedSpeed;
-
-        logInGame(anchor.level(), target.toString());
     }
 
     public static boolean canCouple(boolean anchorTouchesFront, boolean nonAnchorTouchesFront, TrainCar anchor, TrainCar nonAnchor) {
@@ -1679,7 +1781,8 @@ public class TrainCar extends Entity {
                 rounded(shift.dot(left), 4096.0d),
                 rounded(shift.dot(forward), 4096.0d),
                 rounded(Mth.wrapDegrees(bodyYaw - yawOf(forward)), 64.0d)));
-        this.entityData.set(BOGIE_TURN, new Vector3f(
+        // (the bogies of a derailed car are off the track, and stand askew)
+        this.entityData.set(BOGIE_TURN, this.isDerailed() ? this.askewBogies() : new Vector3f(
                 rounded(Mth.wrapDegrees(yawOf(front[1]) - bodyYaw), 64.0d),
                 rounded(Mth.wrapDegrees(yawOf(rear[1]) - bodyYaw), 64.0d),
                 0.0f));
@@ -1930,7 +2033,10 @@ public class TrainCar extends Entity {
                 }
 
                 // movement
-                if (this.isAlone()) {
+                if (this.isDerailed()) {
+                    // (off the track: it goes nowhere)
+                    this.speed = 0.0d;
+                } else if (this.isAlone()) {
                     if (this.isLocomotive()) {
                         this.easeEffort();
                         this.speed = nextSpeed(this.speed, this.getPower(), this.getBrake());
@@ -1947,13 +2053,19 @@ public class TrainCar extends Entity {
                     this.ownRoute.drive(this.steer, this.speed != 0.0d ? this.speed > 0.0d : !this.isReversed());
                     this.ownRoute.forgetBehind(List.of(this));
 
-                    // Move only as far as the track allows, and stop dead if that cut us short.
-                    // A car in the way is run up against and no further: coupled to, if their
-                    // couplers will take each other; if not, this car goes no faster than it.
+                    // Move only as far as the track allows: a car that runs out of track has
+                    // run off the end of the line, and derails. A car in the way is run up
+                    // against and no further: coupled to, if their couplers will take each
+                    // other; if not, this car goes no faster than it. If it came at that car
+                    // too fast for couplers, the two derail.
                     Room room = this.clampToCars(this.speed);
                     double moved = travel(room.step());
                     if (moved != room.step()) {
+                        double fast = this.getAbsSpeed();
                         this.speed = 0.0d;
+                        TrainCrash.runOff(List.of(this), this, fast);
+                    } else if (room.crashes()) {
+                        TrainCrash.collide(List.of(this), this, room);
                     } else if (moved != this.speed && !room.couples()) {
                         this.speed = moved;
                     }
@@ -1970,7 +2082,7 @@ public class TrainCar extends Entity {
 
                 // coupling listener
                 if (this.quietCoupling > 0) this.quietCoupling--;
-                if (this.hasOpenCoupler()) {
+                if (this.hasOpenCoupler() && !this.isDerailed()) {
                     AABB searchBox = this.getBoundingBox().inflate(1.5d);
                     List<TrainCar> nearbyCars = this.level().getEntitiesOfClass(TrainCar.class, searchBox);
 
@@ -1984,7 +2096,10 @@ public class TrainCar extends Entity {
                 }
             }
 
-            if (this.isLocomotive()) this.entityData.set(SUPPLIED, this.hasPowerSupply());
+            // nothing walks through the car, and it strikes what it runs into
+            CarCollision.tick(this);
+
+            if (this.isLocomotive()) this.entityData.set(SUPPLIED, this.hasPowerSupply() && !this.isDerailed());
         } else {
             // CLIENT SIDE
             // The server sends DISTANCE_ALONG_EDGE every tick it changes (SynchedEntityData is
