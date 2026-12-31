@@ -173,6 +173,14 @@ public class DieselLocoBuilder {
     // the game puts a sitting player's feet this high (the same as the other locomotives)
     static final double SEAT_HEIGHT = 0.4;
 
+    // the lamp on the ceiling of the cab: its middle. A little ahead of the driver, whose head
+    // reaches the ceiling, and behind the windscreen.
+    static final double CAB_LAMP_Z = 20.0;
+    // the lining of the cab, which is what is seen of it while its light is on, is this far
+    // inside its walls (see build)
+    static final double LINING = 0.25;
+    static final double POST_LINING = 0.12;  // how far the lit copy of the windscreen post stands in from the post
+
     // the headlights that stand on the walls: how high the two on the nose are, and the two on
     // the rear wall (each is two pixels high)
     static final double NOSE_LAMP_H = 17.0;
@@ -276,14 +284,37 @@ public class DieselLocoBuilder {
             box(fan, "fan", "fan", -3.0, FAN_H, z - 3.0, 3.0, FAN_H, z + 3.0);
         }
 
+        // What is inside the cab is in three parts of its own, so that the game can draw it lit
+        // while the cab's light is on: what stands in it, its lining, and its lamp.
+
         // inside the cab: a control desk under the windscreen with the gauges standing on it, the
         // throttle on the driver's right and the brake on the left, and a stool to sit on
-        box(body, "desk", "desk", -9.0, 20.0, 20.0, 9.0, NOSE_TOP, CAB_FRONT).inflate = -0.02;
-        box(body, "binnacle", "binnacle", -4.0, 23.0, 22.0, 4.0, 25.0, 23.0).inflate = -0.02;
-        box(body, "throttle", "throttle", 5.0, 23.0, 21.0, 6.0, 25.0, 22.0).inflate = -0.02;
-        box(body, "brake", "brake", -6.0, 23.0, 21.0, -5.0, 25.0, 22.0).inflate = -0.02;
-        box(body, "seatpost", "seatpost", -1.0, FLOOR_H, SEAT_Z - 1.0, 1.0, 16.0, SEAT_Z + 1.0);
-        box(body, "seat", "seat", -3.0, 16.0, SEAT_Z - 3.0, 3.0, 18.0, SEAT_Z + 3.0);
+        Part inside = part("inside", body, 0.0, 0.0, 0.0);
+        box(inside, "desk", "desk", -9.0, 20.0, 20.0, 9.0, NOSE_TOP, CAB_FRONT).inflate = -0.02;
+        box(inside, "binnacle", "binnacle", -4.0, 23.0, 22.0, 4.0, 25.0, 23.0).inflate = -0.02;
+        box(inside, "throttle", "throttle", 5.0, 23.0, 21.0, 6.0, 25.0, 22.0).inflate = -0.02;
+        box(inside, "brake", "brake", -6.0, 23.0, 21.0, -5.0, 25.0, 22.0).inflate = -0.02;
+        box(inside, "seatpost", "seatpost", -1.0, FLOOR_H, SEAT_Z - 1.0, 1.0, 16.0, SEAT_Z + 1.0);
+        box(inside, "seat", "seat", -3.0, 16.0, SEAT_Z - 3.0, 3.0, 18.0, SEAT_Z + 3.0);
+
+        // The lining: what the inside of the cab looks like while its light is on. It is the
+        // cab's walls, floor and ceiling over again, a hair inside them, and the same of the
+        // nose, where the driver's legs are. The game draws it lit (see InteriorLights in the
+        // mod), and while the light is off does not draw it at all. (The nose's starts a pixel
+        // inside the cab, under the desk, and is a hair smaller again: so the two meet with no
+        // gap between them, and with none of their sides in one plane.)
+        Part glow = part("glow", body, 0.0, 0.0, 0.0);
+        box(glow, "cablining", "cablining", -CAB_X, FLOOR_H, BULKHEAD, CAB_X, WALL_TOP, CAB_FRONT).inflate = -LINING;
+        box(glow, "noselining", "noselining", -CAB_X, FLOOR_H, CAB_FRONT - 1.0, CAB_X, NOSE_TOP, BODY_END).inflate = -LINING - 0.05;
+        // The windscreen post stands a good way into the cab, through the lining, so it has a
+        // lining of its own: the post over again, a hair bigger and a hair further in. From
+        // inside the cab it covers the real post, and from outside the real post covers it.
+        box(glow, "post", "post", -0.5, 25.0, CAB_FRONT - 1.0 - POST_LINING, 0.5, 35.0, CAB_FRONT - POST_LINING).inflate = 0.03;
+
+        // the lamp: a flat fitting on the ceiling, a little ahead of the driver and above the
+        // top of the windscreen, where it is out of the view ahead
+        Part lamps = part("lights_inside", body, 0.0, 0.0, 0.0);
+        box(lamps, "ceilinglamp", "ceilinglamp", -2.0, WALL_TOP - 1.0, CAB_LAMP_Z - 1.0, 2.0, WALL_TOP, CAB_LAMP_Z + 1.0).inflate = -0.02;
 
         for (int end = -1; end <= 1; end += 2) {
             // the beam across each end, with the striped "V" on it, two buffers and a coupler.
@@ -461,6 +492,12 @@ public class DieselLocoBuilder {
         return calm(IRON, 1, iz, ih, 10);
     }
 
+    // one pixel of the floor of the cab: dark mats, with a joint between them
+    static int cabMats(int ix, int iz) {
+        if (ix == 0 || ix == -1 || Math.floorMod(iz, 6) == 1) return solid(STONE[4]);
+        return shade(DARK, 1, ix, iz, 14);
+    }
+
     // one pixel of the side of the cab: paint as high as the nose, and a window above it
     static int cabSide(int iz, int ih, double z, double h) {
         if (ih < 23) return painted(iz, ih);
@@ -610,6 +647,37 @@ public class DieselLocoBuilder {
                 return end ? noseFront(ix, ih, x, h) : painted(iz, ih);
             }
 
+            case "cablining": {
+                // The inside of the cab over again, for when its light is on: its walls are
+                // the cab's, with the engine room's wall where the hood stands against it, its
+                // floor is the mats on the frame, and its ceiling the underside of the roof.
+                if (top) return shade(DARK, 4, ix, iz, 21);
+                if (face == Face.UP) return cabMats(ix, iz);
+                if (face == Face.SOUTH) return cabFront(ix, ih, x, h);
+                if (face == Face.NORTH) return Math.abs(x) < HOOD_X ? bulkhead(ix, ih, x, h) : cabBack(ix, ih, x, h);
+                return cabSide(iz, ih, z, h);
+            }
+
+            case "noselining": {
+                // ... and the inside of the nose: the nose's own walls, seen from behind, and
+                // the frame under it. Its back is open to the cab.
+                if (face == Face.NORTH) return CLEAR;
+                if (face == Face.UP) return z < CAB_FRONT ? cabMats(ix, iz) : calm(DARK, 1, ix, iz, 15);
+                if (top) {
+                    if (iz == (int) CAB_FRONT) return shade(PAINT, 4, ix, iz, 84);
+                    return shade(PAINT, noise(ix / 2, iz / 2, 4) > 0.5 ? 2 : 3, ix, iz, 85);
+                }
+                return end ? noseFront(ix, ih, x, h) : painted(iz, ih);
+            }
+
+            case "ceilinglamp": {
+                // a flat lamp: a pane of glass, brightest in the middle, in an iron rim. (Its
+                // back is on the ceiling.)
+                if (top) return CLEAR;
+                if (face == Face.UP) return solid(LAMP[Math.abs(x) < 1.0 ? 0 : 1]);
+                return solid(IRON[3]);
+            }
+
             // the post between the windscreen's panes
             case "post":
                 return shade(DARK, 2, side ? iz : ix, ih, 80);
@@ -617,10 +685,7 @@ public class DieselLocoBuilder {
             case "chassis": {
                 if (top) {
                     // the floor of the cab: dark mats, with a joint between them
-                    if (Math.abs(x) < CAB_X && between(z, BULKHEAD, CAB_FRONT)) {
-                        if (ix == 0 || ix == -1 || Math.floorMod(iz, 6) == 1) return solid(STONE[4]);
-                        return shade(DARK, 1, ix, iz, 14);
-                    }
+                    if (Math.abs(x) < CAB_X && between(z, BULKHEAD, CAB_FRONT)) return cabMats(ix, iz);
                     // the walkway along each side of the hood: tread plate
                     if (Math.abs(x) >= HOOD_X && z < BULKHEAD) return calm(DARK, Math.floorMod(ix + iz, 2) == 0 ? 0 : 2, ix, iz, 15);
                     return calm(DARK, 1, ix, iz, 15);
@@ -1108,7 +1173,7 @@ public class DieselLocoBuilder {
     }
 
     // the parts of the outside that a cutaway view leaves out, to show the cab
-    static final List<String> SHELL = List.of("cab", "post", "cabroof", "cabtop", "housing", "bulb");
+    static final List<String> SHELL = List.of("cab", "post", "cabroof", "cabtop", "housing", "bulb", "cablining", "noselining");
 
     static void draw(Canvas canvas, BufferedImage texture, View view, boolean shaded) {
         draw(canvas, texture, view, shaded, false);

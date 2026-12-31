@@ -65,8 +65,8 @@ public class ClientInputEvents {
             // saved up for the next ride)
             boolean menu = false;
             while (MENU_KEY.consumeClick()) menu = true;
-            if (menu && mc.screen == null && mc.player != null && mc.player.getVehicle() instanceof TrainCar) {
-                mc.setScreen(new TrainMenuScreen());
+            if (menu && mc.screen == null && mc.player != null && mc.player.getVehicle() instanceof TrainCar ridden) {
+                mc.setScreen(new TrainMenuScreen(ridden));
             }
 
             boolean driving = mc.player != null && mc.screen == null && !mc.isPaused()
@@ -74,10 +74,17 @@ public class ClientInputEvents {
 
             // The power key throws the switch of the locomotive being driven, once for each
             // time it is pressed, however long it is held. (It is watched by whether it is
-            // down, like the horn: that works for a key that another control shares.)
+            // down, like the horn: that works for a key that another control shares.) In a car
+            // that has no power switch but has lights inside - a passenger car - the same key
+            // is the light switch, for anyone riding it.
             boolean power = POWER_KEY.isDown();
-            if (power && !powerHeld && driving) {
-                NetworkPacket.CHANNEL.sendToServer(new PowerRequest());
+            if (power && !powerHeld) {
+                if (driving) {
+                    NetworkPacket.CHANNEL.sendToServer(new PowerRequest());
+                } else if (mc.player != null && mc.screen == null && !mc.isPaused()
+                        && mc.player.getVehicle() instanceof TrainCar lit && !lit.isLocomotive() && lit.hasInteriorLights()) {
+                    NetworkPacket.CHANNEL.sendToServer(LightRequest.thrownOver());
+                }
             }
             powerHeld = power;
 

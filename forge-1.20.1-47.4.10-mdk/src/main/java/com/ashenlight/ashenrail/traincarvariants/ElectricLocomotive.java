@@ -90,6 +90,12 @@ public class ElectricLocomotive extends TrainCar {
         return 1.5d;
     }
 
+    // there is a lamp on the ceiling of its cab
+    @Override
+    public boolean hasInteriorLights() {
+        return true;
+    }
+
     @Override
     public boolean isLocomotive() {
         return true;

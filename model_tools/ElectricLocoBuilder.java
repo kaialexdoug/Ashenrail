@@ -159,9 +159,24 @@ public class ElectricLocoBuilder {
     // the game puts a sitting player's feet this high (the same as the steam locomotive)
     static final double SEAT_HEIGHT = 0.4;
 
+    // the lamp on the ceiling of each cab: its middle, measured from the middle of the
+    // locomotive. A little ahead of the driver, whose head reaches the ceiling, and behind the
+    // top of the windscreen.
+    static final double CAB_LAMP_Z = 21.0;
+    // the lining of a cab, which is what is seen of it while its light is on, is this far
+    // inside its walls (see build)
+    static final double LINING = 0.25;
+    static final double POST_LINING = 0.12;  // how far the lit copy of a windscreen post stands in from the post
+    // how far the lit copy of a windscreen stands in from the end of the body. (At least 0.2:
+    // any nearer, and it meets the lit ceiling beyond where that stops, which leaves a slit
+    // that the dark roof shows through.)
+    static final double SCREEN_LINING = 0.3;
+    static final double SCREEN_SIDE_X = 10.9;             // the lit sides of a windscreen: between the lining and the wall
+
     // The walls end this far from the middle, and are this high.
     static final double BODY_END = 29.0;
     static final double WALL_TOP = 36.0;
+    static final double CAB_CEILING = WALL_TOP - 0.5;     // the ceiling of a lit cab (see build)
     // Each end's windscreen leans back. It is a slab this long that stands on the steel band,
     // at this height, and is turned about its lower edge until its upper edge reaches the roof.
     static final double SCREEN_H = 24.0;
@@ -247,6 +262,17 @@ public class ElectricLocoBuilder {
             box(body, "strip", "strip_side", side > 0 ? 10.5 : -11.5, 21.0, -28.5, side > 0 ? 11.5 : -10.5, 24.0, 28.5);
         }
 
+        // What is inside the two cabs is in three parts of its own, so that the game can draw
+        // it lit while the cabs' lights are on (see InteriorLights in the mod):
+        //   inside         what stands in them
+        //   glow           their lining: their walls, floor and ceiling over again, a hair
+        //                  inside the real ones. It is drawn lit, and only while the lights
+        //                  are on.
+        //   lights_inside  the lamps on their ceilings
+        Part inside = part("inside", body, 0.0, 0.0, 0.0);
+        Part glow = part("glow", body, 0.0, 0.0, 0.0);
+        Part cabLamps = part("lights_inside", body, 0.0, 0.0, 0.0);
+
         for (int end = -1; end <= 1; end += 2) {
             String which = end > 0 ? "front" : "rear";
 
@@ -273,10 +299,29 @@ public class ElectricLocoBuilder {
             addCoupler(end, 32.0);
 
             // inside the cab: a driving desk under the windscreen, and a stool to sit on
-            box(body, "desk", "desk", -9.0, 21.0, end > 0 ? 26.0 : -29.0, 9.0, 23.0, end > 0 ? 29.0 : -26.0).inflate = -0.02;
+            box(inside, "desk", "desk", -9.0, 21.0, end > 0 ? 26.0 : -29.0, 9.0, 23.0, end > 0 ? 29.0 : -26.0).inflate = -0.02;
             double seat = end * SEAT_Z;
-            box(body, "seatpost", "seatpost", -1.0, 14.0, seat - 1.0, 1.0, 16.0, seat + 1.0);
-            box(body, "seat", "seat", -3.0, 16.0, seat - 3.0, 3.0, 18.0, seat + 3.0);
+            box(inside, "seatpost", "seatpost", -1.0, 14.0, seat - 1.0, 1.0, 16.0, seat + 1.0);
+            box(inside, "seat", "seat", -3.0, 16.0, seat - 3.0, 3.0, 18.0, seat + 3.0);
+
+            // The rail round the cab's walls. It is the half of the steel band that stands
+            // inside the cab, as a rail of its own round that half - a hair bigger than it, and
+            // wholly inside the walls - so that it is lit with the rest of the cab, and the
+            // band outside is not.
+            for (int side = -1; side <= 1; side += 2) {
+                box(inside, "strip", "rail_side",
+                        side > 0 ? 9.95 : -10.95, 21.0, end > 0 ? BULKHEAD - 0.05 : -BODY_END + 0.05,
+                        side > 0 ? 10.95 : -9.95, 24.0, end > 0 ? BODY_END - 0.05 : -BULKHEAD + 0.05).inflate = 0.02;
+            }
+            box(inside, "strip", "rail_end", -10.0, 21.0, end > 0 ? BODY_END - 1.0 : -BODY_END, 10.0, 24.0, end > 0 ? BODY_END : -BODY_END + 1.0).inflate = 0.03;
+
+            // the lining of the cab (see above), from the machine room's wall to the end wall
+            box(glow, "cablining", "cablining_" + which,
+                    -11.0, 14.0, end > 0 ? BULKHEAD : -BODY_END,
+                    11.0, WALL_TOP, end > 0 ? BODY_END : -BULKHEAD).inflate = -LINING;
+
+            // the lamp: a flat fitting on the ceiling, a little ahead of the driver
+            box(cabLamps, "ceilinglamp", "ceilinglamp", -2.0, WALL_TOP - 1.0, end * CAB_LAMP_Z - 1.0, 2.0, WALL_TOP, end * CAB_LAMP_Z + 1.0).inflate = -0.02;
 
             // the windscreen, leaning back (a hair bigger than its box, which keeps its edges
             // clear of the walls). The upper part of the end wall is left out: this stands there.
@@ -295,6 +340,37 @@ public class ElectricLocoBuilder {
             box(screen, "screenpost", "screenpost",
                     -0.5, SCREEN_H + 1.0, end > 0 ? BODY_END - 1.0 : -BODY_END,
                     0.5, SCREEN_H + SCREEN_LENGTH, end > 0 ? BODY_END : -BODY_END + 1.0);
+
+            // The lining of the windscreen: its frame over again, a little further in and
+            // leaning the same way. From inside the cab it is in front of the real frame, and
+            // from outside it is behind it. It is flat, with no thickness: a slab like the
+            // real one has a lower edge, which came out through the rail under it as a dark
+            // line, and an upper one, which hung under the ceiling. Its foot is inside the
+            // rail, and its head is above the lining of the ceiling.
+            Part litScreen = part("glowscreen_" + which, glow, 0.0, SCREEN_H, end * BODY_END, end * SCREEN_LEAN);
+            double litZ = end > 0 ? BODY_END - SCREEN_LINING : -BODY_END + SCREEN_LINING;
+            box(litScreen, "windscreen", "glowscreen_" + which, -11.0, SCREEN_H, litZ, 11.0, SCREEN_H + SCREEN_LENGTH, litZ);
+            // The real slab is a pixel thick, and its two sides show from inside the cab, past
+            // the stepped edge of the side walls: each has a lit side of its own, flat, just
+            // inside the wall.
+            for (int side = -1; side <= 1; side += 2) {
+                box(litScreen, "screenside", "glowscreenside",
+                        side * SCREEN_SIDE_X, SCREEN_H, end > 0 ? BODY_END - 1.0 : -BODY_END,
+                        side * SCREEN_SIDE_X, SCREEN_H + SCREEN_LENGTH, end > 0 ? BODY_END : -BODY_END + 1.0);
+            }
+            // The inner corner of the real slab's upper edge hangs a little way under the roof,
+            // lower than the top of the cab's lining. So the lit cab has a ceiling of its own,
+            // flat, lower than that corner, from the machine room's wall to the windscreen: from
+            // inside, nothing of the real slab shows under it.
+            box(glow, "cabceiling", "cabceiling_" + which,
+                    -11.0, CAB_CEILING, end > 0 ? BULKHEAD : -SCREEN_TOP_Z,
+                    11.0, CAB_CEILING, end > 0 ? SCREEN_TOP_Z : -BULKHEAD);
+            // and the lining of its post: the post over again, a hair bigger and a hair further
+            // in. From inside the cab it covers the real post and stands just behind the lit
+            // frame, as the real post stands behind the real one.
+            box(litScreen, "screenpost", "screenpost",
+                    -0.5, SCREEN_H + 1.0, end > 0 ? BODY_END - 1.0 - POST_LINING : -BODY_END + POST_LINING,
+                    0.5, SCREEN_H + SCREEN_LENGTH, end > 0 ? BODY_END - POST_LINING : -BODY_END + 1.0 + POST_LINING).inflate = 0.02;
 
             // the housing of the headlight, on the edge of the roof, a pixel proud of it. (Each
             // end's has its own patch of the texture: which part of its underside is left out
@@ -476,6 +552,25 @@ public class ElectricLocoBuilder {
                 return calm(IRON, 1, ia, ih, 10);
             }
 
+            case "cablining": {
+                // The inside of a cab over again, for when its light is on. Its ceiling is the
+                // underside of the roof, as far as the windscreen; its floor is the frame's
+                // tread plate; and its walls are the shell's, with the machine room's wall at
+                // the end toward the middle of the locomotive.
+                if (top) return Math.abs(z) >= SCREEN_TOP_Z ? CLEAR : shade(DARK, 4, ix, iz, 21);
+                if (face == Face.UP) return paint("chassis", Face.DOWN, x, h, z, lx, ly, lz);
+                boolean inner = end && (face == Face.SOUTH) != (z > 0.0);
+                return paint(inner ? "machine" : "body", face, x, h, z, lx, ly, lz);
+            }
+
+            case "ceilinglamp": {
+                // a flat lamp: a pane of glass, brightest in the middle, in an iron rim. (Its
+                // back is on the ceiling.)
+                if (top) return CLEAR;
+                if (face == Face.UP) return solid(LAMP[Math.abs(x) < 1.0 ? 0 : 1]);
+                return solid(IRON[3]);
+            }
+
             case "windscreen": {
                 // A frame between corner posts of the wall's iron: the opening in it is left
                 // see-through. (The post that parts it into two panes is a box of its own. h is
@@ -492,6 +587,15 @@ public class ElectricLocoBuilder {
                 boolean pane = Math.abs(x) < 9.0 && between(up, 2.0, SCREEN_LENGTH - 1.0);
                 return pane ? CLEAR : shade(DARK, 2, ix, ih, 6);
             }
+
+            // Two flat pieces of a lit cab. The two faces of a flat piece lie in one plane, so
+            // only one of them is painted.
+            case "screenside":
+                // a side of a windscreen
+                return face == Face.EAST ? calm(IRON, 2, iz, ih, 9) : CLEAR;
+            case "cabceiling":
+                // the ceiling, like the underside of the roof
+                return top ? shade(DARK, 4, ix, iz, 21) : CLEAR;
 
             case "screenpost":
                 // the post between a windscreen's two panes, the colour of its frame
@@ -966,7 +1070,7 @@ public class ElectricLocoBuilder {
     }
 
     // the parts of the outside that a cutaway view leaves out, to show the cabs
-    static final List<String> SHELL = List.of("body", "windscreen", "screenpost", "roof", "monitor", "strip", "housing", "bulb");
+    static final List<String> SHELL = List.of("body", "windscreen", "screenpost", "screenside", "cabceiling", "roof", "monitor", "strip", "housing", "bulb", "cablining");
 
     static void draw(Canvas canvas, BufferedImage texture, View view, boolean shaded) {
         draw(canvas, texture, view, shaded, false);

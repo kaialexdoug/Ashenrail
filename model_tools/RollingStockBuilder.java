@@ -637,6 +637,13 @@ public class RollingStockBuilder {
                 return tone(m, side ? 3 : (top ? 3 : 5), u, v);
             }
 
+            case "cablamp": {
+                // the lamp on the ceiling of a cab: a pane of glass, brightest in the middle,
+                // in an iron rim
+                if (face == Face.Y1) return 0xFF000000 | (across >= 1 && across < b.dx - 1 ? 0xFFFBE0 : 0xFFE98A);
+                return tone(m, 1, u, v);
+            }
+
             case "coupler":
             case "knuckle": {
                 // Where the pixel is on its coupler, the way coupler.txt measures it: the rear
@@ -1588,6 +1595,9 @@ public class RollingStockBuilder {
             body.boxes.remove(old);
         }
 
+        // --- the lamp in the cab, and what the game draws lit while it is on
+        steamCabLights(m);
+
         // the bogies first, like the wheels were
         root.children.remove(rear);
         root.children.remove(front);
@@ -1612,6 +1622,156 @@ public class RollingStockBuilder {
         numbers.append("\tpublic static final float ROD_Y = ").append(num(rodAt[0] + 3.1716).toLowerCase(Locale.ROOT)).append(";\n");
         numbers.append("\tpublic static final float ROD_Z = ").append(num(rodAt[1]).toLowerCase(Locale.ROOT)).append(";\n");
         return numbers.toString();
+    }
+
+    // ------------------------------------------------------------------------------------
+    // the lights in the steam locomotive's cab
+    //
+    // What is inside the cab is in three parts of its own, all hanging from the body, so that
+    // the game can draw it lit while the cab's light is on (see InteriorLights in the mod):
+    //   inside         what stands in the cab: the seat
+    //   glow           the cab's lining: the inner sides of its walls, pillars and roof, and its
+    //                  floor, over again, a hair in front of the real ones. It is drawn lit,
+    //                  and only while the light is on.
+    //   lights_inside  the lamp on the ceiling
+    //
+    // The cab's walls are boxes a pixel thick, painted in Blockbench. A piece of the lining is
+    // such a box over again, with the same paint: moved a little way into the cab, and a
+    // little smaller all round. So one side of it stands in front of the wall inside the cab,
+    // and the rest of it is inside the wall, where it is never seen.
+    // ------------------------------------------------------------------------------------
+
+    static final double LINING_OUT = 0.2;       // how far the lining stands in front of a wall
+    static final double LINING_SMALLER = 0.1;   // how much smaller a piece of it is, all round
+    static final double STEAM_CAB_MIDDLE = -15.5;   // halfway along the cab
+    static final double STEAM_CAB_LAMP_Z = -11.0;   // the middle of the lamp: a little ahead of the driver
+
+    // the middle of a box, in the model's own space (see place)
+    static double[] middle(Box b) {
+        return place(b.part, b.x + b.dx / 2.0, b.y + b.dy / 2.0, b.z + b.dz / 2.0);
+    }
+
+    // A piece of lining: the box `of` over again, with its paint, moved by (x, y, z) in the
+    // model's own space - y is down - and a little smaller all round.
+    static Box addLining(Part glow, Box of, double x, double y, double z) {
+        Part from = of.part;
+        for (Part p = from.parent; p != null && p.parent != null; p = p.parent) {
+            if (p.xRot != 0.0 || p.yRot != 0.0 || p.zRot != 0.0) throw new IllegalStateException("this tool cannot line a box inside a turned part");
+        }
+
+        // which way that is for the box itself, if its part is turned
+        double[] zero = place(from, 0, 0, 0);
+        double[] move = new double[3];
+        for (int axis = 0; axis < 3; axis++) {
+            double[] one = place(from, axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0);
+            move[axis] = (one[0] - zero[0]) * x + (one[1] - zero[1]) * y + (one[2] - zero[2]) * z;
+        }
+
+        // a turned box gets a part of its own, turned the same way round the same spot
+        boolean turned = from.xRot != 0.0 || from.yRot != 0.0 || from.zRot != 0.0;
+        double[] at = pivot(from);
+        double[] base = pivot(glow);
+        Part holder = glow;
+        if (turned) {
+            holder = addPart(glow, "glow_" + from.name, at[0], 24.0 - at[1], at[2]);
+            holder.xRot = from.xRot;
+            holder.yRot = from.yRot;
+            holder.zRot = from.zRot;
+            holder.turnedBox = true;
+        }
+
+        Box b = new Box();
+        b.part = holder;
+        b.label = "lining";
+        b.x = of.x + move[0] + (turned ? 0.0 : at[0] - base[0]);
+        b.y = of.y + move[1] + (turned ? 0.0 : at[1] - base[1]);
+        b.z = of.z + move[2] + (turned ? 0.0 : at[2] - base[2]);
+        b.dx = of.dx;
+        b.dy = of.dy;
+        b.dz = of.dz;
+        b.inflate = of.inflate - LINING_SMALLER;
+        b.u = of.u;
+        b.v = of.v;
+        holder.boxes.add(b);
+        return b;
+    }
+
+    static void steamCabLights(Model m) {
+        Part wholebody = m.find("wholebody");
+        double[] at = pivot(wholebody);
+        Part inside = addPart(wholebody, "inside", at[0], 24.0 - at[1], at[2]);
+        Part glow = addPart(wholebody, "glow", at[0], 24.0 - at[1], at[2]);
+        Part lamps = addPart(wholebody, "lights_inside", at[0], 24.0 - at[1], at[2]);
+
+        // the seat is what stands in the cab
+        moveTo(m.find("seat"), inside);
+
+        // how far a piece of lining is moved: until it stands LINING_OUT in front of its wall
+        double far = LINING_OUT + LINING_SMALLER;
+
+        // the front wall (toward the back, into the cab), the flat of the roof (down), and the
+        // beam across the top of each end (into the cab, and down)
+        Part cab = m.find("cab");
+        for (Box b : new ArrayList<>(cab.boxes)) {
+            double[] c = middle(b);
+            if (b.dx == 16 && b.dy == 12 && b.dz == 1) addLining(glow, b, 0, 0, -far);
+            else if (b.dx == 12 && b.dy == 1 && b.dz == 21) addLining(glow, b, 0, far, 0);
+            else if (b.dx == 14 && b.dy == 2 && b.dz == 1) addLining(glow, b, 0, far, c[2] > STEAM_CAB_MIDDLE ? -far : far);
+            else throw new IllegalStateException("the cab is not as expected");
+        }
+        // the side walls: toward the middle of the cab
+        for (String name : List.of("cabside_r1", "cabside_r2")) {
+            Box b = boxOf(m.find(name), 16, 12, 1);
+            addLining(glow, b, -Math.signum(middle(b)[0]) * far, 0, 0);
+        }
+        // the two panels of the back wall: forward, into the cab
+        for (String name : List.of("cabrear_r1", "cabrear_r2")) {
+            addLining(glow, boxOf(m.find(name), 2, 12, 1), 0, 0, far);
+        }
+        // the four pillars: toward the middle of the cab, both ways
+        for (String name : List.of("roofpillar_r1", "roofpillar_r2", "roofpillar_r3", "roofpillar_r4")) {
+            Box b = boxOf(m.find(name), 2, 9, 1);
+            double[] c = middle(b);
+            addLining(glow, b, -Math.signum(c[0]) * far, 0, c[2] > STEAM_CAB_MIDDLE ? -far : far);
+        }
+        // the two slopes of the roof: straight away from their undersides
+        for (String name : List.of("cabroofside_r1", "cabroofside_r2")) {
+            Part slope = m.find(name);
+            double[] zero = place(slope, 0, 0, 0), down = place(slope, 0, 1, 0);
+            addLining(glow, boxOf(slope, 5, 1, 21), (down[0] - zero[0]) * far, (down[1] - zero[1]) * far, (down[2] - zero[2]) * far);
+        }
+
+        // the floor of the cab: that piece of the running board, between the walls
+        Box board = boxOf(m.find("body"), 16, 1, 48);
+        double[] corner = place(board.part, board.x, board.y, board.z);
+        double floorH = 24.0 - corner[1];
+        addCopy(glow, "lining", "cabfloor", board, -7.0 - corner[0], 0, -23.0 - corner[2],
+                -7.0, floorH - 1.0 + far, -23.0, 7.0, floorH + far, -8.0).inflate = -LINING_SMALLER;
+
+        // the lamp: a flat fitting under the roof, a little ahead of the driver
+        double[] roofAt = middle(boxOf(cab, 12, 1, 21));
+        double ceiling = 24.0 - (roofAt[1] + 0.5);
+        addBox(lamps, "lamp", "cablamp", "cablamp", -2.0, ceiling - 1.0, STEAM_CAB_LAMP_Z - 1.0, 2.0, ceiling, STEAM_CAB_LAMP_Z + 1.0).inflate = -0.02;
+
+        // A check for whoever changes the above: run with -Dlining=1 to have every piece of
+        // what is inside the cab printed with where it ended up (h is above the track's foot).
+        if (System.getProperty("lining") != null) {
+            for (Part p : m.parts()) {
+                boolean ours = false;
+                for (Part q = p; q != null; q = q.parent) ours |= q == glow || q == lamps || q == inside;
+                if (!ours) continue;
+                for (Box b : p.boxes) {
+                    double[] lo = {1e9, 1e9, 1e9}, hi = {-1e9, -1e9, -1e9};
+                    for (int i = 0; i < 8; i++) {
+                        double[] w = place(p, b.x + ((i & 1) == 0 ? -b.inflate : b.dx + b.inflate),
+                                b.y + ((i & 2) == 0 ? -b.inflate : b.dy + b.inflate), b.z + ((i & 4) == 0 ? -b.inflate : b.dz + b.inflate));
+                        double[] s = {w[0], 24.0 - w[1], w[2]};
+                        for (int a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], s[a]); hi[a] = Math.max(hi[a], s[a]); }
+                    }
+                    System.out.printf(Locale.ROOT, "%-22s x %6.2f..%6.2f  h %6.2f..%6.2f  z %6.2f..%6.2f%n", p.name, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]);
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------------------------
