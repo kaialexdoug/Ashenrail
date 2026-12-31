@@ -24,9 +24,11 @@ import net.minecraftforge.fml.common.Mod;
 // The model tools make them (see LINING in model_tools/PassengerCarBuilder.java).
 //
 // With the lights on, "inside" and "glow" are drawn in the light of a lamp, whatever the light
-// outside is, and the lamps themselves at full brightness. With the lights off "glow" is not
-// drawn at all, so the room is exactly the car's own walls, in the light around the car, and
-// the lamps are drawn darker than they are painted, like a headlight that is off.
+// outside is, and the lamps themselves at full brightness. With the lights off "inside" and
+// "glow" are drawn in the light around the car, like the rest of it, and the lamps darker than
+// they are painted, like a headlight that is off. All three are always drawn: the switch only
+// changes the light they are in. ("glow" stands a little inside the car's own walls. If it came
+// and went with the lights, the room would shrink and grow whenever they were switched.)
 //
 // Whoever rides a car whose lights are on is drawn in the same lamplight (see onRenderRider).
 @Mod.EventBusSubscriber(modid = AshenRail.MODID, value = Dist.CLIENT)
@@ -63,13 +65,12 @@ public class InteriorLights {
         poseStack.pushPose();
         body.translateAndRotate(poseStack);
 
+        int roomLight = lit ? lamplight(packedLight) : packedLight;
+        inside.render(poseStack, vertexConsumer, roomLight, packedOverlay, red, green, blue, alpha);
+        glow.render(poseStack, vertexConsumer, roomLight, packedOverlay, red, green, blue, alpha);
         if (lit) {
-            int lamplight = lamplight(packedLight);
-            inside.render(poseStack, vertexConsumer, lamplight, packedOverlay, red, green, blue, alpha);
-            glow.render(poseStack, vertexConsumer, lamplight, packedOverlay, red, green, blue, alpha);
             lamps.render(poseStack, vertexConsumer, LightTexture.FULL_BRIGHT, packedOverlay, red, green, blue, alpha);
         } else {
-            inside.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
             lamps.render(poseStack, vertexConsumer, packedLight, packedOverlay, red * UNLIT_LAMPS, green * UNLIT_LAMPS, blue * UNLIT_LAMPS, alpha);
         }
 

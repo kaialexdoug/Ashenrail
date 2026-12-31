@@ -192,9 +192,10 @@ public class PassengerCarBuilder {
     // reaches the ceiling.
     static final double[] LAMP_Z = {25.0, 11.0, -3.0, -17.0};
 
-    // The lining: what the inside of the car looks like while its lights are on. It is the
+    // The lining: the inside of the car as it is seen, lit or not. It is the
     // walls, the floor and the ceiling over again, this far inside them, and the game draws it
-    // lit (see InteriorLights in the mod). While the lights are off it is not drawn at all.
+    // lit (see InteriorLights in the mod). While the lights are off it is drawn in the light
+    // around the car, so that the room stays the same size when they are switched.
     static final double LINING = 0.25;
 
     static void build() {
