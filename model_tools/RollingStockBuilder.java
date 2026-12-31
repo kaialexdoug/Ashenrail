@@ -638,8 +638,18 @@ public class RollingStockBuilder {
             }
 
             case "coupler":
-            case "knuckle":
-                return couplerColour(b.paint, top, face == Face.Y1, end);
+            case "knuckle": {
+                // Where the pixel is on its coupler, the way coupler.txt measures it: the rear
+                // coupler is the front one turned half round. (The spot is nudged just inside
+                // the box, so that a pixel of a side counts as part of the row it is drawn in.)
+                int out = b.part.name.equals("couplerback") ? -1 : 1;
+                double sx = Math.max(1.0e-4, Math.min(b.dx - 1.0e-4, spot[0]));
+                double sy = Math.max(1.0e-4, Math.min(b.dy - 1.0e-4, spot[1]));
+                double sz = Math.max(1.0e-4, Math.min(b.dz - 1.0e-4, spot[2]));
+                double[] pin = pivot(b.part);
+                return couplerColour(b.paint, top ? "top" : (face == Face.Y1 ? "under" : (end ? "end" : "side")),
+                        out * (pin[0] + b.x + sx), 24.0 - (pin[1] + b.y + sy), out * (b.z + sz) - COUPLER_REACH);
+            }
 
             default:
                 return 0xFFFF00FF;
@@ -1854,14 +1864,20 @@ public class RollingStockBuilder {
     // the coupler
     //
     // Every car and locomotive has the same knuckle coupler at each end, so that any two of
-    // them couple properly. Its shape, its place and its colours are in model_tools/coupler.txt
-    // (see there), which all the model tools read.
+    // them couple properly. Its shape, its place, its colours and its texture are in
+    // model_tools/coupler.txt (see there), which all the model tools read.
     // ------------------------------------------------------------------------------------
 
     static final List<String[]> COUPLER_NAMES = new ArrayList<>();     // {name, paint}
     static final List<double[]> COUPLER_BOXES = new ArrayList<>();     // {x0, x1, h0, h1, d0, d1}
     static final Map<String, Integer> COUPLER_COLOURS = new LinkedHashMap<>();
     static double COUPLER_REACH, COUPLER_PIN_H;
+    // its texture (see coupler.txt): one step of light, the grain {lighter, darker} in pixels
+    // of a hundred, the rim {upper row lighter, lower row darker} in steps, and the marks
+    // ("x d" of a pixel of the top -> steps)
+    static int COUPLER_STEP;
+    static final int[] COUPLER_GRAIN = new int[2], COUPLER_RIM = new int[2];
+    static final Map<String, Integer> COUPLER_MARKS = new LinkedHashMap<>();
 
     static void readCoupler(Path home) throws Exception {
         for (String line : Files.readAllLines(home.resolve("model_tools/coupler.txt"))) {
@@ -1878,6 +1894,20 @@ public class RollingStockBuilder {
                 case "colour":
                     COUPLER_COLOURS.put(word[1] + "." + word[2], 0xFF000000 | Integer.parseInt(word[3], 16));
                     break;
+                case "step":
+                    COUPLER_STEP = Integer.parseInt(word[1]);
+                    break;
+                case "grain":
+                    COUPLER_GRAIN[0] = Integer.parseInt(word[1]);
+                    COUPLER_GRAIN[1] = Integer.parseInt(word[2]);
+                    break;
+                case "rim":
+                    COUPLER_RIM[0] = Integer.parseInt(word[1]);
+                    COUPLER_RIM[1] = Integer.parseInt(word[2]);
+                    break;
+                case "mark":
+                    COUPLER_MARKS.put(Integer.parseInt(word[1]) + " " + Integer.parseInt(word[2]), Integer.parseInt(word[3]));
+                    break;
                 case "box": {
                     double[] box = new double[6];
                     for (int i = 0; i < 6; i++) box[i] = Double.parseDouble(word[3 + i]);
@@ -1890,19 +1920,52 @@ public class RollingStockBuilder {
             }
         }
         if (COUPLER_BOXES.isEmpty() || COUPLER_REACH <= 0.0) throw new IllegalStateException("coupler.txt has no coupler in it");
+        if (COUPLER_STEP <= 0) throw new IllegalStateException("coupler.txt has no texture in it (step, grain, rim)");
     }
 
-    // the colour of a pixel of a coupler: every side of a box is one flat colour
-    static int couplerColour(String paint, boolean top, boolean under, boolean end) {
-        Integer colour = COUPLER_COLOURS.get(paint + "." + (top ? "top" : (under ? "under" : (end ? "end" : "side"))));
-        if (colour == null) throw new IllegalStateException("coupler.txt has no colour for " + paint);
-        return colour;
+    // The colour of one pixel of a coupler: the colour of its side, made lighter or darker by
+    // the texture that coupler.txt describes (the grain, the rim of the upright sides, the
+    // marks).
+    //   side      which way the pixel faces: "top", "under", "side" or "end"
+    //   x, h, d   the middle of the pixel, as coupler.txt measures a coupler at the FRONT of
+    //             a car: x across, h above the ground, d along from the face. (For the coupler
+    //             at the back, the caller turns the place half round first.)
+    // It goes by nothing else, so a pixel comes out the same on every vehicle. This function
+    // is the same, letter for letter, in all the model tools.
+    static int couplerColour(String paint, String side, double x, double h, double d) {
+        Integer colour = COUPLER_COLOURS.get(paint + "." + side);
+        if (colour == null) throw new IllegalStateException("coupler.txt has no colour for " + paint + " " + side);
+
+        int ix = (int) Math.floor(x), id = (int) Math.floor(d);
+        // the upper row of pixels, the lower row, or neither (the shank is one pixel high)
+        int row = h > COUPLER_PIN_H + 0.25 ? 1 : (h < COUPLER_PIN_H - 0.25 ? -1 : 0);
+
+        // the grain: a pixel here and there, always the same ones
+        int steps = 0;
+        int n = ix * 374761393 + id * 668265263 + row * 1274126177 + side.charAt(0) * 40503;
+        n = (n ^ (n >>> 13)) * 1274126177;
+        n ^= n >>> 16;
+        int roll = ((n & 0xFFFF) * 100) >> 16;   // 0 to 99
+        if (roll < COUPLER_GRAIN[0]) steps++;
+        else if (roll >= 100 - COUPLER_GRAIN[1]) steps--;
+
+        // the rim of the upright sides, and the marks on the top
+        if (side.equals("side") || side.equals("end")) steps += row > 0 ? COUPLER_RIM[0] : (row < 0 ? -COUPLER_RIM[1] : 0);
+        if (side.equals("top")) steps += COUPLER_MARKS.getOrDefault(ix + " " + id, 0);
+
+        int change = steps * COUPLER_STEP;
+        int r = Math.max(0, Math.min(255, ((colour >> 16) & 0xFF) + change));
+        int g = Math.max(0, Math.min(255, ((colour >> 8) & 0xFF) + change));
+        int b = Math.max(0, Math.min(255, (colour & 0xFF) + change));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
     // Puts the couplers on a car whose body ends `halfLength` pixels from its middle (half of
     // getCarLength in the car's class), in place of the ones drawn in Blockbench: parts called
     // couplerfront and couplerback, hung where those were. Each has its pivot at its pin, so
-    // that the game can turn it toward the car it holds.
+    // that the game can turn it toward the car it holds. The two do not share their patches of
+    // the texture: the rear one is the front one turned half round, and a box that is only
+    // moved would show the same picture the wrong way round.
     static void addCouplers(Model m, double halfLength) {
         for (int end = 1; end >= -1; end -= 2) {
             String name = end > 0 ? "couplerfront" : "couplerback";
@@ -1915,7 +1978,7 @@ public class RollingStockBuilder {
             for (int i = 0; i < COUPLER_BOXES.size(); i++) {
                 String[] named = COUPLER_NAMES.get(i);
                 double[] c = COUPLER_BOXES.get(i);
-                addBox(coupler, named[0], named[1], "coupler_" + named[0],
+                addBox(coupler, named[0], named[1], (end > 0 ? "coupler_" : "couplerback_") + named[0],
                         end * c[0], c[2], end * (face + c[4]), end * c[1], c[3], end * (face + c[5]));
             }
         }

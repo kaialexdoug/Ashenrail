@@ -41,8 +41,8 @@ box  guard    coupler   -2  -1   8    10     -2  -1
 box  knuckle  knuckle    1   2   8    10     -2   1
 box  tip      knuckle   -1   1   8    10      0   1
 
-# The colours. Every side of a box is one flat colour, with no grain, and the same on every
-# vehicle: two couplers that touch are then one piece of iron to look at.
+# The colours. Every side of a box starts from one colour, the same on every vehicle: two
+# couplers that touch are then one piece of iron to look at.
 #       paint     side    colour
 colour  coupler   top     4C4F55
 colour  coupler   side    3E4146
@@ -52,3 +52,21 @@ colour  knuckle   top     666970
 colour  knuckle   side    54575D
 colour  knuckle   end     494C51
 colour  knuckle   under   303236
+
+# The texture: what breaks those colours up, so that the iron looks cast and worn instead of
+# painted. It goes by where a pixel is on the coupler (its x, h and d, as above) and never by
+# where it is on a car or in a texture file. So the same pixels are lighter and darker on
+# every coupler, at the front of a car and at the back, on every vehicle.
+#   step    how much lighter or darker one step is: so much on red, green and blue (of 255)
+#   grain   of every 100 pixels, how many are one step lighter and how many one step darker
+#   rim     on the upright sides: how many steps lighter the upper row of pixels is (the worn
+#           top edge), and how many steps darker the lower row (which is in shadow)
+#   mark    one pixel of the top, named by the lower x and the lower d of its square in the
+#           picture above: so many steps lighter (or darker, with a minus)
+step   14
+grain  24 24
+rim    2 1
+
+# the head of the pin that the knuckle turns on
+#     x   d   steps
+mark  1  -2   2

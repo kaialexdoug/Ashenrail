@@ -2,8 +2,15 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.File;
 
-// Draws the railroad pole's item picture: a wooden pole with an iron hook at the top, in the
-// colours and the manner of the game's own iron tools.
+// Draws the railroad pole's item picture: a wooden pole with a short iron hook at the top, in
+// the colours and the manner of the game's own iron tools.
+//
+// It stands in the picture where the game's tools do: the pole runs up the same diagonal as the
+// handle of the iron hoe (its end in the same two pixels at the bottom left), and the picture
+// leaves the same empty pixels round it as the hoe and the axe: 2 left, 2 right, 1 above and
+// 1 below. The hook is on the side the hoe's blade is on, and shorter than that blade. Like on
+// those tools, every pixel of iron has a dark edge: grey above and to the left of it, nearly
+// black under it and to the right.
 //
 // Run it from the AshenRail folder:
 //
@@ -23,20 +30,20 @@ public class RailroadPoleIcon {
     static String[] picture() {
         return new String[]{
                 "................",
-                "................",
-                "............aa..",
-                "...........abca.",
-                "..........ac..ck",
-                ".........aek..ek",
-                "........aek..aek",
-                ".......fhk...kk.",
-                "......fgk.......",
-                ".....fhk........",
-                "....fgk.........",
-                "...fhk..........",
-                "..fgk...........",
-                ".fhk............",
-                ".kk.............",
+                ".........aaa....",
+                "........abcca...",
+                ".......ackkkek..",
+                "........k..aek..",
+                "..........ack...",
+                ".........aek....",
+                "........fhi.....",
+                ".......fgi......",
+                "......fhi.......",
+                ".....fgi........",
+                "....fhi.........",
+                "...fgi..........",
+                "..fhi...........",
+                "..ii............",
                 "................",
         };
     }
@@ -48,10 +55,11 @@ public class RailroadPoleIcon {
             case 'b': return 0xFFFFFFFF;   // iron: the shine
             case 'c': return 0xFFD8D8D8;   // iron
             case 'e': return 0xFFC1C1C1;   // iron, in shade
-            case 'k': return 0xFF181818;   // the dark edge underneath
+            case 'k': return 0xFF181818;   // iron: the dark edge underneath and on the right
             case 'f': return 0xFF493615;   // wood: the dark edge on the lit side
             case 'g': return 0xFF684E1E;   // wood
             case 'h': return 0xFF896727;   // wood, lit
+            case 'i': return 0xFF281E0B;   // wood: the dark edge underneath and on the right
             default: return 0;
         }
     }

@@ -45,7 +45,7 @@ public class DieselLocomotiveParts {
 				PartPose.offset(0.0F, 16.7322F, 18.0F));
 
 		PartDefinition axle1 = bogie_front.addOrReplaceChild("axle1", CubeListBuilder.create()
-				.texOffs(212, 100).addBox(-8.0F, -1.0F, -1.0F, 16.0F, 2.0F, 2.0F, new CubeDeformation(0.0F)),
+				.texOffs(221, 100).addBox(-8.0F, -1.0F, -1.0F, 16.0F, 2.0F, 2.0F, new CubeDeformation(0.0F)),
 				PartPose.offset(0.0F, 0.0F, 6.0F));
 
 		PartDefinition axle1_wheels1 = axle1.addOrReplaceChild("axle1_wheels1", CubeListBuilder.create()
@@ -85,7 +85,7 @@ public class DieselLocomotiveParts {
 				PartPose.offsetAndRotation(0.0F, 0.0F, 0.0F, 2.3562F, 0.0F, 0.0F));
 
 		PartDefinition axle2 = bogie_front.addOrReplaceChild("axle2", CubeListBuilder.create()
-				.texOffs(212, 100).addBox(-8.0F, -1.0F, -1.0F, 16.0F, 2.0F, 2.0F, new CubeDeformation(0.0F)),
+				.texOffs(221, 100).addBox(-8.0F, -1.0F, -1.0F, 16.0F, 2.0F, 2.0F, new CubeDeformation(0.0F)),
 				PartPose.offset(0.0F, 0.0F, -6.0F));
 
 		PartDefinition axle2_wheels1 = axle2.addOrReplaceChild("axle2_wheels1", CubeListBuilder.create()
@@ -131,7 +131,7 @@ public class DieselLocomotiveParts {
 				PartPose.offset(0.0F, 16.7322F, -18.0F));
 
 		PartDefinition axle3 = bogie_rear.addOrReplaceChild("axle3", CubeListBuilder.create()
-				.texOffs(212, 100).addBox(-8.0F, -1.0F, -1.0F, 16.0F, 2.0F, 2.0F, new CubeDeformation(0.0F)),
+				.texOffs(221, 100).addBox(-8.0F, -1.0F, -1.0F, 16.0F, 2.0F, 2.0F, new CubeDeformation(0.0F)),
 				PartPose.offset(0.0F, 0.0F, 6.0F));
 
 		PartDefinition axle3_wheels1 = axle3.addOrReplaceChild("axle3_wheels1", CubeListBuilder.create()
@@ -171,7 +171,7 @@ public class DieselLocomotiveParts {
 				PartPose.offsetAndRotation(0.0F, 0.0F, 0.0F, 2.3562F, 0.0F, 0.0F));
 
 		PartDefinition axle4 = bogie_rear.addOrReplaceChild("axle4", CubeListBuilder.create()
-				.texOffs(212, 100).addBox(-8.0F, -1.0F, -1.0F, 16.0F, 2.0F, 2.0F, new CubeDeformation(0.0F)),
+				.texOffs(221, 100).addBox(-8.0F, -1.0F, -1.0F, 16.0F, 2.0F, 2.0F, new CubeDeformation(0.0F)),
 				PartPose.offset(0.0F, 0.0F, -6.0F));
 
 		PartDefinition axle4_wheels1 = axle4.addOrReplaceChild("axle4_wheels1", CubeListBuilder.create()
@@ -230,21 +230,21 @@ public class DieselLocomotiveParts {
 				.texOffs(469, 64).addBox(-4.0F, -39.0F, -25.0F, 8.0F, 1.0F, 8.0F, new CubeDeformation(0.0F))
 				.texOffs(469, 64).addBox(-4.0F, -39.0F, -15.0F, 8.0F, 1.0F, 8.0F, new CubeDeformation(0.0F))
 				.texOffs(25, 100).addBox(-9.0F, -23.0F, 20.0F, 18.0F, 3.0F, 4.0F, new CubeDeformation(-0.02F))
-				.texOffs(280, 100).addBox(-4.0F, -25.0F, 22.0F, 8.0F, 2.0F, 1.0F, new CubeDeformation(-0.02F))
-				.texOffs(299, 100).addBox(5.0F, -25.0F, 21.0F, 1.0F, 2.0F, 1.0F, new CubeDeformation(-0.02F))
-				.texOffs(304, 100).addBox(-6.0F, -25.0F, 21.0F, 1.0F, 2.0F, 1.0F, new CubeDeformation(-0.02F))
-				.texOffs(249, 100).addBox(-1.0F, -16.0F, 14.0F, 2.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
+				.texOffs(302, 100).addBox(-4.0F, -25.0F, 22.0F, 8.0F, 2.0F, 1.0F, new CubeDeformation(-0.02F))
+				.texOffs(321, 100).addBox(5.0F, -25.0F, 21.0F, 1.0F, 2.0F, 1.0F, new CubeDeformation(-0.02F))
+				.texOffs(326, 100).addBox(-6.0F, -25.0F, 21.0F, 1.0F, 2.0F, 1.0F, new CubeDeformation(-0.02F))
+				.texOffs(258, 100).addBox(-1.0F, -16.0F, 14.0F, 2.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
 				.texOffs(0, 100).addBox(-3.0F, -18.0F, 12.0F, 6.0F, 2.0F, 6.0F, new CubeDeformation(0.0F))
 				.texOffs(112, 100).addBox(-12.0F, -14.0F, -31.0F, 24.0F, 5.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(351, 100).addBox(-7.5F, -12.5F, -32.0F, 1.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(258, 100).addBox(-8.5F, -13.5F, -33.0F, 3.0F, 3.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(351, 100).addBox(6.5F, -12.5F, -32.0F, 1.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(258, 100).addBox(5.5F, -13.5F, -33.0F, 3.0F, 3.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(394, 100).addBox(-7.5F, -12.5F, -32.0F, 1.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(267, 100).addBox(-8.5F, -13.5F, -33.0F, 3.0F, 3.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(394, 100).addBox(6.5F, -12.5F, -32.0F, 1.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(267, 100).addBox(5.5F, -13.5F, -33.0F, 3.0F, 3.0F, 1.0F, new CubeDeformation(0.0F))
 				.texOffs(112, 100).addBox(-12.0F, -14.0F, 30.0F, 24.0F, 5.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(351, 100).addBox(-7.5F, -12.5F, 31.0F, 1.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(258, 100).addBox(-8.5F, -13.5F, 32.0F, 3.0F, 3.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(351, 100).addBox(6.5F, -12.5F, 31.0F, 1.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(258, 100).addBox(5.5F, -13.5F, 32.0F, 3.0F, 3.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(394, 100).addBox(-7.5F, -12.5F, 31.0F, 1.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(267, 100).addBox(-8.5F, -13.5F, 32.0F, 3.0F, 3.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(394, 100).addBox(6.5F, -12.5F, 31.0F, 1.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(267, 100).addBox(5.5F, -13.5F, 32.0F, 3.0F, 3.0F, 1.0F, new CubeDeformation(0.0F))
 				.texOffs(163, 100).addBox(-4.0F, -39.0F, 23.0F, 8.0F, 3.0F, 3.0F, new CubeDeformation(0.0F)),
 				PartPose.offset(0.0F, 24.0F, 0.0F));
 
@@ -257,31 +257,31 @@ public class DieselLocomotiveParts {
 				PartPose.offset(0.0F, -38.5F, -11.0F));
 
 		PartDefinition lights_front = wholebody.addOrReplaceChild("lights_front", CubeListBuilder.create()
-				.texOffs(330, 100).addBox(-3.0F, -38.5F, 25.5F, 2.0F, 2.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(337, 100).addBox(-8.0F, -19.0F, 29.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(-0.02F))
-				.texOffs(330, 100).addBox(1.0F, -38.5F, 25.5F, 2.0F, 2.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(337, 100).addBox(6.0F, -19.0F, 29.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(-0.02F)),
+				.texOffs(373, 100).addBox(-3.0F, -38.5F, 25.5F, 2.0F, 2.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(380, 100).addBox(-8.0F, -19.0F, 29.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(-0.02F))
+				.texOffs(373, 100).addBox(1.0F, -38.5F, 25.5F, 2.0F, 2.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(380, 100).addBox(6.0F, -19.0F, 29.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(-0.02F)),
 				PartPose.offset(0.0F, 0.0F, 0.0F));
 
 		PartDefinition lights_rear = wholebody.addOrReplaceChild("lights_rear", CubeListBuilder.create()
-				.texOffs(344, 100).addBox(-1.0F, -28.0F, -30.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(-0.02F))
-				.texOffs(344, 100).addBox(-1.0F, -31.0F, -30.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(-0.02F)),
+				.texOffs(387, 100).addBox(-1.0F, -28.0F, -30.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(-0.02F))
+				.texOffs(387, 100).addBox(-1.0F, -31.0F, -30.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(-0.02F)),
 				PartPose.offset(0.0F, 0.0F, 0.0F));
 
 		PartDefinition couplerback = partdefinition.addOrReplaceChild("couplerback", CubeListBuilder.create()
-				.texOffs(309, 100).addBox(-1.0F, -0.5F, 0.0F, 2.0F, 1.0F, 2.0F, new CubeDeformation(0.0F))
-				.texOffs(267, 100).addBox(-2.0F, -1.0F, -2.0F, 4.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
-				.texOffs(318, 100).addBox(1.0F, -1.0F, -3.0F, 1.0F, 2.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(331, 100).addBox(-1.0F, -0.5F, 0.0F, 2.0F, 1.0F, 2.0F, new CubeDeformation(0.0F))
+				.texOffs(276, 100).addBox(-2.0F, -1.0F, -2.0F, 4.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
+				.texOffs(340, 100).addBox(1.0F, -1.0F, -3.0F, 1.0F, 2.0F, 1.0F, new CubeDeformation(0.0F))
 				.texOffs(203, 100).addBox(-2.0F, -1.0F, -5.0F, 1.0F, 2.0F, 3.0F, new CubeDeformation(0.0F))
-				.texOffs(323, 100).addBox(-1.0F, -1.0F, -5.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(0.0F)),
+				.texOffs(345, 100).addBox(-1.0F, -1.0F, -5.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(0.0F)),
 				PartPose.offset(0.0F, 15.0F, -32.0F));
 
 		PartDefinition couplerfront = partdefinition.addOrReplaceChild("couplerfront", CubeListBuilder.create()
-				.texOffs(309, 100).addBox(-1.0F, -0.5F, -2.0F, 2.0F, 1.0F, 2.0F, new CubeDeformation(0.0F))
-				.texOffs(267, 100).addBox(-2.0F, -1.0F, 0.0F, 4.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
-				.texOffs(318, 100).addBox(-2.0F, -1.0F, 2.0F, 1.0F, 2.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(203, 100).addBox(1.0F, -1.0F, 2.0F, 1.0F, 2.0F, 3.0F, new CubeDeformation(0.0F))
-				.texOffs(323, 100).addBox(-1.0F, -1.0F, 4.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(0.0F)),
+				.texOffs(352, 100).addBox(-1.0F, -0.5F, -2.0F, 2.0F, 1.0F, 2.0F, new CubeDeformation(0.0F))
+				.texOffs(289, 100).addBox(-2.0F, -1.0F, 0.0F, 4.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
+				.texOffs(361, 100).addBox(-2.0F, -1.0F, 2.0F, 1.0F, 2.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(212, 100).addBox(1.0F, -1.0F, 2.0F, 1.0F, 2.0F, 3.0F, new CubeDeformation(0.0F))
+				.texOffs(366, 100).addBox(-1.0F, -1.0F, 4.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(0.0F)),
 				PartPose.offset(0.0F, 15.0F, 32.0F));
 
 		return LayerDefinition.create(meshdefinition, 512, 256);

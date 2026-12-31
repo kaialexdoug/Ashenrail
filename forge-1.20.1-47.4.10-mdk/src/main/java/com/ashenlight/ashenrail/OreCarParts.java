@@ -33,7 +33,7 @@ public class OreCarParts {
 		PartDefinition partdefinition = meshdefinition.getRoot();
 
 		PartDefinition bogie_front = partdefinition.addOrReplaceChild("bogie_front", CubeListBuilder.create()
-				.texOffs(91, 225).addBox(-8.0F, -2.5F, -1.0F, 16.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
+				.texOffs(100, 225).addBox(-8.0F, -2.5F, -1.0F, 16.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
 				.texOffs(164, 180).addBox(-8.7F, -3.5F, -8.0F, 1.0F, 6.0F, 16.0F, new CubeDeformation(0.0F))
 				.texOffs(0, 225).addBox(-9.5F, -2.5F, -1.0F, 2.0F, 3.0F, 2.0F, new CubeDeformation(-0.02F))
 				.texOffs(164, 180).addBox(7.7F, -3.5F, -8.0F, 1.0F, 6.0F, 16.0F, new CubeDeformation(0.0F))
@@ -161,7 +161,7 @@ public class OreCarParts {
 				PartPose.offsetAndRotation(0.0F, 0.0F, 0.0F, 2.3562F, 0.0F, 0.0F));
 
 		PartDefinition bogie_rear = partdefinition.addOrReplaceChild("bogie_rear", CubeListBuilder.create()
-				.texOffs(91, 225).addBox(-8.0F, -2.5F, -1.0F, 16.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
+				.texOffs(100, 225).addBox(-8.0F, -2.5F, -1.0F, 16.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
 				.texOffs(164, 180).addBox(-8.7F, -3.5F, -8.0F, 1.0F, 6.0F, 16.0F, new CubeDeformation(0.0F))
 				.texOffs(0, 225).addBox(-9.5F, -2.5F, -1.0F, 2.0F, 3.0F, 2.0F, new CubeDeformation(-0.02F))
 				.texOffs(164, 180).addBox(7.7F, -3.5F, -8.0F, 1.0F, 6.0F, 16.0F, new CubeDeformation(0.0F))
@@ -328,19 +328,19 @@ public class OreCarParts {
 				PartPose.offset(0.0F, 12.0F, 0.0F));
 
 		PartDefinition couplerfront = partdefinition.addOrReplaceChild("couplerfront", CubeListBuilder.create()
-				.texOffs(141, 225).addBox(-1.0F, -0.5F, -2.0F, 2.0F, 1.0F, 2.0F, new CubeDeformation(0.0F))
-				.texOffs(128, 225).addBox(-2.0F, -1.0F, 0.0F, 4.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
-				.texOffs(150, 225).addBox(-2.0F, -1.0F, 2.0F, 1.0F, 2.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(163, 225).addBox(-1.0F, -0.5F, -2.0F, 2.0F, 1.0F, 2.0F, new CubeDeformation(0.0F))
+				.texOffs(137, 225).addBox(-2.0F, -1.0F, 0.0F, 4.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
+				.texOffs(172, 225).addBox(-2.0F, -1.0F, 2.0F, 1.0F, 2.0F, 1.0F, new CubeDeformation(0.0F))
 				.texOffs(82, 225).addBox(1.0F, -1.0F, 2.0F, 1.0F, 2.0F, 3.0F, new CubeDeformation(0.0F))
-				.texOffs(155, 225).addBox(-1.0F, -1.0F, 4.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(0.0F)),
+				.texOffs(177, 225).addBox(-1.0F, -1.0F, 4.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(0.0F)),
 				PartPose.offset(0.0F, 15.0F, 20.0F));
 
 		PartDefinition couplerback = partdefinition.addOrReplaceChild("couplerback", CubeListBuilder.create()
-				.texOffs(141, 225).addBox(-1.0F, -0.5F, 0.0F, 2.0F, 1.0F, 2.0F, new CubeDeformation(0.0F))
-				.texOffs(128, 225).addBox(-2.0F, -1.0F, -2.0F, 4.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
-				.texOffs(150, 225).addBox(1.0F, -1.0F, -3.0F, 1.0F, 2.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(82, 225).addBox(-2.0F, -1.0F, -5.0F, 1.0F, 2.0F, 3.0F, new CubeDeformation(0.0F))
-				.texOffs(155, 225).addBox(-1.0F, -1.0F, -5.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(0.0F)),
+				.texOffs(184, 225).addBox(-1.0F, -0.5F, 0.0F, 2.0F, 1.0F, 2.0F, new CubeDeformation(0.0F))
+				.texOffs(150, 225).addBox(-2.0F, -1.0F, -2.0F, 4.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
+				.texOffs(193, 225).addBox(1.0F, -1.0F, -3.0F, 1.0F, 2.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(91, 225).addBox(-2.0F, -1.0F, -5.0F, 1.0F, 2.0F, 3.0F, new CubeDeformation(0.0F))
+				.texOffs(198, 225).addBox(-1.0F, -1.0F, -5.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(0.0F)),
 				PartPose.offset(0.0F, 15.0F, -20.0F));
 
 		return LayerDefinition.create(meshdefinition, 256, 256);
