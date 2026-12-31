@@ -14,6 +14,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.List;
+
 import static com.ashenlight.ashenrail.AshenRail.ELECTRIC_LOCOMOTIVE_ITEMS;
 
 // A boxcab electric locomotive: a cab at each end with the machine room between them, two
@@ -88,6 +90,15 @@ public class ElectricLocomotive extends TrainCar {
     @Override
     public double getCarWidth() {
         return 1.5d;
+    }
+
+    // what the rain falls on (see the covers in TrainCar)
+    private static final List<Cover> COVERS = List.of(
+            Cover.ofModel(-30.0d, 30.0d, 11.5d, 38.0d));   // the roof, and the windscreen that slopes down from each end of it
+
+    @Override
+    public List<Cover> getCovers() {
+        return COVERS;
     }
 
     // there is a lamp on the ceiling of its cab

@@ -12,6 +12,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.List;
+
 import static com.ashenlight.ashenrail.AshenRail.DIESEL_LOCOMOTIVE_ITEMS;
 
 // A diesel locomotive: a cab at the front, the engine under a long hood behind it, and two
@@ -69,6 +71,17 @@ public class DieselLocomotive extends TrainCar {
     @Override
     public double getCarWidth() {
         return 1.5d;
+    }
+
+    // what the rain falls on (see the covers in TrainCar)
+    private static final List<Cover> COVERS = List.of(
+            Cover.ofModel(11.0d, 25.0d, 11.0d, 37.0d),   // the roof of the cab
+            Cover.ofModel(24.0d, 29.0d, 11.0d, 23.0d),   // the nose in front of it
+            Cover.ofModel(-29.0d, 11.0d, 8.0d, 37.0d));   // the hood over the engine
+
+    @Override
+    public List<Cover> getCovers() {
+        return COVERS;
     }
 
     // there is a lamp on the ceiling of its cab

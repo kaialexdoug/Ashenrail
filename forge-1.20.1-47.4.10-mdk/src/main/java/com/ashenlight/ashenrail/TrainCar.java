@@ -604,6 +604,24 @@ public class TrainCar extends Entity {
     }
 
     // how high the top of the car is above the bottom of the track it stands on, in blocks
+    // ---- what keeps the rain off -----------------------------------------------------------
+
+    // A part of a car that rain and snow do not fall through: its roof, over a room, or the top
+    // of something solid. It reaches from `from` to `to` along the car (forward of the middle
+    // of it, toward its nose), `halfWidth` to either side, and is `height` over the track - in
+    // blocks. The weather ends on it (see WeatherOverCars).
+    public record Cover(double from, double to, double halfWidth, double height) {
+        // in the units the models are made in, 16 to the block
+        public static Cover ofModel(double from, double to, double halfWidth, double height) {
+            return new Cover(from / 16.0d, to / 16.0d, halfWidth / 16.0d, height / 16.0d);
+        }
+    }
+
+    // (none: an open car, which it rains into)
+    public List<Cover> getCovers() {
+        return List.of();
+    }
+
     public double getCarHeight() {
         return 2.5d;
     }

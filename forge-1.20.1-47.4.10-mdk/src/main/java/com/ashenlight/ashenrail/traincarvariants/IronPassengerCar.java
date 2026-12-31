@@ -8,6 +8,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.List;
+
 import static com.ashenlight.ashenrail.AshenRail.IRON_PASSENGER_CAR_ITEMS;
 
 // An iron passenger car: one long room on two bogies, with four windows down each side, a door
@@ -76,6 +78,15 @@ public class IronPassengerCar extends TrainCar {
     @Override
     public double getCarWidth() {
         return 1.5d;
+    }
+
+    // what the rain falls on (see the covers in TrainCar)
+    private static final List<Cover> COVERS = List.of(
+            Cover.ofModel(-31.0d, 31.0d, 12.0d, 38.0d));   // the roof, from end to end
+
+    @Override
+    public List<Cover> getCovers() {
+        return COVERS;
     }
 
     // its ceiling lamps: any passenger can switch them, with the power key or in the train menu

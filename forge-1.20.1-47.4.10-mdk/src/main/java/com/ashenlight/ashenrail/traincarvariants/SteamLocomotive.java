@@ -11,6 +11,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.List;
+
 import static com.ashenlight.ashenrail.AshenRail.STEAM_LOCOMOTIVE_ITEMS;
 
 public class SteamLocomotive extends TrainCar {
@@ -73,6 +75,16 @@ public class SteamLocomotive extends TrainCar {
     @Override
     public double getCarWidth() {
         return 1.5d;
+    }
+
+    // what the rain falls on (see the covers in TrainCar)
+    private static final List<Cover> COVERS = List.of(
+            Cover.ofModel(-26.0d, -5.0d, 9.5d, 38.0d),   // the roof of the cab
+            Cover.ofModel(-5.0d, 24.0d, 6.0d, 26.0d));   // the boiler
+
+    @Override
+    public List<Cover> getCovers() {
+        return COVERS;
     }
 
     // there is a lamp on the ceiling of its cab

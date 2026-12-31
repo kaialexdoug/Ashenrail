@@ -10,12 +10,14 @@ import net.minecraft.client.KeyMapping;
 import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
+import net.minecraftforge.client.event.RegisterDimensionSpecialEffectsEvent;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.RegisterParticleProvidersEvent;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.minecraft.world.level.dimension.BuiltinDimensionTypes;
 
 @Mod.EventBusSubscriber(modid = AshenRail.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public class ClientModEvents {
@@ -68,6 +70,12 @@ public class ClientModEvents {
     public static void registerOverlays(RegisterGuiOverlaysEvent event) {
         event.registerAboveAll("driving_lever", LeverHud.OVERLAY);
         event.registerAboveAll("steering_arrows", SteerHud.OVERLAY);
+    }
+
+    // rain and snow stop on the roofs of cars
+    @SubscribeEvent
+    public static void registerWeather(RegisterDimensionSpecialEffectsEvent event) {
+        event.register(BuiltinDimensionTypes.OVERWORLD_EFFECTS, new WeatherOverCars());
     }
 
     @SubscribeEvent
