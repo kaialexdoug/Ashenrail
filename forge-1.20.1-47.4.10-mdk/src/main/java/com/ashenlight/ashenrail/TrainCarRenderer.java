@@ -22,6 +22,7 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
     private final OreCarModel oreCarModel;
     private final ElectricLocomotiveModel electricLocomotiveModel;
     private final DieselLocomotiveModel dieselLocomotiveModel;
+    private final IronPassengerCarModel ironPassengerCarModel;
 
     public TrainCarRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -33,6 +34,7 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
         this.oreCarModel = new OreCarModel(context.bakeLayer(OreCarModel.LAYER_LOCATION));
         this.electricLocomotiveModel = new ElectricLocomotiveModel(context.bakeLayer(ElectricLocomotiveModel.LAYER_LOCATION));
         this.dieselLocomotiveModel = new DieselLocomotiveModel(context.bakeLayer(DieselLocomotiveModel.LAYER_LOCATION));
+        this.ironPassengerCarModel = new IronPassengerCarModel(context.bakeLayer(IronPassengerCarModel.LAYER_LOCATION));
     }
 
     @Override
@@ -49,6 +51,7 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
             case "ore_car" -> this.oreCarModel;
             case "electric_locomotive" -> this.electricLocomotiveModel;
             case "diesel_locomotive" -> this.dieselLocomotiveModel;
+            case "iron_passenger_car" -> this.ironPassengerCarModel;
             default -> this.steamLocomotiveModel;
         };
     }

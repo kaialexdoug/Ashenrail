@@ -106,6 +106,7 @@ public class ClientModEvents {
         event.registerLayerDefinition(OreCarModel.LAYER_LOCATION, OreCarParts::createBodyLayer);
         event.registerLayerDefinition(ElectricLocomotiveModel.LAYER_LOCATION, ElectricLocomotiveParts::createBodyLayer);
         event.registerLayerDefinition(DieselLocomotiveModel.LAYER_LOCATION, DieselLocomotiveParts::createBodyLayer);
+        event.registerLayerDefinition(IronPassengerCarModel.LAYER_LOCATION, IronPassengerCarParts::createBodyLayer);
     }
 
     @SubscribeEvent
@@ -114,6 +115,7 @@ public class ClientModEvents {
         event.registerEntityRenderer(ModEntities.ORE_CAR.get(), TrainCarRenderer::new);
         event.registerEntityRenderer(ModEntities.ELECTRIC_LOCOMOTIVE.get(), TrainCarRenderer::new);
         event.registerEntityRenderer(ModEntities.DIESEL_LOCOMOTIVE.get(), TrainCarRenderer::new);
+        event.registerEntityRenderer(ModEntities.IRON_PASSENGER_CAR.get(), TrainCarRenderer::new);
 
         // curved track
         event.registerBlockEntityRenderer(AshenRail.TRACK_CURVE_BLOCK_ENTITY.get(), TrackCurveRenderer::new);

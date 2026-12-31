@@ -2,6 +2,7 @@ package com.ashenlight.ashenrail;
 
 import com.ashenlight.ashenrail.traincarvariants.DieselLocomotive;
 import com.ashenlight.ashenrail.traincarvariants.ElectricLocomotive;
+import com.ashenlight.ashenrail.traincarvariants.IronPassengerCar;
 import com.ashenlight.ashenrail.traincarvariants.OreCar;
 import com.ashenlight.ashenrail.traincarvariants.SteamLocomotive;
 import net.minecraft.world.entity.Entity;
@@ -29,5 +30,9 @@ public class ModEntities {
     public static final RegistryObject<EntityType<OreCar>> ORE_CAR = ENTITIES.register("ore_car", () -> EntityType.Builder.<OreCar>of(OreCar::new, MobCategory.MISC)
             .sized(1.5f, 1.5f)
             .build("ore_car"));
+
+    public static final RegistryObject<EntityType<IronPassengerCar>> IRON_PASSENGER_CAR = ENTITIES.register("iron_passenger_car", () -> EntityType.Builder.<IronPassengerCar>of(IronPassengerCar::new, MobCategory.MISC)
+            .sized(1.5f, 1.5f)
+            .build("iron_passenger_car"));
 }
 

@@ -1,0 +1,1292 @@
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+// Builds the iron passenger car: its box model, its texture, a preview picture, an item icon
+// and a Blockbench file. Everything about how the car looks is in this one file.
+//
+// Run it from the AshenRail folder:
+//
+//     java model_tools/PassengerCarBuilder.java
+//
+// It writes:
+//     <mod>/src/main/java/com/ashenlight/ashenrail/IronPassengerCarParts.java   the boxes
+//     <mod>/src/main/resources/assets/ashenrail/textures/entity/iron_passenger_car_texture.png
+//     ... and <colour>_iron_passenger_car_texture.png for each of the other colours
+//     <mod>/src/main/resources/assets/ashenrail/textures/item/iron_passenger_car.png
+//     model_tools/out/iron_passenger_car_preview.png     what it looks like
+//     model_tools/out/iron_passenger_car.bbmodel         open this in Blockbench
+//
+// To change the shape, edit build(). To change the colours or the painted details (windows,
+// doors, grilles), edit the palette and paint(). Then run it again.
+//
+// Measurements are in pixels (16 to a block). x is left/right, z is along the car with the
+// front at +z, and h is the height above the bottom of the track block. The top of the rails
+// is at h = 3.
+//
+// The wheels, bogies, buffers and coupler are the diesel locomotive's (see
+// DieselLocoBuilder.java), and so are the palettes and the way the paint is put on: what is
+// new here is the body on top of them.
+public class PassengerCarBuilder {
+    static final String MOD = "forge-1.20.1-47.4.10-mdk";
+    static final int TEX_W = 512;
+    static final int TEX_H = 256;
+
+    // ------------------------------------------------------------------------------------
+    // the model
+    // ------------------------------------------------------------------------------------
+
+    static final class Part {
+        final String name;
+        final Part parent;
+        // where the part turns around, in model space (y points DOWN there, and 24 is h = 0)
+        final double pivotX, pivotY, pivotZ;
+        final double xRot;
+        final List<Box> boxes = new ArrayList<>();
+        final List<Part> children = new ArrayList<>();
+
+        Part(String name, Part parent, double pivotX, double pivotH, double pivotZ, double xRot) {
+            this.name = name;
+            this.parent = parent;
+            this.pivotX = pivotX;
+            this.pivotY = 24.0 - pivotH;
+            this.pivotZ = pivotZ;
+            this.xRot = xRot;
+            if (parent != null) parent.children.add(this);
+        }
+    }
+
+    static final class Box {
+        Part part;
+        String material;
+        // in model space, before the part is turned
+        double x0, y0, z0;
+        int dx, dy, dz;
+        double inflate;
+        // boxes with the same key share one patch of the texture
+        String uvKey;
+        int u, v;
+    }
+
+    static final List<Part> ROOTS = new ArrayList<>();
+    static final List<Part> PARTS = new ArrayList<>();
+    static final List<Box> BOXES = new ArrayList<>();
+
+    static Part part(String name, Part parent, double pivotX, double pivotH, double pivotZ) {
+        return part(name, parent, pivotX, pivotH, pivotZ, 0.0);
+    }
+
+    static Part part(String name, Part parent, double pivotX, double pivotH, double pivotZ, double xRotDegrees) {
+        Part p = new Part(name, parent, pivotX, pivotH, pivotZ, Math.toRadians(xRotDegrees));
+        if (parent == null) ROOTS.add(p);
+        PARTS.add(p);
+        return p;
+    }
+
+    // a box from (x0, h0, z0) to (x1, h1, z1)
+    static Box box(Part part, String material, String uvKey, double x0, double h0, double z0, double x1, double h1, double z1) {
+        Box b = new Box();
+        b.part = part;
+        b.material = material;
+        b.uvKey = uvKey;
+        b.x0 = x0;
+        b.y0 = 24.0 - h1;
+        b.z0 = z0;
+        b.dx = (int) Math.round(x1 - x0);
+        b.dy = (int) Math.round(h1 - h0);
+        b.dz = (int) Math.round(z1 - z0);
+        part.boxes.add(b);
+        BOXES.add(b);
+        return b;
+    }
+
+    // A wheel is four flat bars, 8 long and 3 wide, crossed like an asterisk, which makes an
+    // octagon. Bars of exactly that size leave a notch at each corner of the octagon, because a
+    // bar 8 long would have to be 3.31 wide to reach its neighbours. Growing every bar by the
+    // same amount on all sides closes the notches (8.54 long, 3.54 wide), and keeps the box a
+    // whole number of pixels with one "inflate" value, which is all that Blockbench can store.
+    static final double OCTAGON = Math.tan(Math.toRadians(22.5));
+    static final double WHEEL_GROW = (8.0 * OCTAGON - 3.0) / (2.0 * (1.0 - OCTAGON));   // 0.268
+    static final double WHEEL_RADIUS = 4.0 + WHEEL_GROW;
+    static final double RAIL_TOP = 3.0;
+    static final double WHEEL_H = RAIL_TOP + WHEEL_RADIUS;   // height of the axles
+
+    // The flange is a flat ring on the inner face of each wheel, a little bigger than the wheel.
+    // It is made like the wheel - four strips crossed like an asterisk - but the strips are boxes
+    // with no thickness, FLANGE_SIZE long and FLANGE_WIDE wide, and only their two ends are
+    // painted, which leaves the middle open. (10 and 4 is as near to an exact octagon as whole
+    // pixels get; a strip cannot be grown like the wheel's bars, or it would get a thickness.)
+    static final int FLANGE_SIZE = 10;
+    static final int FLANGE_WIDE = 4;
+    static final double FLANGE_X = 5.5 - WHEEL_GROW - 0.15;   // just clear of the wheel's inner face
+
+    // The dark web in the middle of a wheel's outer face is made the same way: four flat strips
+    // crossed like an asterisk, painted all over, which together are one clean octagon inside
+    // the bright rim. (Painted on the bars themselves it could only be a rectangle on each
+    // bar, and the corners of the four rectangles stuck out past each other.) 7 and 3 is again
+    // as near to an exact octagon as whole pixels get, and leaves a rim 0.77 wide.
+    static final int WEB_SIZE = 7;
+    static final int WEB_WIDE = 3;
+    // (It stands as far off the wheel's outer face as the flange does off the inner one. Nearer
+    // than that, the two flicker when they are seen from far away.)
+    static final double WEB_X = 7.5 + WHEEL_GROW + 0.18;
+    // Unlike a flange's, the web's strips have a grit, each its own, so they cannot lie in one
+    // plane: each is this much further out than the last.
+    static final double WEB_STEP = 0.02;
+
+
+    // the middle of a buffer's plate: this far from the middle of the track, and this high
+    static final double BUFFER_X = 7.0;
+    static final double BUFFER_H = 12.0;
+
+    // The two bogies. Each one turns on a pin under the body, this far from the middle, and
+    // carries two axles.
+    static final double BOGIE_Z = 18.0;
+    static final double AXLE_SPREAD = 6.0;   // from the pin to each of the bogie's axles
+    static final int AXLE_COUNT = 4;
+
+    // The body stands on the floor: one long room, with four windows in each side wall and a
+    // door in each end wall. The foot of the walls is painted, and the rest is bare iron.
+    static final double FLOOR_H = 14.0;
+    static final double BODY_END = 30.0;     // the end walls
+    static final double BODY_X = 11.0;       // half the width of the body
+    static final double PAINT_TOP = 23.0;    // how high the paint reaches on the walls
+    static final double WALL_TOP = 36.0;     // as high as the locomotives' walls
+    static final double ROOF_TOP = 38.0;
+
+    // the raised strip along the middle of the roof: half its width, how far it reaches toward
+    // each end, and its top
+    static final double RAISED_X = 6.0;
+    static final double RAISED_END = 26.0;
+    static final double RAISED_TOP = 40.0;
+
+    // the four windows of each side wall: the middle of each, half the width of its glass, and
+    // the lower and upper edges of the glass
+    static final double[] WINDOW_Z = {-21.0, -7.0, 7.0, 21.0};
+    static final double WINDOW_HALF = 4.0;
+    static final double WINDOW_LOW = 26.0, WINDOW_HIGH = 34.0;
+
+    // The three seats, one behind the other down the middle of the car, all facing its front:
+    // the middle of each, the front one first. Each is beside a window, so that the passengers
+    // can be seen in them. (There is no seat beside the front window: a sitting passenger's
+    // legs would reach through the end wall. That end is where one gets in.)
+    static final double[] SEAT_Z = {7.0, -7.0, -21.0};
+    // the game puts a sitting player's feet this high (the same as the locomotives)
+    static final double SEAT_HEIGHT = 0.4;
+
+    // the two poles to hold on to, by the way in: this far from the middle of the car to each
+    // side, and this far ahead of it
+    static final double POLE_X = 7.0;
+    static final double POLE_Z = 14.0;
+
+    static void build() {
+        // --- the bogies. each is its own part so it can follow the track by itself, and each
+        // axle inside it is a part so it can spin.
+        int axleNumber = 1;
+        for (int end = 1; end >= -1; end -= 2) {
+            double pin = end * BOGIE_Z;
+            Part bogie = part(end > 0 ? "bogie_front" : "bogie_rear", null, 0.0, WHEEL_H, pin);
+
+            // the frame between the wheels, and a bar outside them from one axle to the other
+            box(bogie, "bogie", "bogie", -5.0, 5.0, pin - 11.0, 5.0, 10.0, pin + 11.0);
+            for (int side = -1; side <= 1; side += 2) {
+                box(bogie, "sideframe", "sideframe",
+                        side > 0 ? 8.0 : -9.0, WHEEL_H - 1.0, pin - 8.0,
+                        side > 0 ? 9.0 : -8.0, WHEEL_H + 1.0, pin + 8.0).inflate = -0.02;
+            }
+
+            for (int which = 1; which >= -1; which -= 2) {
+                double z = pin + which * AXLE_SPREAD;
+                String name = "axle" + axleNumber++;
+                Part axle = part(name, bogie, 0.0, WHEEL_H, z);
+                box(axle, "axle", "axle", -8.0, WHEEL_H - 1.0, z - 1.0, 8.0, WHEEL_H + 1.0, z + 1.0);
+
+                // a wheel is four flat bars crossed like an asterisk, which makes an octagon
+                // (see WHEEL_GROW)
+                for (int spoke = 0; spoke < 4; spoke++) {
+                    Part turned = part(name + "_wheels" + (spoke + 1), axle, 0.0, WHEEL_H, z, spoke * 45.0);
+                    for (int side = -1; side <= 1; side += 2) {
+                        double inner = side * 5.5;
+                        double outer = side * 7.5;
+                        // (the wheels of the two sides are painted apart, because which of a
+                        // bar's two faces is the outer one depends on the side it is on)
+                        Box wheel = box(turned, "wheel", side > 0 ? "wheel_right" : "wheel_left",
+                                Math.min(inner, outer), WHEEL_H - 4.0, z - 1.5,
+                                Math.max(inner, outer), WHEEL_H + 4.0, z + 1.5);
+                        // each bar a hair bigger than the last, which stops the four flickering
+                        // where their faces lie on top of each other
+                        wheel.inflate = WHEEL_GROW + 0.01 * spoke;
+
+                        // and one strip of the flange with every bar
+                        box(turned, "flange", "flange",
+                                side * FLANGE_X, WHEEL_H - FLANGE_SIZE / 2.0, z - FLANGE_WIDE / 2.0,
+                                side * FLANGE_X, WHEEL_H + FLANGE_SIZE / 2.0, z + FLANGE_WIDE / 2.0);
+
+                        // and one strip of the dark web on the outer face
+                        double web = side * (WEB_X + WEB_STEP * spoke);
+                        box(turned, "web" + spoke, "web" + spoke,
+                                web, WHEEL_H - WEB_SIZE / 2.0, z - WEB_WIDE / 2.0,
+                                web, WHEEL_H + WEB_SIZE / 2.0, z + WEB_WIDE / 2.0);
+                    }
+                }
+            }
+        }
+
+        // --- the box of equipment slung under the floor between the bogies
+        Part underframe = part("underframe", null, 0.0, 0.0, 0.0);
+        box(underframe, "underbox", "underbox", -8.0, 5.0, -6.0, 8.0, 11.0, 6.0);
+
+        // --- the body. it leans in curves, about a line just above the bogies.
+        Part body = part("wholebody", null, 0.0, 0.0, 0.0);
+
+        // the frame: a hair wider than the walls, so that its edge - the sill - stands out
+        // under them. its top is the floor.
+        box(body, "chassis", "chassis", -12.0, 11.0, -30.0, 12.0, FLOOR_H, 30.0);
+
+        // the walls: one hollow shell, with the windows left out of it
+        box(body, "shell", "shell", -BODY_X, FLOOR_H, -BODY_END, BODY_X, WALL_TOP, BODY_END);
+
+        // the roof: a slab that stands out a little past the walls all round, and a raised
+        // strip along the middle of it
+        box(body, "roof", "roof", -12.0, WALL_TOP, -31.0, 12.0, ROOF_TOP, 31.0);
+        box(body, "raised", "raised", -RAISED_X, ROOF_TOP, -RAISED_END, RAISED_X, RAISED_TOP, RAISED_END);
+
+        // inside: the seats. each is the locomotives' stool with a back to lean on, and its
+        // cushions are the colour of the car.
+        for (double seat : SEAT_Z) {
+            box(body, "seatpost", "seatpost", -1.0, FLOOR_H, seat - 1.0, 1.0, 16.0, seat + 1.0);
+            box(body, "seat", "seat", -3.0, 16.0, seat - 3.0, 3.0, 18.0, seat + 3.0);
+            box(body, "seatback", "seatback", -3.0, 18.0, seat - 3.0, 3.0, 28.0, seat - 2.0);
+        }
+        // ... and a pole to hold on to, on each side of the way in
+        for (int side = -1; side <= 1; side += 2) {
+            box(body, "pole", "pole",
+                    side > 0 ? POLE_X : -POLE_X - 1.0, FLOOR_H, POLE_Z,
+                    side > 0 ? POLE_X + 1.0 : -POLE_X, WALL_TOP, POLE_Z + 1.0);
+        }
+
+        for (int end = -1; end <= 1; end += 2) {
+            // the beam across each end, with two buffers and a coupler. the buffers and the
+            // coupler are the locomotives'.
+            box(body, "beam", "beam", -12.0, 9.0, end > 0 ? 30.0 : -31.0, 12.0, FLOOR_H, end > 0 ? 31.0 : -30.0);
+            for (int side = -1; side <= 1; side += 2) {
+                double x = side * BUFFER_X;
+                box(body, "bufferstalk", "bufferstalk",
+                        x - 0.5, BUFFER_H - 0.5, end > 0 ? 31.0 : -32.0,
+                        x + 0.5, BUFFER_H + 0.5, end > 0 ? 32.0 : -31.0);
+                box(body, "buffer", "buffer",
+                        x - 1.5, BUFFER_H - 1.5, end > 0 ? 32.0 : -33.0,
+                        x + 1.5, BUFFER_H + 1.5, end > 0 ? 33.0 : -32.0);
+            }
+            // The coupler, which is every car's (see readCoupler), comes out of a pocket under
+            // the beam. The pocket is part of the frame, not of the body: like the coupler, it
+            // stays level while the body leans. The car is 4 blocks long: its body ends 32
+            // pixels from its middle. (The pocket is a hair smaller than its box, so that its
+            // sides do not lie in the sides of the beam and of the coupler.)
+            box(underframe, "pocket", "pocket", -3.0, 7.0, end > 0 ? 30.0 : -32.0, 3.0, 10.0, end > 0 ? 32.0 : -30.0).inflate = -0.02;
+            addCoupler(end, 32.0);
+        }
+    }
+    // ------------------------------------------------------------------------------------
+    // colours
+    // ------------------------------------------------------------------------------------
+
+    // lightest first
+    static final int[] IRON = {0xD0D3D6, 0xB4B8BC, 0x9A9EA3, 0x7F8388, 0x62666B};   // minecart / iron
+    static final int[] STONE = {0x9B9B9B, 0x868686, 0x747474, 0x626262, 0x4E4E4E};  // piston sides
+    static final int[] DARK = {0x6A6D72, 0x53565B, 0x414347, 0x323437, 0x232528};   // undercarriage
+    static final int[] OAK = {0xC8A265, 0xB8945F, 0xA6844F, 0x8F7040, 0x6E5530};    // piston top
+    static final int[] FLOOR = {0x94753F, 0x856838, 0x735A30, 0x5C4726};          // planks in the shade
+    static final int[] LAMP = {0xFFFBE0, 0xFFE98A, 0xF2C04E, 0xB98A2E};
+    static final int[] TAIL = {0xFF4332, 0xE5382A, 0xC42B1F};   // a tail lamp's glass (top, bottom), and its sides
+    static final int REDSTONE = 0xB3261A;
+
+    // Part of the body is painted, and there is a car in every dye colour:
+    // {the colour's name in the game, its paint}. The paints are the colours of the game's own
+    // coloured blocks. Red is the plain one - its texture has no colour in its name.
+    static final String PLAIN_COLOUR = "red";
+    static final int PLAIN_PAINT = 0xA12722;
+    static final Object[][] COLOURS = {
+            {"white", 0xE9ECEC}, {"orange", 0xF07613}, {"magenta", 0xBD44B3}, {"light_blue", 0x3AAFD9},
+            {"yellow", 0xF8C627}, {"lime", 0x70B919}, {"pink", 0xED8DAC}, {"gray", 0x474F52},
+            {"light_gray", 0x8E8E86}, {"cyan", 0x158991}, {"purple", 0x792AAC}, {"blue", 0x35399D},
+            {"brown", 0x724728}, {"green", 0x546D1B}, {"red", 0xA12722}, {"black", 0x1D1D21},
+    };
+
+    // the shades of the paint in use, lightest first like the palettes above
+    static int[] PAINT = paintShades(PLAIN_PAINT);
+
+    static int[] paintShades(int rgb) {
+        double[] share = {1.16, 1.07, 0.97, 0.87, 0.70};
+        int[] channel = {(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255};
+        // a light colour is toned down a little, so that its lightest shade is not plain white
+        double fit = Math.min(1.0, 250.0 / (Math.max(channel[0], Math.max(channel[1], channel[2])) * share[0]));
+
+        int[] shades = new int[share.length];
+        for (int i = 0; i < shades.length; i++) {
+            for (int c = 0; c < 3; c++) {
+                // (the last part keeps the shades of a very dark colour apart)
+                double value = channel[c] * share[i] * fit + (share[i] - 1.0) * 20.0;
+                shades[i] = (shades[i] << 8) | (int) Math.max(0, Math.min(255, Math.round(value)));
+            }
+        }
+        return shades;
+    }
+
+    static final int CLEAR = 0x00000000;
+
+    static int solid(int rgb) {
+        return 0xFF000000 | rgb;
+    }
+
+    // a repeatable "random" number from 0 to 1 for a spot, so the texture is the same every run
+    static double noise(int a, int b, int seed) {
+        int n = a * 374761393 + b * 668265263 + seed * 1274126177;
+        n = (n ^ (n >>> 13)) * 1274126177;
+        n ^= n >>> 16;
+        return (n & 0xFFFF) / 65535.0;
+    }
+
+    // picks a shade around `level`, nudged lighter or darker here and there like vanilla textures
+    static int shade(int[] palette, int level, int a, int b, int seed) {
+        double roll = noise(a, b, seed);
+        int offset = roll < 0.18 ? -1 : (roll > 0.84 ? 1 : 0);
+        int index = Math.max(0, Math.min(palette.length - 1, level + offset));
+        return solid(palette[index]);
+    }
+
+    // the same, for smooth surfaces like sheet metal: far fewer odd pixels
+    static int calm(int[] palette, int level, int a, int b, int seed) {
+        double roll = noise(a, b, seed);
+        int offset = roll < 0.07 ? -1 : (roll > 0.93 ? 1 : 0);
+        int index = Math.max(0, Math.min(palette.length - 1, level + offset));
+        return solid(palette[index]);
+    }
+
+    static boolean between(double value, double low, double high) {
+        return value >= low && value < high;
+    }
+    // the black and yellow of the warning stripes
+    static final int[] HAZARD = {0xFFD83D, 0xF5C41F, 0xD9A514};
+    static final int SOOT = 0x101113;
+
+    // one pixel of a warning stripe
+    static int hazard(boolean yellow, int a, int b, int seed) {
+        double roll = noise(a, b, seed);
+        if (!yellow) return solid(roll < 0.12 ? DARK[3] : DARK[4]);
+        return solid(HAZARD[roll < 0.15 ? 2 : (roll > 0.85 ? 0 : 1)]);
+    }
+
+    // one pixel of the paint
+    static int painted(int a, int b) {
+        if (b == (int) FLOOR_H) return shade(PAINT, 4, a, b, 3);       // the shadow along its foot
+        int level = noise(a / 2, b / 2, 4) > 0.5 ? 1 : 2;
+        return shade(PAINT, level, a, b, 5);
+    }
+
+    // one pixel of a side wall: paint along its foot, bare iron above it, and four windows
+    static int wallSide(int iz, int ih, double z, double h) {
+        if (h < PAINT_TOP) return painted(iz, ih);
+        if (ih == (int) PAINT_TOP) return calm(IRON, 0, iz, ih, 71);                 // a bright line along the paint's edge
+        if (ih == 35) return calm(IRON, 0, iz, ih, 8);                               // bright lip under the roof
+
+        for (double window : WINDOW_Z) {
+            double away = Math.abs(z - window);
+            if (away < WINDOW_HALF && between(h, WINDOW_LOW, WINDOW_HIGH)) return CLEAR;
+            if (away < WINDOW_HALF + 1.0 && between(h, WINDOW_LOW - 1.0, WINDOW_HIGH + 1.0)) return shade(DARK, 2, iz, ih, 6);   // its frame
+        }
+
+        // a small grille high up between the first two windows, and between the last two
+        if (between(Math.abs(z), 13.0, 15.0) && between(h, 29.0, 33.0)) return solid(ih % 2 == 0 ? DARK[3] : IRON[3]);
+        // a row of rivets over the paint
+        if (ih == 24 && Math.floorMod(iz, 4) == 1) return solid(IRON[3]);
+        return calm(IRON, 1, iz, ih, 10);
+    }
+
+    // one pixel of an end wall: a door in the middle with a window in it, and on each side of
+    // the door a narrow window over a patch of paint
+    static int wallEnd(int ix, int ih, double x, double h) {
+        double away = Math.abs(x);
+        int ia = (int) Math.floor(away);
+        if (ih == 35) return calm(IRON, 0, ix, ih, 8);                               // bright lip under the roof
+
+        if (away < 4.0 && h < 34.0) {
+            if (ia == 3 || ih == 33) return solid(IRON[4]);                          // the door's edges
+            if (away < 2.0 && between(h, 26.0, 32.0)) return CLEAR;                  // its window
+            if (between(h, 25.0, 33.0)) return shade(DARK, 2, ix, ih, 6);            // the window's frame
+            if (ix == 1 && between(h, 20.0, 22.0)) return solid(IRON[0]);            // handle
+            if (ih == 14) return shade(DARK, 3, ix, ih, 50);                         // kick plate
+            if (ih == 19 || ih == 23) return calm(IRON, 3, ix, ih, 51);              // pressed panels
+            return calm(IRON, 2, ix, ih, 72);
+        }
+
+        if (h < PAINT_TOP) return painted(ix, ih);
+        if (ih == (int) PAINT_TOP) return calm(IRON, 0, ix, ih, 71);                 // the bright line, come round the corner
+        if (between(away, 6.0, 9.0) && between(h, WINDOW_LOW, WINDOW_HIGH)) return CLEAR;
+        if (between(away, 5.0, 10.0) && between(h, WINDOW_LOW - 1.0, WINDOW_HIGH + 1.0)) return shade(DARK, 2, ix, ih, 6);
+        return calm(IRON, 1, ix, ih, 10);
+    }
+
+    // ------------------------------------------------------------------------------------
+    // painting
+    // ------------------------------------------------------------------------------------
+
+    enum Face { DOWN, UP, WEST, NORTH, EAST, SOUTH }
+
+    // The colour of one pixel of the texture.
+    //   face      which side of the box (DOWN is the top as you see it in game, UP the bottom)
+    //   x, h, z   where that pixel is on the car
+    //   lx, ly, lz  the same spot measured from the middle of the part (used for the wheels)
+    static int paint(String material, Face face, double x, double h, double z, double lx, double ly, double lz) {
+        int ix = (int) Math.floor(x);
+        int ih = (int) Math.floor(h);
+        int iz = (int) Math.floor(z);
+        boolean side = face == Face.EAST || face == Face.WEST;
+        boolean end = face == Face.NORTH || face == Face.SOUTH;
+        boolean top = face == Face.DOWN;
+
+        switch (material) {
+            case "shell": {
+                // A hollow shell whose walls are seen from both sides. Its floor is the frame
+                // and its ceiling the roof: those are left see-through.
+                if (top || face == Face.UP) return CLEAR;
+                return end ? wallEnd(ix, ih, x, h) : wallSide(iz, ih, z, h);
+            }
+
+            case "chassis": {
+                if (top) {
+                    // the ledge outside the walls
+                    if (Math.abs(x) >= BODY_X) return calm(DARK, 1, ix, iz, 15);
+                    // the floor: boards laid along the car
+                    if (Math.floorMod(ix + 1, 4) == 0) return solid(FLOOR[3]);                            // between two boards
+                    if (Math.floorMod(iz + Math.floorDiv(ix + 1, 4) * 9, 20) == 0) return solid(FLOOR[3]);   // where a board ends
+                    return shade(FLOOR, 1, ix, iz, 14);
+                }
+                if (face == Face.UP) return shade(DARK, 4, ix, iz, 15);
+                if (end) return CLEAR;                                           // behind the beams
+                // the sill: dark iron, with a row of rivets
+                if (ih == 12 && Math.floorMod(iz, 4) == 1) return solid(DARK[0]);
+                return calm(DARK, ih == 13 ? 1 : (ih == 12 ? 2 : 3), iz, ih, 17);
+            }
+
+            case "beam": {
+                if (!end) return shade(DARK, 3, ix, top ? iz : ih, 33);
+                // dark iron like the sill, brighter along its top edge
+                if (ih == 13) return calm(DARK, 0, ix, ih, 34);
+                return shade(DARK, ih == 9 ? 4 : 2, ix, ih, 34);
+            }
+
+            case "roof": {
+                if (top) return calm(DARK, Math.abs(x) >= 11.0 || Math.abs(z) >= 30.0 ? 0 : 1, ix, iz, 18);
+                if (face == Face.UP) {
+                    // its underside: the eaves outside the walls, and inside them the ceiling,
+                    // with three lamps along the middle
+                    if (Math.abs(x) >= BODY_X || Math.abs(z) >= BODY_END) return shade(DARK, 3, ix, iz, 20);
+                    double fromLamp = Math.min(Math.abs(z), Math.abs(Math.abs(z) - 14.0));
+                    if (Math.abs(x) < 1.0 && fromLamp < 1.0) return solid(LAMP[1]);
+                    if (Math.abs(x) < 2.0 && fromLamp < 2.0) return solid(DARK[1]);
+                    return shade(DARK, 4, ix, iz, 21);
+                }
+                return calm(DARK, ih == 37 ? 0 : 1, side ? iz : ix, ih, 22);
+            }
+
+            case "raised": {
+                boolean edge = Math.abs(x) >= RAISED_X - 1.0 || Math.abs(z) >= RAISED_END - 1.0;
+                if (top) {
+                    if (edge) return calm(DARK, 1, ix, iz, 24);
+                    if (Math.floorMod(iz, 4) == 1) return calm(DARK, 3, ix, iz, 19);    // ribs
+                    return calm(DARK, 2, ix, iz, 25);
+                }
+                // (its underside lies on the roof)
+                if (face == Face.UP) return CLEAR;
+                if (ih == 39) return calm(DARK, 1, side ? iz : ix, ih, 27);            // its lip
+                // a row of small dark panes along each side, with a post under every rib
+                if (side && !edge) return solid(Math.floorMod(iz, 4) == 1 ? DARK[1] : DARK[4]);
+                return calm(DARK, 2, side ? iz : ix, ih, 27);
+            }
+
+            case "underbox": {
+                // a box of equipment: two doors in each side, one with a grille and one with a handle
+                if (top || face == Face.UP) return shade(DARK, 4, ix, iz, 30);
+                int ia = side ? iz : ix;
+                if (ih == 10) return shade(DARK, 1, ia, ih, 31);                // its lid
+                if (ih == 5) return shade(DARK, 4, ia, ih, 31);
+                if (side) {
+                    if (ia == -6 || ia == 5 || ia == -1 || ia == 0) return solid(DARK[4]);   // its frame, and between the doors
+                    if (between(z, -5.0, -2.0) && between(h, 7.0, 9.0)) return solid(ih % 2 == 0 ? DARK[4] : IRON[3]);
+                    if (ia == 3 && ih == 8) return solid(IRON[1]);
+                }
+                return shade(DARK, 2, ia, ih, 32);
+            }
+
+            case "seatpost":
+                // (its two ends are on the floor and under the seat)
+                if (top || face == Face.UP) return CLEAR;
+                return shade(DARK, 3, side ? iz : ix, ih, 46);
+
+            case "seat": {
+                // the cushion, in the car's colour and worn in the middle, on a dark frame
+                if (top) {
+                    boolean rim = Math.abs(x) >= 2.0 || Math.abs(z - SEAT_Z[0]) >= 2.0;
+                    return shade(PAINT, rim ? 3 : 1, ix, iz, 47);
+                }
+                if (face == Face.UP) return shade(DARK, 4, ix, iz, 48);
+                if (ih == 17) return shade(PAINT, 3, side ? iz : ix, ih, 49);
+                return shade(DARK, 2, side ? iz : ix, ih, 49);
+            }
+
+            case "seatback": {
+                // the back of a seat: a cushion in the car's colour toward the passenger, dark
+                // iron behind. (It stands on the seat: its underside is left out.)
+                if (face == Face.UP) return CLEAR;
+                if (face == Face.SOUTH) return shade(PAINT, Math.abs(x) >= 2.0 || ih == 27 ? 3 : 1, ix, ih, 47);
+                if (top) return shade(DARK, 1, ix, iz, 48);
+                return shade(DARK, ih == 27 ? 1 : 2, side ? iz : ix, ih, 49);
+            }
+
+            case "pole":
+                // (its two ends are on the floor and under the roof)
+                if (top || face == Face.UP) return CLEAR;
+                if (ih == 14 || ih == 35) return solid(IRON[4]);                 // its collars
+                return calm(IRON, 1, side ? iz : ix, ih, 58);
+
+            case "bogie": {
+                if (top || face == Face.UP) return shade(DARK, 4, ix, iz, 27);
+                int ia = side ? iz : ix;
+                if (ih == 9) return shade(DARK, 1, ia, ih, 28);
+                return shade(DARK, ih == 5 ? 4 : 3, ia, ih, 29);
+            }
+
+            case "sideframe": {
+                if (!side) return shade(DARK, 3, ix, top ? iz : ih, 56);
+                // bolts where the bar sits on the two axles
+                double fromPin = Math.abs(Math.abs(z) - BOGIE_Z);
+                if (between(fromPin, AXLE_SPREAD - 1.0, AXLE_SPREAD + 1.0)) return solid(IRON[between(h, WHEEL_H, WHEEL_H + 1.0) ? 0 : 2]);
+                return shade(DARK, between(h, WHEEL_H, WHEEL_H + 1.0) ? 0 : 2, iz, ih, 57);
+            }
+
+            case "buffer": {
+                // the plate you would bump into: a rim round a brighter middle, on both of its
+                // faces (which of the two is the outer one depends on the end it is at)
+                if (!end) return solid(IRON[4]);
+                boolean middle = Math.abs(Math.abs(x) - BUFFER_X) < 0.5 && Math.abs(h - BUFFER_H) < 0.5;
+                return solid(IRON[middle ? 1 : 3]);
+            }
+
+            case "bufferstalk":
+                return shade(DARK, 2, side ? iz : ix, top ? iz : ih, 38);
+
+            case "coupler":
+            case "knuckle": {
+                // Where the pixel is on its coupler, the way coupler.txt measures it: the rear
+                // coupler is the front one turned half round. (lx and lz are measured from the
+                // coupler's pin, which is at the end of the body.)
+                int out = z < 0.0 ? -1 : 1;
+                return couplerColour(material, top ? "top" : (face == Face.UP ? "under" : (end ? "end" : "side")),
+                        out * lx, h, out * lz - COUPLER_REACH);
+            }
+
+            case "pocket":
+                // the box under the buffer beam that the coupler comes out of
+                if (end) return shade(DARK, ih == 9 ? 1 : 3, ix, ih, 39);
+                return shade(DARK, top ? 2 : 4, side ? iz : ix, top ? iz : ih, 39);
+
+            case "axle":
+                // the ends poke through the wheels as hub caps
+                if (side) return solid(IRON[1]);
+                return shade(DARK, 3, (int) Math.floor(lx), (int) Math.floor(lz), 42);
+
+            case "flange": {
+                // one strip of a flange: only its two ends are there. The four strips of a
+                // flange lie in one plane, on top of each other, so they are one flat colour:
+                // whichever of them the game draws, the pixel is the same.
+                return side && Math.abs(ly) >= WHEEL_RADIUS - 1.0 ? solid(IRON[3]) : CLEAR;
+            }
+
+            case "web0":
+            case "web1":
+            case "web2":
+            case "web3":
+                // One strip of the dark web of a wheel, with a slight grit. A flat box has two
+                // faces in the same place, and the grit goes by where the pixel is on the
+                // strip, so both come out the same.
+                if (!side) return CLEAR;
+                return shade(DARK, 2, (int) Math.floor(ly), (int) Math.floor(lz), 60 + (material.charAt(3) - '0'));
+
+            case "wheel": {
+                if (side) {
+                    // the flat faces of the wheel. the outer one is the bright rim, all over:
+                    // the dark web in the middle of it is a flat octagon of its own (see
+                    // WEB_SIZE). the inner one, behind the flange, is dark.
+                    return solid(Math.abs(x) > 6.5 ? IRON[2] : DARK[2]);
+                }
+                // the tread that runs on the rail, with a slight grit
+                if (end) return solid(IRON[2]);
+                return shade(IRON, Math.abs(lz) < 0.5 ? 1 : 2, (int) Math.floor(lx), (int) Math.floor(lz), 64);
+            }
+
+            default:
+                return solid(0xFF00FF);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------
+    // laying the boxes out on the texture
+    // ------------------------------------------------------------------------------------
+
+    static void layOut() {
+        // one patch per key. a patch is (2 * (dx + dz)) wide and (dz + dy) tall.
+        Map<String, Box> first = new LinkedHashMap<>();
+        for (Box b : BOXES) {
+            Box seen = first.putIfAbsent(b.uvKey, b);
+            if (seen != null && (seen.dx != b.dx || seen.dy != b.dy || seen.dz != b.dz)) {
+                throw new IllegalStateException("boxes sharing '" + b.uvKey + "' must be the same size");
+            }
+        }
+
+        List<Box> order = new ArrayList<>(first.values());
+        order.sort((a, b) -> Integer.compare(b.dz + b.dy, a.dz + a.dy));
+
+        // tallest first, in rows
+        int u = 0, v = 0, rowHeight = 0;
+        for (Box b : order) {
+            int w = 2 * (b.dx + b.dz);
+            int h = b.dz + b.dy;
+            if (u + w > TEX_W) {
+                u = 0;
+                v += rowHeight + 1;
+                rowHeight = 0;
+            }
+            if (v + h > TEX_H) throw new IllegalStateException("the texture is too small for all the boxes");
+            b.u = u;
+            b.v = v;
+            u += w + 1;
+            rowHeight = Math.max(rowHeight, h);
+        }
+
+        for (Box b : BOXES) {
+            Box owner = first.get(b.uvKey);
+            b.u = owner.u;
+            b.v = owner.v;
+        }
+    }
+
+    // where each face of a box sits inside its patch: {u, v, width, height}
+    static int[] faceRect(Box b, Face face) {
+        switch (face) {
+            case WEST: return new int[]{b.u, b.v + b.dz, b.dz, b.dy};
+            case NORTH: return new int[]{b.u + b.dz, b.v + b.dz, b.dx, b.dy};
+            case EAST: return new int[]{b.u + b.dz + b.dx, b.v + b.dz, b.dz, b.dy};
+            case SOUTH: return new int[]{b.u + b.dz + b.dx + b.dz, b.v + b.dz, b.dx, b.dy};
+            case DOWN: return new int[]{b.u + b.dz, b.v, b.dx, b.dz};
+            default: return new int[]{b.u + b.dz + b.dx, b.v, b.dx, b.dz};   // UP
+        }
+    }
+
+    // The spot on the box that a place on one of its faces shows. s runs across the face's
+    // patch (0 to 1, left to right) and t down it. This is the game's own box layout.
+    static double[] facePoint(Box b, Face face, double s, double t) {
+        double x1 = b.x0 + b.dx, y1 = b.y0 + b.dy, z1 = b.z0 + b.dz;
+        switch (face) {
+            case WEST: return new double[]{b.x0, b.y0 + t * b.dy, z1 - s * b.dz};
+            case EAST: return new double[]{x1, b.y0 + t * b.dy, b.z0 + s * b.dz};
+            case NORTH: return new double[]{b.x0 + s * b.dx, b.y0 + t * b.dy, b.z0};
+            case SOUTH: return new double[]{x1 - s * b.dx, b.y0 + t * b.dy, z1};
+            case DOWN: return new double[]{b.x0 + s * b.dx, b.y0, z1 - t * b.dz};
+            default: return new double[]{b.x0 + s * b.dx, y1, z1 - t * b.dz};   // UP
+        }
+    }
+
+    static BufferedImage paintTexture() {
+        BufferedImage image = new BufferedImage(TEX_W, TEX_H, BufferedImage.TYPE_INT_ARGB);
+        Map<String, Boolean> done = new LinkedHashMap<>();
+
+        for (Box b : BOXES) {
+            if (done.put(b.uvKey, true) != null) continue;
+
+            for (Face face : Face.values()) {
+                int[] rect = faceRect(b, face);
+                for (int j = 0; j < rect[3]; j++) {
+                    for (int i = 0; i < rect[2]; i++) {
+                        double[] p = facePoint(b, face, (i + 0.5) / rect[2], (j + 0.5) / rect[3]);
+
+                        // nudge the spot just inside the box, so a pixel on the very edge of a
+                        // face still counts as belonging to the row or column it is drawn in
+                        double cx = b.x0 + b.dx / 2.0, cy = b.y0 + b.dy / 2.0, cz = b.z0 + b.dz / 2.0;
+                        double x = p[0] + Math.signum(cx - p[0]) * 1.0e-4;
+                        double y = p[1] + Math.signum(cy - p[1]) * 1.0e-4;
+                        double z = p[2] + Math.signum(cz - p[2]) * 1.0e-4;
+
+                        int colour = paint(b.material, face, x, 24.0 - y, z,
+                                x - b.part.pivotX, y - b.part.pivotY, z - b.part.pivotZ);
+                        image.setRGB(rect[0] + i, rect[1] + j, colour);
+                    }
+                }
+            }
+        }
+        return image;
+    }
+
+    // ------------------------------------------------------------------------------------
+    // the Java file the game loads
+    // ------------------------------------------------------------------------------------
+
+    static String num(double value) {
+        if (Math.abs(value) < 1.0e-9) value = 0.0;
+        String text = String.format(Locale.ROOT, "%.4f", value);
+        text = text.replaceAll("0+$", "").replaceAll("\\.$", ".0");
+        return text + "F";
+    }
+
+    static void writePartJava(StringBuilder out, Part p, String parentVariable) {
+        // positions are measured from the parent part
+        double px = p.pivotX, py = p.pivotY, pz = p.pivotZ;
+        if (p.parent != null) {
+            px -= p.parent.pivotX;
+            py -= p.parent.pivotY;
+            pz -= p.parent.pivotZ;
+        }
+
+        StringBuilder cubes = new StringBuilder("CubeListBuilder.create()");
+        for (Box b : p.boxes) {
+            cubes.append("\n\t\t\t\t.texOffs(").append(b.u).append(", ").append(b.v).append(")")
+                    .append(".addBox(")
+                    .append(num(b.x0 - p.pivotX)).append(", ").append(num(b.y0 - p.pivotY)).append(", ").append(num(b.z0 - p.pivotZ)).append(", ")
+                    .append(num(b.dx)).append(", ").append(num(b.dy)).append(", ").append(num(b.dz))
+                    .append(", new CubeDeformation(").append(num(b.inflate)).append("))");
+        }
+
+        String pose = p.xRot == 0.0
+                ? "PartPose.offset(" + num(px) + ", " + num(py) + ", " + num(pz) + ")"
+                : "PartPose.offsetAndRotation(" + num(px) + ", " + num(py) + ", " + num(pz) + ", " + num(p.xRot) + ", 0.0F, 0.0F)";
+
+        out.append("\t\tPartDefinition ").append(p.name).append(" = ").append(parentVariable)
+                .append(".addOrReplaceChild(\"").append(p.name).append("\", ").append(cubes).append(",\n\t\t\t\t")
+                .append(pose).append(");\n\n");
+
+        for (Part child : p.children) writePartJava(out, child, p.name);
+    }
+
+    static String partsJava() {
+        StringBuilder out = new StringBuilder();
+        out.append("package com.ashenlight.ashenrail;\n\n");
+        out.append("import net.minecraft.client.model.geom.PartPose;\n");
+        out.append("import net.minecraft.client.model.geom.builders.CubeDeformation;\n");
+        out.append("import net.minecraft.client.model.geom.builders.CubeListBuilder;\n");
+        out.append("import net.minecraft.client.model.geom.builders.LayerDefinition;\n");
+        out.append("import net.minecraft.client.model.geom.builders.MeshDefinition;\n");
+        out.append("import net.minecraft.client.model.geom.builders.PartDefinition;\n\n");
+        out.append("// The boxes that make up the iron passenger car.\n");
+        out.append("//\n");
+        out.append("// THIS FILE IS WRITTEN BY model_tools/PassengerCarBuilder.java - change the shape there and\n");
+        out.append("// run it again, because anything edited here is overwritten. How the model moves is in\n");
+        out.append("// IronPassengerCarModel.java, which the tool never touches.\n");
+        out.append("public class IronPassengerCarParts {\n");
+        out.append("\tpublic static final int AXLE_COUNT = ").append(AXLE_COUNT).append(";\n\n");
+        out.append("\t// in blocks\n");
+        out.append("\tpublic static final double WHEEL_RADIUS = ").append(String.format(Locale.ROOT, "%.4f", WHEEL_RADIUS / 16.0)).append("d;\n\n");
+        out.append("\t// how far each bogie's pin is from the middle of the car, in blocks\n");
+        out.append("\tpublic static final double BOGIE_OFFSET = ").append(BOGIE_Z / 16.0).append("d;\n\n");
+        out.append("\t// where the axles are: this far from the middle of the car toward its front, in blocks\n");
+        out.append("\tpublic static final double[] AXLE_OFFSETS = {")
+                .append((BOGIE_Z + AXLE_SPREAD) / 16.0).append("d, ").append((BOGIE_Z - AXLE_SPREAD) / 16.0).append("d, ")
+                .append((-BOGIE_Z + AXLE_SPREAD) / 16.0).append("d, ").append((-BOGIE_Z - AXLE_SPREAD) / 16.0).append("d};\n\n");
+        out.append("\t// where the passengers sit: how far ahead of the middle of the car each seat is (the\n");
+        out.append("\t// front one first), and how high above the bottom of the track block, in blocks\n");
+        out.append("\tpublic static final double[] SEAT_OFFSETS = {");
+        for (int i = 0; i < SEAT_Z.length; i++) out.append(i > 0 ? ", " : "").append(SEAT_Z[i] / 16.0).append("d");
+        out.append("};\n");
+        out.append("\tpublic static final double SEAT_HEIGHT = ").append(SEAT_HEIGHT).append("d;\n\n");
+        out.append("\tpublic static LayerDefinition createBodyLayer() {\n");
+        out.append("\t\tMeshDefinition meshdefinition = new MeshDefinition();\n");
+        out.append("\t\tPartDefinition partdefinition = meshdefinition.getRoot();\n\n");
+        for (Part root : ROOTS) writePartJava(out, root, "partdefinition");
+        out.append("\t\treturn LayerDefinition.create(meshdefinition, ").append(TEX_W).append(", ").append(TEX_H).append(");\n");
+        out.append("\t}\n");
+        out.append("}\n");
+        return out.toString();
+    }
+
+    // ------------------------------------------------------------------------------------
+    // the preview picture
+    // ------------------------------------------------------------------------------------
+
+    // a box corner, moved to where its part (and the parts above it) put it. returns {x, h, z}.
+    static double[] place(Part p, double x, double y, double z) {
+        while (p != null) {
+            double ry = y - p.pivotY, rz = z - p.pivotZ;
+            double cos = Math.cos(p.xRot), sin = Math.sin(p.xRot);
+            y = p.pivotY + ry * cos - rz * sin;
+            z = p.pivotZ + ry * sin + rz * cos;
+            p = p.parent;
+        }
+        return new double[]{x, 24.0 - y, z};
+    }
+
+    static final class Canvas {
+        final int width, height;
+        final int[] colour;
+        final double[] depth;
+
+        Canvas(int width, int height, int background) {
+            this.width = width;
+            this.height = height;
+            this.colour = new int[width * height];
+            this.depth = new double[width * height];
+            Arrays.fill(this.colour, background);
+            Arrays.fill(this.depth, Double.NEGATIVE_INFINITY);
+        }
+    }
+
+    interface View {
+        // {screen x, screen y, depth} - bigger depth is nearer the viewer
+        double[] project(double x, double h, double z);
+    }
+
+    static View angled(double yawDegrees, double pitchDegrees, double scale, double centreX, double centreY) {
+        double yaw = Math.toRadians(yawDegrees), pitch = Math.toRadians(pitchDegrees);
+        return (x, h, z) -> {
+            double rx = x * Math.cos(yaw) - z * Math.sin(yaw);
+            double rz = x * Math.sin(yaw) + z * Math.cos(yaw);
+            double up = (h - 20.0) * Math.cos(pitch) - rz * Math.sin(pitch);
+            double toward = (h - 20.0) * Math.sin(pitch) + rz * Math.cos(pitch);
+            return new double[]{centreX + rx * scale, centreY - up * scale, toward};
+        };
+    }
+
+    // the parts of the outside that a cutaway view leaves out, to show the seats
+    static final List<String> SHELL = List.of("shell", "roof", "raised");
+
+    static void draw(Canvas canvas, BufferedImage texture, View view, boolean shaded) {
+        draw(canvas, texture, view, shaded, false);
+    }
+
+    static void draw(Canvas canvas, BufferedImage texture, View view, boolean shaded, boolean cutaway) {
+        for (Box b : BOXES) {
+            if (cutaway && SHELL.contains(b.material)) continue;
+            for (Face face : Face.values()) {
+                int[] rect = faceRect(b, face);
+
+                // the four corners of the face, pushed out by the box's inflate
+                double[][] corners = new double[4][];
+                double[][] st = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+                double cx = b.x0 + b.dx / 2.0, cy = b.y0 + b.dy / 2.0, cz = b.z0 + b.dz / 2.0;
+                for (int k = 0; k < 4; k++) {
+                    double[] p = facePoint(b, face, st[k][0], st[k][1]);
+                    p[0] += Math.signum(p[0] - cx) * b.inflate;
+                    p[1] += Math.signum(p[1] - cy) * b.inflate;
+                    p[2] += Math.signum(p[2] - cz) * b.inflate;
+                    double[] world = place(b.part, p[0], p[1], p[2]);
+                    corners[k] = view.project(world[0], world[1], world[2]);
+                }
+
+                // which way the face points, for a little shading
+                double[] a = place(b.part, cx, cy, cz);
+                double[] centre = facePoint(b, face, 0.5, 0.5);
+                double[] c = place(b.part, centre[0], centre[1], centre[2]);
+                double nx = c[0] - a[0], nh = c[1] - a[1], nz = c[2] - a[2];
+                double length = Math.sqrt(nx * nx + nh * nh + nz * nz);
+                double light = 1.0;
+                if (shaded && length > 0.0) {
+                    nx /= length; nh /= length; nz /= length;
+                    light = Math.min(1.0, nx * nx * 0.62 + nh * nh * (nh > 0 ? 1.0 : 0.5) + nz * nz * 0.82);
+                }
+
+                fill(canvas, texture, rect, corners, st, 0, 1, 2, light);
+                fill(canvas, texture, rect, corners, st, 0, 2, 3, light);
+            }
+        }
+    }
+
+    // Every side of every box, for OverlapCheck: its name, its patch of the texture
+    // {u, v, width, height}, where its four corners are (x, h, z), in the order the patch's
+    // corners go: top left, top right, bottom right, bottom left, and which way it faces. (That
+    // cannot be told from the corners: a flat box's two sides have the same ones.)
+    static String faces() {
+        StringBuilder out = new StringBuilder();
+        for (Box b : BOXES) {
+            for (Face face : Face.values()) {
+                int[] rect = faceRect(b, face);
+                if (rect[2] == 0 || rect[3] == 0) continue;
+
+                out.append(b.part.name).append('/').append(b.material).append('/').append(face).append(';');
+                out.append(rect[0]).append(' ').append(rect[1]).append(' ').append(rect[2]).append(' ').append(rect[3]).append(';');
+
+                double[][] st = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+                double cx = b.x0 + b.dx / 2.0, cy = b.y0 + b.dy / 2.0, cz = b.z0 + b.dz / 2.0;
+                for (int k = 0; k < 4; k++) {
+                    double[] p = facePoint(b, face, st[k][0], st[k][1]);
+                    p[0] += Math.signum(p[0] - cx) * b.inflate;
+                    p[1] += Math.signum(p[1] - cy) * b.inflate;
+                    p[2] += Math.signum(p[2] - cz) * b.inflate;
+                    double[] world = place(b.part, p[0], p[1], p[2]);
+                    out.append(String.format(Locale.ROOT, "%.5f %.5f %.5f ", world[0], world[1], world[2]));
+                }
+
+                // (in the box's own space, where y goes down: DOWN is the side that faces up in game)
+                double[] way = switch (face) {
+                    case WEST -> new double[]{-1, 0, 0};
+                    case EAST -> new double[]{1, 0, 0};
+                    case NORTH -> new double[]{0, 0, -1};
+                    case SOUTH -> new double[]{0, 0, 1};
+                    case DOWN -> new double[]{0, -1, 0};
+                    default -> new double[]{0, 1, 0};
+                };
+                double[] from = place(b.part, cx, cy, cz), to = place(b.part, cx + way[0], cy + way[1], cz + way[2]);
+                out.append(String.format(Locale.ROOT, ";%.5f %.5f %.5f", to[0] - from[0], to[1] - from[1], to[2] - from[2]));
+                out.append('\n');
+            }
+        }
+        return out.toString();
+    }
+
+    static void fill(Canvas canvas, BufferedImage texture, int[] rect, double[][] p, double[][] st, int a, int b, int c, double light) {
+        double area = (p[b][0] - p[a][0]) * (p[c][1] - p[a][1]) - (p[c][0] - p[a][0]) * (p[b][1] - p[a][1]);
+        if (Math.abs(area) < 1.0e-9) return;
+
+        int minX = (int) Math.max(0, Math.floor(Math.min(p[a][0], Math.min(p[b][0], p[c][0]))));
+        int maxX = (int) Math.min(canvas.width - 1, Math.ceil(Math.max(p[a][0], Math.max(p[b][0], p[c][0]))));
+        int minY = (int) Math.max(0, Math.floor(Math.min(p[a][1], Math.min(p[b][1], p[c][1]))));
+        int maxY = (int) Math.min(canvas.height - 1, Math.ceil(Math.max(p[a][1], Math.max(p[b][1], p[c][1]))));
+
+        for (int y = minY; y <= maxY; y++) {
+            for (int x = minX; x <= maxX; x++) {
+                double px = x + 0.5, py = y + 0.5;
+                double wa = ((p[b][0] - px) * (p[c][1] - py) - (p[c][0] - px) * (p[b][1] - py)) / area;
+                double wb = ((p[c][0] - px) * (p[a][1] - py) - (p[a][0] - px) * (p[c][1] - py)) / area;
+                double wc = 1.0 - wa - wb;
+                if (wa < 0.0 || wb < 0.0 || wc < 0.0) continue;
+
+                double depth = wa * p[a][2] + wb * p[b][2] + wc * p[c][2];
+                int at = y * canvas.width + x;
+                if (depth <= canvas.depth[at]) continue;
+
+                double s = wa * st[a][0] + wb * st[b][0] + wc * st[c][0];
+                double t = wa * st[a][1] + wb * st[b][1] + wc * st[c][1];
+                int tu = rect[0] + Math.min(rect[2] - 1, (int) (s * rect[2]));
+                int tv = rect[1] + Math.min(rect[3] - 1, (int) (t * rect[3]));
+                int argb = texture.getRGB(tu, tv);
+                if ((argb >>> 24) < 26) continue;   // see-through, like the game's cutout
+
+                int r = (int) (((argb >> 16) & 0xFF) * light);
+                int g = (int) (((argb >> 8) & 0xFF) * light);
+                int bl = (int) ((argb & 0xFF) * light);
+                canvas.colour[at] = 0xFF000000 | (r << 16) | (g << 8) | bl;
+                canvas.depth[at] = depth;
+            }
+        }
+    }
+
+    static BufferedImage toImage(Canvas canvas) {
+        BufferedImage image = new BufferedImage(canvas.width, canvas.height, BufferedImage.TYPE_INT_ARGB);
+        image.setRGB(0, 0, canvas.width, canvas.height, canvas.colour, 0, canvas.width);
+        return image;
+    }
+
+    static BufferedImage preview(BufferedImage texture) {
+        Canvas canvas = new Canvas(1500, 1480, 0xFF8FB4D9);
+        draw(canvas, texture, angled(-38.0, 24.0, 9.0, 420.0, 290.0), true);   // front three-quarter
+        draw(canvas, texture, angled(142.0, 24.0, 9.0, 1090.0, 290.0), true);  // rear three-quarter
+        draw(canvas, texture, angled(-90.0, 0.0, 9.0, 420.0, 760.0), true);    // side
+        draw(canvas, texture, angled(0.0, 0.0, 7.0, 890.0, 760.0), true);      // front
+        draw(canvas, texture, angled(180.0, 0.0, 7.0, 1090.0, 760.0), true);   // rear
+        draw(canvas, texture, angled(-90.0, 89.9, 5.0, 1330.0, 760.0), true);  // from above
+        // the same without the walls and the roof, to see the seats
+        draw(canvas, texture, angled(-38.0, 30.0, 9.0, 420.0, 1200.0), true, true);
+        draw(canvas, texture, angled(142.0, 30.0, 9.0, 1090.0, 1200.0), true, true);
+        return toImage(canvas);
+    }
+
+    // the item icon: the car seen from the side, one texture pixel per icon pixel
+    static BufferedImage icon(BufferedImage texture) {
+        Canvas canvas = new Canvas(64, 64, CLEAR);
+        draw(canvas, texture, (x, h, z) -> new double[]{32.0 + z, 52.0 - h, -x}, false);
+        return toImage(canvas);
+    }
+
+    // ------------------------------------------------------------------------------------
+    // the Blockbench file
+    // ------------------------------------------------------------------------------------
+
+    static String id(String name) {
+        return UUID.nameUUIDFromBytes(("ashenrail-passenger-" + name).getBytes(StandardCharsets.UTF_8)).toString();
+    }
+
+    static String list(double... values) {
+        StringBuilder out = new StringBuilder("[");
+        for (int i = 0; i < values.length; i++) {
+            if (i > 0) out.append(", ");
+            double value = Math.abs(values[i]) < 1.0e-9 ? 0.0 : values[i];
+            out.append(value == Math.rint(value) ? String.valueOf((long) value) : String.format(Locale.ROOT, "%.4f", value));
+        }
+        return out.append("]").toString();
+    }
+
+    static void writeGroup(StringBuilder out, Part p, String indent) {
+        out.append(indent).append("{\"name\": \"").append(p.name).append("\", ")
+                // Blockbench looks at the model from the other side: x is flipped and y goes up
+                .append("\"origin\": ").append(list(-p.pivotX, 24.0 - p.pivotY, p.pivotZ)).append(", ")
+                .append("\"rotation\": ").append(list(-Math.toDegrees(p.xRot), 0, 0)).append(", ")
+                .append("\"color\": 0, \"uuid\": \"").append(id("group-" + p.name)).append("\", ")
+                .append("\"export\": true, \"mirror_uv\": false, \"isOpen\": false, \"locked\": false, \"visibility\": true, \"autouv\": 0, ")
+                .append("\"children\": [");
+
+        boolean firstChild = true;
+        for (Box b : p.boxes) {
+            out.append(firstChild ? "" : ", ").append("\"").append(id("cube-" + BOXES.indexOf(b))).append("\"");
+            firstChild = false;
+        }
+        for (Part child : p.children) {
+            out.append(firstChild ? "\n" : ",\n");
+            writeGroup(out, child, indent + "\t");
+            firstChild = false;
+        }
+        out.append("]}");
+    }
+
+    static String blockbench(BufferedImage texture) throws Exception {
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        ImageIO.write(texture, "png", png);
+
+        StringBuilder out = new StringBuilder();
+        out.append("{\n");
+        out.append("\t\"meta\": {\"format_version\": \"4.10\", \"model_format\": \"modded_entity\", \"box_uv\": true},\n");
+        out.append("\t\"name\": \"IronPassengerCarModel\",\n");
+        out.append("\t\"model_identifier\": \"\",\n");
+        out.append("\t\"modded_entity_entity_class\": \"\",\n");
+        out.append("\t\"modded_entity_version\": \"1.17\",\n");
+        out.append("\t\"modded_entity_flip_y\": true,\n");
+        out.append("\t\"visible_box\": [5, 3, 1],\n");
+        out.append("\t\"variable_placeholders\": \"\",\n");
+        out.append("\t\"variable_placeholder_buttons\": [],\n");
+        out.append("\t\"timeline_setups\": [],\n");
+        out.append("\t\"unhandled_root_fields\": {},\n");
+        out.append("\t\"resolution\": {\"width\": ").append(TEX_W).append(", \"height\": ").append(TEX_H).append("},\n");
+
+        out.append("\t\"elements\": [\n");
+        for (int i = 0; i < BOXES.size(); i++) {
+            Box b = BOXES.get(i);
+            double x1 = b.x0 + b.dx, y1 = b.y0 + b.dy, z1 = b.z0 + b.dz;
+            int u = b.u, v = b.v, dx = b.dx, dy = b.dy, dz = b.dz;
+
+            out.append("\t\t{\"name\": \"").append(b.material).append("\", \"box_uv\": true, \"rescale\": false, \"locked\": false, ")
+                    .append("\"render_order\": \"default\", \"allow_mirror_modeling\": true, ")
+                    .append("\"from\": ").append(list(-x1, 24.0 - y1, b.z0)).append(", ")
+                    .append("\"to\": ").append(list(-b.x0, 24.0 - b.y0, z1)).append(", ")
+                    .append("\"autouv\": 0, \"color\": ").append(i % 8).append(", ")
+                    .append("\"inflate\": ").append(String.format(Locale.ROOT, "%.4f", b.inflate)).append(", ")
+                    .append("\"origin\": ").append(list(-b.part.pivotX, 24.0 - b.part.pivotY, b.part.pivotZ)).append(", ")
+                    .append("\"uv_offset\": ").append(list(u, v)).append(", ")
+                    .append("\"faces\": {")
+                    .append("\"north\": {\"uv\": ").append(list(u + dz, v + dz, u + dz + dx, v + dz + dy)).append(", \"texture\": 0}, ")
+                    .append("\"east\": {\"uv\": ").append(list(u, v + dz, u + dz, v + dz + dy)).append(", \"texture\": 0}, ")
+                    .append("\"south\": {\"uv\": ").append(list(u + dz + dx + dz, v + dz, u + dz + dx + dz + dx, v + dz + dy)).append(", \"texture\": 0}, ")
+                    .append("\"west\": {\"uv\": ").append(list(u + dz + dx, v + dz, u + dz + dx + dz, v + dz + dy)).append(", \"texture\": 0}, ")
+                    .append("\"up\": {\"uv\": ").append(list(u + dz + dx, v + dz, u + dz, v)).append(", \"texture\": 0}, ")
+                    .append("\"down\": {\"uv\": ").append(list(u + dz + dx + dx, v, u + dz + dx, v + dz)).append(", \"texture\": 0}")
+                    .append("}, \"type\": \"cube\", \"uuid\": \"").append(id("cube-" + i)).append("\"}")
+                    .append(i < BOXES.size() - 1 ? ",\n" : "\n");
+        }
+        out.append("\t],\n");
+
+        out.append("\t\"outliner\": [\n");
+        for (int i = 0; i < ROOTS.size(); i++) {
+            writeGroup(out, ROOTS.get(i), "\t\t");
+            out.append(i < ROOTS.size() - 1 ? ",\n" : "\n");
+        }
+        out.append("\t],\n");
+
+        out.append("\t\"textures\": [{\"path\": \"\", \"name\": \"iron_passenger_car_texture.png\", \"folder\": \"\", \"namespace\": \"\", ")
+                .append("\"id\": \"0\", \"width\": ").append(TEX_W).append(", \"height\": ").append(TEX_H)
+                .append(", \"uv_width\": ").append(TEX_W).append(", \"uv_height\": ").append(TEX_H)
+                .append(", \"particle\": false, \"layers_enabled\": false, \"render_mode\": \"default\", \"render_sides\": \"auto\", ")
+                .append("\"frame_time\": 1, \"frame_order_type\": \"loop\", \"frame_order\": \"\", \"frame_interpolate\": false, ")
+                .append("\"visible\": true, \"internal\": true, \"saved\": false, \"uuid\": \"").append(id("texture")).append("\", ")
+                .append("\"source\": \"data:image/png;base64,").append(Base64.getEncoder().encodeToString(png.toByteArray())).append("\"}]\n");
+        out.append("}\n");
+        return out.toString();
+    }
+
+    // ------------------------------------------------------------------------------------
+
+    // ------------------------------------------------------------------------------------
+    // the coupler
+    //
+    // Every car and locomotive has the same knuckle coupler at each end, so that any two of
+    // them couple properly. Its shape, its place, its colours and its texture are in
+    // model_tools/coupler.txt (see there), which all the model tools read.
+    // ------------------------------------------------------------------------------------
+
+    static final List<String[]> COUPLER_NAMES = new ArrayList<>();     // {name, paint}
+    static final List<double[]> COUPLER_BOXES = new ArrayList<>();     // {x0, x1, h0, h1, d0, d1}
+    static final Map<String, Integer> COUPLER_COLOURS = new LinkedHashMap<>();
+    static double COUPLER_REACH, COUPLER_PIN_H;
+    // its texture (see coupler.txt): one step of light, the grain {lighter, darker} in pixels
+    // of a hundred, the rim {upper row lighter, lower row darker} in steps, and the marks
+    // ("x d" of a pixel of the top -> steps)
+    static int COUPLER_STEP;
+    static final int[] COUPLER_GRAIN = new int[2], COUPLER_RIM = new int[2];
+    static final Map<String, Integer> COUPLER_MARKS = new LinkedHashMap<>();
+
+    static void readCoupler(Path home) throws Exception {
+        for (String line : Files.readAllLines(home.resolve("model_tools/coupler.txt"))) {
+            String[] word = line.trim().split("\\s+");
+            if (line.isBlank() || word[0].startsWith("#")) continue;
+
+            switch (word[0]) {
+                case "reach":
+                    COUPLER_REACH = Double.parseDouble(word[1]);
+                    break;
+                case "pin_height":
+                    COUPLER_PIN_H = Double.parseDouble(word[1]);
+                    break;
+                case "colour":
+                    COUPLER_COLOURS.put(word[1] + "." + word[2], 0xFF000000 | Integer.parseInt(word[3], 16));
+                    break;
+                case "step":
+                    COUPLER_STEP = Integer.parseInt(word[1]);
+                    break;
+                case "grain":
+                    COUPLER_GRAIN[0] = Integer.parseInt(word[1]);
+                    COUPLER_GRAIN[1] = Integer.parseInt(word[2]);
+                    break;
+                case "rim":
+                    COUPLER_RIM[0] = Integer.parseInt(word[1]);
+                    COUPLER_RIM[1] = Integer.parseInt(word[2]);
+                    break;
+                case "mark":
+                    COUPLER_MARKS.put(Integer.parseInt(word[1]) + " " + Integer.parseInt(word[2]), Integer.parseInt(word[3]));
+                    break;
+                case "box": {
+                    double[] box = new double[6];
+                    for (int i = 0; i < 6; i++) box[i] = Double.parseDouble(word[3 + i]);
+                    COUPLER_NAMES.add(new String[]{word[1], word[2]});
+                    COUPLER_BOXES.add(box);
+                    break;
+                }
+                default:
+                    throw new IllegalStateException("coupler.txt: " + line);
+            }
+        }
+        if (COUPLER_BOXES.isEmpty() || COUPLER_REACH <= 0.0) throw new IllegalStateException("coupler.txt has no coupler in it");
+        if (COUPLER_STEP <= 0) throw new IllegalStateException("coupler.txt has no texture in it (step, grain, rim)");
+    }
+
+    // The colour of one pixel of a coupler: the colour of its side, made lighter or darker by
+    // the texture that coupler.txt describes (the grain, the rim of the upright sides, the
+    // marks).
+    //   side      which way the pixel faces: "top", "under", "side" or "end"
+    //   x, h, d   the middle of the pixel, as coupler.txt measures a coupler at the FRONT of
+    //             a car: x across, h above the ground, d along from the face. (For the coupler
+    //             at the back, the caller turns the place half round first.)
+    // It goes by nothing else, so a pixel comes out the same on every vehicle. This function
+    // is the same, letter for letter, in all the model tools.
+    static int couplerColour(String paint, String side, double x, double h, double d) {
+        Integer colour = COUPLER_COLOURS.get(paint + "." + side);
+        if (colour == null) throw new IllegalStateException("coupler.txt has no colour for " + paint + " " + side);
+
+        int ix = (int) Math.floor(x), id = (int) Math.floor(d);
+        // the upper row of pixels, the lower row, or neither (the shank is one pixel high)
+        int row = h > COUPLER_PIN_H + 0.25 ? 1 : (h < COUPLER_PIN_H - 0.25 ? -1 : 0);
+
+        // the grain: a pixel here and there, always the same ones
+        int steps = 0;
+        int n = ix * 374761393 + id * 668265263 + row * 1274126177 + side.charAt(0) * 40503;
+        n = (n ^ (n >>> 13)) * 1274126177;
+        n ^= n >>> 16;
+        int roll = ((n & 0xFFFF) * 100) >> 16;   // 0 to 99
+        if (roll < COUPLER_GRAIN[0]) steps++;
+        else if (roll >= 100 - COUPLER_GRAIN[1]) steps--;
+
+        // the rim of the upright sides, and the marks on the top
+        if (side.equals("side") || side.equals("end")) steps += row > 0 ? COUPLER_RIM[0] : (row < 0 ? -COUPLER_RIM[1] : 0);
+        if (side.equals("top")) steps += COUPLER_MARKS.getOrDefault(ix + " " + id, 0);
+
+        int change = steps * COUPLER_STEP;
+        int r = Math.max(0, Math.min(255, ((colour >> 16) & 0xFF) + change));
+        int g = Math.max(0, Math.min(255, ((colour >> 8) & 0xFF) + change));
+        int b = Math.max(0, Math.min(255, (colour & 0xFF) + change));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    // Puts the coupler on one end of a car whose body ends `halfLength` pixels from its
+    // middle (half of getCarLength in its class). It is a part of its own, with its pivot at
+    // its pin, so that the game can turn it toward the car it holds, and it does not lean
+    // with the body. The two couplers do not share their patches of the texture: the rear one
+    // is the front one turned half round, and a box that is only moved would show the same
+    // picture the wrong way round.
+    static void addCoupler(int end, double halfLength) {
+        Part coupler = part(end > 0 ? "couplerfront" : "couplerback", null, 0.0, COUPLER_PIN_H, end * halfLength);
+        double face = halfLength + COUPLER_REACH;
+        for (int i = 0; i < COUPLER_BOXES.size(); i++) {
+            String[] named = COUPLER_NAMES.get(i);
+            double[] c = COUPLER_BOXES.get(i);
+            double xa = end * c[0], xb = end * c[1], za = end * (face + c[4]), zb = end * (face + c[5]);
+            box(coupler, named[1], (end > 0 ? "coupler_" : "couplerback_") + named[0],
+                    Math.min(xa, xb), c[2], Math.min(za, zb), Math.max(xa, xb), c[3], Math.max(za, zb));
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path home = Path.of(args.length > 0 ? args[0] : ".").toAbsolutePath().normalize();
+        readCoupler(home);
+        Path mod = home.resolve(MOD);
+        if (!Files.isDirectory(mod)) {
+            throw new IllegalStateException("run this from the AshenRail folder (could not find " + mod + ")");
+        }
+
+        build();
+        layOut();
+        BufferedImage texture = paintTexture();
+
+        Path java = mod.resolve("src/main/java/com/ashenlight/ashenrail/IronPassengerCarParts.java");
+        Path entityTexture = mod.resolve("src/main/resources/assets/ashenrail/textures/entity/iron_passenger_car_texture.png");
+        Path itemTexture = mod.resolve("src/main/resources/assets/ashenrail/textures/item/iron_passenger_car.png");
+        Path out = home.resolve("model_tools/out");
+
+        Files.createDirectories(itemTexture.getParent());
+        Files.createDirectories(out);
+
+        Files.writeString(java, partsJava());
+        ImageIO.write(texture, "png", entityTexture.toFile());
+        ImageIO.write(icon(texture), "png", itemTexture.toFile());
+        ImageIO.write(preview(texture), "png", new File(out.toFile(), "iron_passenger_car_preview.png"));
+        Files.writeString(out.resolve("iron_passenger_car.bbmodel"), blockbench(texture));
+        Files.writeString(out.resolve("iron_passenger_car_faces.txt"), faces());
+
+        // the same car in each of the other colours, and a picture of them all
+        BufferedImage sheet = new BufferedImage(4 * 380, 4 * 260, BufferedImage.TYPE_INT_ARGB);
+        for (int i = 0; i < COLOURS.length; i++) {
+            String name = (String) COLOURS[i][0];
+            BufferedImage painted = texture;
+            if (!name.equals(PLAIN_COLOUR)) {
+                PAINT = paintShades((Integer) COLOURS[i][1]);
+                painted = paintTexture();
+                ImageIO.write(painted, "png", entityTexture.resolveSibling(name + "_iron_passenger_car_texture.png").toFile());
+            }
+            // (the front three-quarter view is the top left of the preview)
+            sheet.getGraphics().drawImage(preview(painted).getSubimage(40, 30, 760, 520), (i % 4) * 380, (i / 4) * 260, 380, 260, null);
+        }
+        PAINT = paintShades(PLAIN_PAINT);
+        ImageIO.write(sheet, "png", new File(out.toFile(), "iron_passenger_car_colours.png"));
+
+        System.out.println(BOXES.size() + " boxes in " + PARTS.size() + " parts");
+        System.out.println("wrote " + java);
+        System.out.println("wrote " + entityTexture);
+        System.out.println("wrote " + itemTexture);
+        System.out.println("wrote " + out.resolve("iron_passenger_car_preview.png"));
+        System.out.println("wrote " + out.resolve("iron_passenger_car.bbmodel"));
+    }
+}

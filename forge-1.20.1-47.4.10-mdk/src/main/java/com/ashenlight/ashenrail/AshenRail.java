@@ -80,6 +80,9 @@ public class AshenRail
     // (the ore car too: "ore_car" is the gray one)
     public static final Map<DyeColor, RegistryObject<Item>> ORE_CAR_ITEMS = inEveryColor("ore_car", ModEntities.ORE_CAR, DyeColor.GRAY);
     public static final RegistryObject<Item> ORE_CAR_ITEM = ORE_CAR_ITEMS.get(DyeColor.GRAY);
+    // (and the iron passenger car: "iron_passenger_car" is the red one)
+    public static final Map<DyeColor, RegistryObject<Item>> IRON_PASSENGER_CAR_ITEMS = inEveryColor("iron_passenger_car", ModEntities.IRON_PASSENGER_CAR, DyeColor.RED);
+    public static final RegistryObject<Item> IRON_PASSENGER_CAR_ITEM = IRON_PASSENGER_CAR_ITEMS.get(DyeColor.RED);
     // the railroad pole, for uncoupling cars (see RailroadPoleItem)
     public static final RegistryObject<Item> RAILROAD_POLE = ITEMS.register("railroad_pole",
             () -> new RailroadPoleItem(new Item.Properties().stacksTo(1)));
@@ -125,6 +128,7 @@ public class AshenRail
                 for (DyeColor color : DyeColor.values()) output.accept(ELECTRIC_LOCOMOTIVE_ITEMS.get(color).get());
                 for (DyeColor color : DyeColor.values()) output.accept(DIESEL_LOCOMOTIVE_ITEMS.get(color).get());
                 for (DyeColor color : DyeColor.values()) output.accept(ORE_CAR_ITEMS.get(color).get());
+                for (DyeColor color : DyeColor.values()) output.accept(IRON_PASSENGER_CAR_ITEMS.get(color).get());
                 output.accept(RAILROAD_POLE.get());
                 for (TrackMaterial material : TrackMaterial.values()) output.accept(TRAIN_TRACK_ITEMS.get(material).get());
                 for (TrackMaterial material : TrackMaterial.values()) output.accept(POWERED_TRAIN_TRACK_ITEMS.get(material).get());
