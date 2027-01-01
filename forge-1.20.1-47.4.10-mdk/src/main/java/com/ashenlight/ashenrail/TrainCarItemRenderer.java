@@ -1,19 +1,24 @@
 package com.ashenlight.ashenrail;
 
+import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.EntityModelSet;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import java.util.HashMap;
@@ -101,6 +106,30 @@ public class TrainCarItemRenderer extends BlockEntityWithoutLevelRenderer {
 
         ResourceLocation texture = new ResourceLocation(AshenRail.MODID, "textures/entity/" + car + "_texture.png");
         return new Fitted(model, texture, middle, size);
+    }
+
+    // Draws a car in a menu (the train assembler's), with its middle at (x, y) and its longest side `size`
+    // pixels long. `yaw` turns it round, and `pitch` is how far from above it is seen. `car` is what
+    // the item of the car is called.
+    public static void drawInMenu(GuiGraphics graphics, String car, int x, int y, float size, float yaw, float pitch) {
+        Fitted fitted = MODELS.computeIfAbsent(car, TrainCarItemRenderer::fit);
+        float scale = size / fitted.size;
+
+        PoseStack pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(x, y, 150.0f);
+        // (on the screen y goes down, as it does in a model, and z toward the viewer)
+        pose.mulPoseMatrix(new Matrix4f().scaling(scale, scale, -scale));
+        pose.mulPose(Axis.XP.rotationDegrees(pitch));
+        pose.mulPose(Axis.YP.rotationDegrees(yaw));
+        pose.translate(-fitted.middle.x, -fitted.middle.y, -fitted.middle.z);
+
+        Lighting.setupForEntityInInventory();
+        fitted.model.renderToBuffer(pose, graphics.bufferSource().getBuffer(fitted.model.renderType(fitted.texture)),
+                LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 1.0f, 1.0f, 1.0f, 1.0f);
+        graphics.flush();
+        Lighting.setupFor3DItems();
+        pose.popPose();
     }
 
     @Override

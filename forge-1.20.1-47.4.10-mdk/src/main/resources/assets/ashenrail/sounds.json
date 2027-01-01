@@ -502,6 +502,24 @@
       }
     ]
   },
+  "assembler_hammer": {
+    "subtitle": "subtitles.ashenrail.assembler_hammer",
+    "sounds": [
+      {
+        "name": "minecraft:random/anvil_use",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "assembler_steam": {
+    "subtitle": "subtitles.ashenrail.assembler_steam",
+    "sounds": [
+      {
+        "name": "ashenrail:steam/chuff",
+        "attenuation_distance": 48
+      }
+    ]
+  },
   "firebox": {
     "subtitle": "subtitles.block.blastfurnace.fire_crackle",
     "sounds": [

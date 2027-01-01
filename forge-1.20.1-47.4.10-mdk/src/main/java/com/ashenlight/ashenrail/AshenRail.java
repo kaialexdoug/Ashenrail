@@ -76,6 +76,8 @@ public class AshenRail
     // the invisible blocks that sit under a curved piece of track. it has no item: curves are
     // made by linking two tracks with the track item.
     public static final RegistryObject<Block> TRACK_FILLER = BLOCKS.register("track_filler", TrackFillerBlock::new);
+    // the machine that builds train cars
+    public static final RegistryObject<Block> TRAIN_ASSEMBLER = BLOCKS.register("train_assembler", TrainAssemblerBlock::new);
 
     // liquids
     // Oil, which the diesel locomotive runs on: a source of it, and what flows from one. It spreads
@@ -96,6 +98,8 @@ public class AshenRail
     // block entities
     public static final RegistryObject<BlockEntityType<TrackCurveBlockEntity>> TRACK_CURVE_BLOCK_ENTITY = BLOCK_ENTITIES.register("track_curve",
             () -> BlockEntityType.Builder.of(TrackCurveBlockEntity::new, TRACK_FILLER.get()).build(null));
+    public static final RegistryObject<BlockEntityType<TrainAssemblerBlockEntity>> TRAIN_ASSEMBLER_BLOCK_ENTITY = BLOCK_ENTITIES.register("train_assembler",
+            () -> BlockEntityType.Builder.of(TrainAssemblerBlockEntity::new, TRAIN_ASSEMBLER.get()).build(null));
 
     // official items (and block items)
     // The locomotives come in every dye colour, with an item for each. The colour a locomotive
@@ -120,6 +124,8 @@ public class AshenRail
     // (and the other freight cars: "box_car" is the red one, and "tank_car" the black one)
     public static final Map<DyeColor, RegistryObject<Item>> BOX_CAR_ITEMS = inEveryColor("box_car", ModEntities.BOX_CAR, DyeColor.RED);
     public static final Map<DyeColor, RegistryObject<Item>> TANK_CAR_ITEMS = inEveryColor("tank_car", ModEntities.TANK_CAR, DyeColor.BLACK);
+    public static final RegistryObject<Item> TRAIN_ASSEMBLER_ITEM = ITEMS.register("train_assembler",
+            () -> new TrainAssemblerItem(TRAIN_ASSEMBLER.get(), new Item.Properties()));
     // the railroad pole, for uncoupling cars (see RailroadPoleItem)
     public static final RegistryObject<Item> RAILROAD_POLE = ITEMS.register("railroad_pole",
             () -> new RailroadPoleItem(new Item.Properties().stacksTo(1)));
@@ -145,6 +151,12 @@ public class AshenRail
     // one huff of the steam locomotive (see SteamChuff)
     public static final RegistryObject<SoundEvent> STEAM_CHUFF_SOUND = SOUNDS.register("steam_chuff",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "steam_chuff")));
+    // the train assembler at work (see TrainAssemblerBlockEntity). They are heard as far away as
+    // sounds.json says they carry.
+    public static final RegistryObject<SoundEvent> ASSEMBLER_HAMMER_SOUND = SOUNDS.register("assembler_hammer",
+            () -> SoundEvent.createFixedRangeEvent(new ResourceLocation(AshenRail.MODID, "assembler_hammer"), 48.0f));
+    public static final RegistryObject<SoundEvent> ASSEMBLER_STEAM_SOUND = SOUNDS.register("assembler_steam",
+            () -> SoundEvent.createFixedRangeEvent(new ResourceLocation(AshenRail.MODID, "assembler_steam"), 48.0f));
 
     // particles
     // a spark from under a wheel (see WheelSparks). false: like most particles it is only drawn
@@ -161,21 +173,17 @@ public class AshenRail
     // the train menu of the steam locomotive, which holds its fuel
     public static final RegistryObject<MenuType<SteamLocomotiveMenu>> STEAM_LOCOMOTIVE_MENU = MENUS.register("steam_locomotive",
             () -> IForgeMenuType.create(SteamLocomotiveMenu::new));
+    public static final RegistryObject<MenuType<TrainAssemblerMenu>> TRAIN_ASSEMBLER_MENU = MENUS.register("train_assembler",
+            () -> IForgeMenuType.create(TrainAssemblerMenu::new));
 
-    // the mod's own tab in the creative inventory, after the combat tab
+    // The mod's own tab in the creative inventory, after the combat tab. (The items of the cars are
+    // not in it: cars come from the train assembler. A car that is broken still gives its item.)
     public static final RegistryObject<CreativeModeTab> ASHENRAIL_TAB = CREATIVE_MODE_TABS.register("ashenrail_tab", () -> CreativeModeTab.builder()
             .withTabsBefore(CreativeModeTabs.COMBAT)
             .title(Component.translatable("creativetab.ashenrail.ashen_rail"))
             .icon(() -> STEAM_LOCOMOTIVE_ITEM.get().getDefaultInstance())
             .displayItems((parameters, output) -> {
-                for (DyeColor color : DyeColor.values()) output.accept(STEAM_LOCOMOTIVE_ITEMS.get(color).get());
-                for (DyeColor color : DyeColor.values()) output.accept(TENDER_ITEMS.get(color).get());
-                for (DyeColor color : DyeColor.values()) output.accept(ELECTRIC_LOCOMOTIVE_ITEMS.get(color).get());
-                for (DyeColor color : DyeColor.values()) output.accept(DIESEL_LOCOMOTIVE_ITEMS.get(color).get());
-                for (DyeColor color : DyeColor.values()) output.accept(ORE_CAR_ITEMS.get(color).get());
-                for (DyeColor color : DyeColor.values()) output.accept(BOX_CAR_ITEMS.get(color).get());
-                for (DyeColor color : DyeColor.values()) output.accept(TANK_CAR_ITEMS.get(color).get());
-                for (DyeColor color : DyeColor.values()) output.accept(IRON_PASSENGER_CAR_ITEMS.get(color).get());
+                output.accept(TRAIN_ASSEMBLER_ITEM.get());
                 output.accept(RAILROAD_POLE.get());
                 output.accept(OIL_BUCKET.get());
                 for (TrackMaterial material : TrackMaterial.values()) output.accept(TRAIN_TRACK_ITEMS.get(material).get());

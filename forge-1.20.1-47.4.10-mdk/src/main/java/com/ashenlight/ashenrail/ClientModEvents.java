@@ -98,11 +98,12 @@ public class ClientModEvents {
         event.registerReloadListener((ResourceManagerReloadListener) manager -> CargoPile.forgetLooks());
     }
 
-    // what the steam locomotive's menu looks like, and the settings screen, which the Config
+    // what the steam locomotive's and the train assembler's menus look like, and the settings screen, which the Config
     // button of this mod in the game's Mods list opens
     @SubscribeEvent
     public static void clientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> MenuScreens.register(AshenRail.STEAM_LOCOMOTIVE_MENU.get(), SteamLocomotiveScreen::new));
+        event.enqueueWork(() -> MenuScreens.register(AshenRail.TRAIN_ASSEMBLER_MENU.get(), TrainAssemblerScreen::new));
 
         ModList.get().getModContainerById(AshenRail.MODID).ifPresent(mod -> mod.registerExtensionPoint(
                 ConfigScreenHandler.ConfigScreenFactory.class,
@@ -142,5 +143,8 @@ public class ClientModEvents {
 
         // curved track
         event.registerBlockEntityRenderer(AshenRail.TRACK_CURVE_BLOCK_ENTITY.get(), TrackCurveRenderer::new);
+
+        // the plates on the track that a train assembler is linked to
+        event.registerBlockEntityRenderer(AshenRail.TRAIN_ASSEMBLER_BLOCK_ENTITY.get(), HazardPlates::new);
     }
 }

@@ -279,14 +279,14 @@ public class FreightCarBuilder {
     // The hull: a long box. Its sides and its roof are ribbed - a rib every four pixels, two
     // wide and one deep, which leaves a groove as wide as a rib between them.
     static final double HULL_X = 11.0, HULL_END = 31.0, HULL_TOP = 37.0;
-    static final int RIBS = 16;
+    static final int RIBS = 16, RIB_KINDS = 8;
     static final double RIB_EVERY = 4.0, RIB_WIDE = 2.0;
     static final double RAIL_LOW = 15.0, RAIL_HIGH = 35.0;   // where the ribs end, at a rail along the side
 
-    // The doors are in the ends. Each of the two leaves has two rods that lock it, and five bars
+    // The doors are in the ends. Each of the two leaves has two rods that lock it, and three bars
     // across it that hold those.
     static final double[] ROD_X = {-8.5, -3.5, 3.5, 8.5};
-    static final double[] BAR_H = {17.0, 21.0, 25.0, 29.0, 33.0};
+    static final double[] BAR_H = {17.0, 25.0, 33.0};
 
     static void boxCar() {
         bogies();
@@ -311,9 +311,10 @@ public class FreightCarBuilder {
         for (int i = 0; i < RIBS; i++) {
             double z = -HULL_END + i * RIB_EVERY;
             for (int side = -1; side <= 1; side += 2) {
-                sideBox(body, "rib", side, 11.0, RAIL_LOW, z, 12.0, RAIL_HIGH, z + RIB_WIDE);
+                // (there are a few kinds of each, so that the same specks are not on every one)
+                sideBox(body, "rib", side, 11.0, RAIL_LOW, z, 12.0, RAIL_HIGH, z + RIB_WIDE).uvKey += i * 5 % RIB_KINDS;
             }
-            box(body, "roofrib", "roofrib", -10.0, HULL_TOP, z, 10.0, HULL_TOP + 1.0, z + RIB_WIDE);
+            box(body, "roofrib", "roofrib" + i * 5 % RIB_KINDS, -10.0, HULL_TOP, z, 10.0, HULL_TOP + 1.0, z + RIB_WIDE);
         }
 
         for (int end = -1; end <= 1; end += 2) {
@@ -335,10 +336,12 @@ public class FreightCarBuilder {
     static final double TANK_H = 24.0;             // its middle
     static final int TANK_SIZE = 22, TANK_FLAT = 9;   // from one side to the one across, and the width of a side
     static final double TANK_END = 27.0;
-    // Its ends bulge: a smaller plate on each, and one smaller than that.
+    // Its ends bulge: a smaller plate on each, and one smaller than that. (The plates of the two
+    // ends have a patch of the texture each: the side of a plate that is toward the tank is left
+    // out, and that is a different side of the box at each end.)
     static final int[] HEAD_SIZE = {17, 12}, HEAD_FLAT = {7, 5};
     // the iron bands around it: where they are along the tank
-    static final double BAND_Z = 7.0;
+    static final double BAND_Z = 7.0, BAND_THICK = 0.35;
     // the row of rivets round each end
     static final double RIVET_Z = 24.0;
 
@@ -355,6 +358,25 @@ public class FreightCarBuilder {
         }
     }
 
+    // A band around the tank: a flat plate on each of its eight sides, just as wide as it takes for
+    // each two of them to meet at their corner. (Bars like the tank's, grown enough to lie outside
+    // it, would be too wide for that: they stuck out past each other at every corner.)
+    static void band(Part body, String name, double z) {
+        double out = TANK_SIZE / 2.0 + grow(TANK_SIZE, TANK_FLAT) + BAND_THICK;
+        double grow = out * OCTAGON - TANK_FLAT / 2.0;
+        for (int bar = 0; bar < 4; bar++) {
+            Part turned = part(name + (bar + 1), body, 0.0, TANK_H, 0.0, 0.0, bar * 45.0);
+            // (each pair a hair further along than the last, so that the edges of two plates do not
+            // lie in one plane where they overlap, inside the corner)
+            double from = z - 1.0 + 0.02 * bar;
+            for (int across = -1; across <= 1; across += 2) {
+                double near = across * (out - grow) - (across > 0 ? 1.0 : 0.0);
+                box(turned, "band", "band" + bar + (across > 0 ? "_over" : "_under"),
+                        -TANK_FLAT / 2.0, TANK_H + near, from, TANK_FLAT / 2.0, TANK_H + near + 1.0, from + 2.0).inflate = grow;
+            }
+        }
+    }
+
     static void tankCar() {
         bogies();
         Part underframe = part("underframe", null, 0.0, 0.0, 0.0);
@@ -363,10 +385,10 @@ public class FreightCarBuilder {
         octagon(body, "tank", "tank", "tank", TANK_SIZE, TANK_FLAT, grow(TANK_SIZE, TANK_FLAT), -TANK_END, TANK_END);
         for (int end = -1; end <= 1; end += 2) {
             String where = end > 0 ? "front" : "rear";
-            octagon(body, "band_" + where, "band", "band", TANK_SIZE, TANK_FLAT, grow(TANK_SIZE, TANK_FLAT) + 0.35, end * BAND_Z - 1.0, end * BAND_Z + 1.0);
+            band(body, "band_" + where, end * BAND_Z);
             for (int i = 0; i < 2; i++) {
                 double near = TANK_END + i;
-                octagon(body, "head_" + where + (i + 1) + "_", "head", "head" + i, HEAD_SIZE[i], HEAD_FLAT[i], grow(HEAD_SIZE[i], HEAD_FLAT[i]),
+                octagon(body, "head_" + where + (i + 1) + "_", "head", "head_" + where + i + "_", HEAD_SIZE[i], HEAD_FLAT[i], grow(HEAD_SIZE[i], HEAD_FLAT[i]),
                         end > 0 ? near : -near - 1.0, end > 0 ? near + 1.0 : -near);
             }
 
@@ -498,13 +520,20 @@ public class FreightCarBuilder {
         return points[points.length - 1];
     }
 
-    // How light the walls of the box car are at each height, and how much of the sky is mirrored in
-    // them: one bright line along the whole train, at the same height as on the other cars.
-    static final double[] WALL_LIGHT = {13, 0.80, 15, 0.86, 18, 0.96, 19, 1.05, 21, 0.99, 30, 1.00, 37, 1.04};
-    static final double[] WALL_GLOSS = {13, 0.0, 17, 0.0, 18, 0.03, 19, 0.13, 20, 0.05, 22, 0.0};
+    // The box car is a working car, and its paint is not glossy: it is rough iron painted over, like
+    // the ore car's tub. Nothing is mirrored in it, and its walls are only a little darker low down.
+    static final double[] WALL_LIGHT = {13, 0.84, 16, 0.92, 21, 0.97, 30, 1.00, 37, 1.03};
 
-    static int wall(double share, int ih, double white) {
-        return gloss(curve(WALL_LIGHT, ih) * share, curve(WALL_GLOSS, ih) * share + white);
+    static int wall(double share, int ih, int along, int seed) {
+        return rough(curve(WALL_LIGHT, ih) * share, along, ih, seed);
+    }
+
+    // rough paint, this light: specks, and wider stains under them
+    static int rough(double light, int a, int b, int seed) {
+        double speck = noise(a, b, seed) - 0.5;
+        double stain = noise(Math.floorDiv(a, 3), Math.floorDiv(b, 2), seed + 1) - 0.5;
+        double pit = noise(a, b, seed + 2) < 0.05 ? -0.07 : 0.0;
+        return gloss(light + speck * 0.11 + stain * 0.07 + pit, 0.0);
     }
 
     // The same for the tank, by how far up the side of it a place looks: -90 is straight down, 0 is
@@ -557,49 +586,48 @@ public class FreightCarBuilder {
                 if (face == Face.UP) return CLEAR;                       // (on the sill)
                 if (top) {
                     // the grooves of the roof, in the shadow of the ribs
-                    return gloss(Math.floorMod(iz, 4) == 3 ? 0.80 : 0.88, 0.0);
+                    return rough(Math.floorMod(iz, 4) == 3 ? 0.80 : 0.88, iz, ix, 70);
                 }
                 // the grooves of the sides: darkest right beside a rib
-                if (side) return wall(Math.floorMod(iz, 4) == 3 ? 0.76 : 0.84, ih, 0.0);
+                if (side) return wall(Math.floorMod(iz, 4) == 3 ? 0.76 : 0.84, ih, iz, 73);
 
                 // an end: a frame, and in it the two leaves of a door
                 int away = (int) Math.floor(Math.abs(x));
-                if (away >= 10) return wall(0.96, ih, 0.0);
-                if (ih >= 35) return wall(1.00, ih, 0.0);
-                if (ih < 14) return wall(0.90, ih, 0.0);
-                if (away == 0) return wall(ix == 0 ? 0.66 : 0.58, ih, 0.0);             // the gap between the leaves
-                if (ih == 34 || ih == 14 || away == 9) return wall(0.74, ih, 0.0);      // and round them
-                if (away == 1) return wall(1.04, ih, 0.0);
+                if (away >= 10) return wall(0.96, ih, ix, 76);
+                if (ih >= 35) return wall(1.00, ih, ix, 76);
+                if (ih < 14) return wall(0.90, ih, ix, 76);
+                if (away == 0) return wall(ix == 0 ? 0.66 : 0.58, ih, ix, 76);          // the gap between the leaves
+                if (ih == 34 || ih == 14 || away == 9) return wall(0.74, ih, ix, 76);   // and round them
+                if (away == 1) return wall(1.04, ih, ix, 76);
                 // (the shadow under each bar)
-                for (double bar : BAR_H) if (ih == (int) bar - 1) return wall(0.82, ih, 0.0);
-                return wall(0.94, ih, sheen(ix, ih) * 0.6);
+                for (double bar : BAR_H) if (ih == (int) bar - 1) return wall(0.82, ih, ix, 76);
+                return wall(0.94, ih, ix, 76);
             }
 
             case "rib": {
                 if (top || face == Face.UP || inward) return CLEAR;      // (on the rails, and on the wall)
-                if (end) return wall(0.84, ih, 0.0);
-                return wall(Math.floorMod(iz, 4) == 1 ? 1.05 : 0.98, ih, 0.0);
+                if (end) return wall(0.84, ih, iz, 79);
+                return wall(Math.floorMod(iz, 4) == 1 ? 1.04 : 0.98, ih, iz, 79);
             }
 
             case "rail": {
                 if (inward) return CLEAR;
-                if (top || face == Face.UP) return ih < 20 ? (top ? wall(0.90, 15, 0.0) : CLEAR) : (top ? CLEAR : wall(0.70, 35, 0.0));
+                if (top || face == Face.UP) return ih < 20 ? (top ? wall(0.90, 15, iz, 82) : CLEAR) : (top ? CLEAR : wall(0.70, 35, iz, 82));
                 double share = ih == 14 || ih == 36 ? 1.04 : 0.94;
                 // a rivet where every rib ends
-                if (side && Math.floorMod(iz, 4) == 1 && (ih == 13 || ih == 36)) return gloss(1.12, 0.16);
-                return wall(share, ih, side ? sheen(iz, ih) * 0.6 : 0.0);
+                if (side && Math.floorMod(iz, 4) == 1 && (ih == 13 || ih == 36)) return gloss(1.14, 0.08);
+                return wall(share, ih, side ? iz : ix, 82);
             }
 
             case "roofedge": {
                 if (face == Face.UP) return CLEAR;
-                if (top) return gloss(1.04, 0.04 + sheen(iz, ix) * 0.5);
-                return gloss(inward ? 0.80 : 1.06, inward ? 0.0 : 0.05);
+                return rough(top ? 1.05 : (inward ? 0.80 : 1.07), iz, top ? ix : ih, 85);
             }
 
             case "roofrib": {
                 if (face == Face.UP || side) return CLEAR;
-                if (top) return gloss(Math.floorMod(iz, 4) == 1 ? 1.08 : 1.00, 0.05);
-                return gloss(0.86, 0.0);
+                if (top) return rough(Math.floorMod(iz, 4) == 1 ? 1.08 : 1.01, iz, ix, 88);
+                return rough(0.86, iz, ix, 88);
             }
 
             case "rod":

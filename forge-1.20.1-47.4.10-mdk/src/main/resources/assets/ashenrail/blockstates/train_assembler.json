@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": {"model": "ashenrail:block/train_assembler"},
+    "facing=east": {"model": "ashenrail:block/train_assembler", "y": 90},
+    "facing=south": {"model": "ashenrail:block/train_assembler", "y": 180},
+    "facing=west": {"model": "ashenrail:block/train_assembler", "y": 270}
+  }
+}

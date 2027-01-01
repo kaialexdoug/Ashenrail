@@ -2185,9 +2185,9 @@ public class RollingStockBuilder {
     };
 
     // The ore car is not painted at all in Blockbench: it is dark iron all over. Its tub is
-    // what is painted in the other colours - every box of its body that begins this high above
-    // the ground or higher: the walls and the rim. The band under them, the floor and the
-    // running gear stay iron. Gray is its plain colour: the Blockbench texture as it is.
+    // what is painted - every box of its body that begins this high above the ground or higher:
+    // the walls and the rim. The band under them, the floor and the running gear stay iron. Gray
+    // is its plain colour, the one without a name in the files: the same gray as on every other car.
     static final String ORE_PLAIN_COLOUR = "gray";
     static final double TUB_FROM = 14.5;
     // The iron is drawn with a lot of contrast: its rim and ribs are half as bright again as
@@ -2439,6 +2439,16 @@ public class RollingStockBuilder {
             String numbers = vehicle[0].equals("steam_locomotive") ? steamLocomotive(model) : oreCar(model);
             paintNewBoxes(model);
 
+            // (the ore car's bare iron, which each of its colours is painted on)
+            BufferedImage iron = model.texture;
+            boolean[][] tub = null;
+            if (vehicle[0].equals("ore_car")) {
+                tub = tubPixels(model);
+                for (Object[] colour : COLOURS) {
+                    if (colour[0].equals(ORE_PLAIN_COLOUR)) model.texture = repaint(iron, (Integer) colour[1], tub, iron);
+                }
+            }
+
             String parts = partsJava(model, vehicle[3], vehicle[4], vehicle[1], numbers);
             checkJava(model, parts);
 
@@ -2456,8 +2466,7 @@ public class RollingStockBuilder {
                 steamProject = project;
             } else {
                 // the same car with its tub in each of the other colours, and a picture of them all
-                BufferedImage iron = model.texture;
-                boolean[][] tub = tubPixels(model);
+                BufferedImage plain = model.texture;
                 BufferedImage sheet = new BufferedImage(4 * 380, 4 * 280, BufferedImage.TYPE_INT_ARGB);
                 for (int i = 0; i < COLOURS.length; i++) {
                     String name = (String) COLOURS[i][0];
@@ -2467,7 +2476,7 @@ public class RollingStockBuilder {
                     }
                     sheet.getGraphics().drawImage(preview(model, 15.0, 11.0, ORE_PIN, 30.0, true).getSubimage(0, 0, 760, 560),
                             (i % 4) * 380, (i / 4) * 280, 380, 280, null);
-                    model.texture = iron;
+                    model.texture = plain;
                 }
                 ImageIO.write(sheet, "png", out.resolve("ore_car_colours.png").toFile());
             }

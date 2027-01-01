@@ -94,7 +94,7 @@ public class TrainCarItem extends Item {
     // block's own track - where two cross, the one that runs more the way the player is
     // looking. On a block of a curve it is the curve that passes closest to the clicked spot
     // (where curves cross, more than one runs over a block).
-    private static TrackEdge trackAt(TrackGraph graph, Level level, BlockPos pos, Vec3 clicked, Vec3 looking, boolean onTrackBlock) {
+    static TrackEdge trackAt(TrackGraph graph, Level level, BlockPos pos, Vec3 clicked, Vec3 looking, boolean onTrackBlock) {
         TrackEdge best = null;
         double bestScore = -Double.MAX_VALUE;
 
