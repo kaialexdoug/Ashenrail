@@ -135,11 +135,16 @@ public class AshenRail
     public static final Map<TrackMaterial, RegistryObject<Item>> POWERED_TRAIN_TRACK_ITEMS = itemsOf(POWERED_TRAIN_TRACKS, true);
 
     // sounds
-    // the four clacks of a car's wheels over a joint in the rails (see TrainCar.playTrackClack)
+    // the four clacks of a car's wheels over a joint in the rails, closer together the faster the car
+    // is (see TrainCar.playTrackClack)
+    public static final RegistryObject<SoundEvent> TRACK_CLACK_SLOW_SOUND = SOUNDS.register("track_clack_slow",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "track_clack_slow")));
     public static final RegistryObject<SoundEvent> TRACK_CLACK_SOUND = SOUNDS.register("track_clack",
-            () -> SoundEvent.createVariableRangeEvent(
-                    new ResourceLocation(AshenRail.MODID, "track_clack")
-            ));
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "track_clack")));
+    public static final RegistryObject<SoundEvent> TRACK_CLACK_BRISK_SOUND = SOUNDS.register("track_clack_brisk",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "track_clack_brisk")));
+    public static final RegistryObject<SoundEvent> TRACK_CLACK_FAST_SOUND = SOUNDS.register("track_clack_fast",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "track_clack_fast")));
     // a car that is broken
     public static final RegistryObject<SoundEvent> CAR_BREAK_SOUND = SOUNDS.register("car_break",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "car_break")));

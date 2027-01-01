@@ -2065,20 +2065,27 @@ public class TrainCar extends Entity {
         return this.prevWheelRotation;
     }
 
-    // Client: how loud the wheels roll and clack (see RollingSound): fainter while the car is slow, and
-    // not at all while it stands or is off the track.
-    float getRollingVolume() {
-        return this.isLoose() ? 0.0f : (float) Math.min(1.0d, this.getAbsSpeed() / 0.2d);
-    }
+    // Client: the clacks of a rolling car over a joint in the rails, two for each of its bogies. There is
+    // a joint every so many blocks, so they come more often the faster the car is: every three seconds
+    // at 30 km/h. Only how often they come changes with the speed, never how high they sound.
+    //
+    // The cars of a train do not clack all at once but one after the other, each a quarter of the way
+    // to the next joint later than the car in front of it.
+    private static final double JOINT_EVERY = 25.0d;
+    private static final int CARS_IN_TURN = 4;
 
-    // Client: the clacks of a rolling car over a joint in the rails, two for each of its bogies, every so
-    // many ticks. The cars of a train do not clack all at once but one after the other, each this much
-    // later than the car in front of it: by then that one's four clacks are over.
-    private static final int CLACK_EVERY = 60, CLACK_BEHIND = 15;
+    // how many joints the car has come to, and the last one it has clacked over
+    private double joints = 0.0d;
+    private long lastJoint = 0;
 
     private void playTrackClack() {
-        float volume = this.getRollingVolume();
-        if (volume <= 0.0f) return;
+        if (this.speed == 0 || this.isLoose()) return;
+
+        // (whole ticks from one car to the next: a sound can only start on a tick, and the rhythm would
+        // be uneven otherwise)
+        long behind = Math.max(1, Math.round(JOINT_EVERY / this.getAbsSpeed() / CARS_IN_TURN));
+        long every = behind * CARS_IN_TURN;
+        this.joints += 1.0d / every;
 
         // the first car of the train, the way it is going, and how many cars there are before this one
         TrainCar first = this;
@@ -2089,9 +2096,16 @@ public class TrainCar extends Entity {
             first = next;
             ahead++;
         }
-        if (Math.floorMod(first.tickCount - ahead * CLACK_BEHIND, CLACK_EVERY) != 0) return;
+        long joint = Mth.lfloor(first.joints - (double) ahead / CARS_IN_TURN + 1.0e-6d), before = this.lastJoint;
+        this.lastJoint = joint;
+        // (any other step is not a joint: the train has another first car than before)
+        if (joint != before + 1) return;
 
-        this.level().playLocalSound(this.getX(), this.getY(), this.getZ(), TRACK_CLACK_SOUND.get(), SoundSource.NEUTRAL, volume, 1.0f, false);
+        SoundEvent clacks = (every < 39 ? TRACK_CLACK_FAST_SOUND : every < 52 ? TRACK_CLACK_BRISK_SOUND
+                : every < 76 ? TRACK_CLACK_SOUND : TRACK_CLACK_SLOW_SOUND).get();
+        // (fainter while the car is slow)
+        float volume = (float) Math.min(1.0d, this.getAbsSpeed() / 0.2d);
+        this.level().playLocalSound(this.getX(), this.getY(), this.getZ(), clacks, SoundSource.NEUTRAL, volume, 1.0f, false);
     }
 
     // node system integration
@@ -2135,7 +2149,7 @@ public class TrainCar extends Entity {
     }
 
     // the way a car with this yaw points, flat on the ground
-    private static Vec3 forwardFromYaw(float yaw) {
+    static Vec3 forwardFromYaw(float yaw) {
         double yawRad = Math.toRadians(yaw);
         return new Vec3(-Math.sin(yawRad), 0.0d, Math.cos(yawRad));
     }

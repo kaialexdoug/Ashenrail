@@ -7,44 +7,49 @@ import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
-// The wheels of a car rolling over the track, heard for as long as it rolls. Client only.
+// The wheels of a train rolling over the track, heard for as long as it rolls. Client only.
+//
+// A train has one of these, however many cars it has, so a long one is no louder than a single car.
+// It is heard from the part of the train that is nearest to the listener, and is louder the faster
+// the train goes.
 //
 // The clacks over the joints in the rails come on top of this: see TrainCar.playTrackClack.
-//
-// There are four recordings of it (track_roll_1 to 4), and each car plays one of them over and over:
-// the one that the fewest others are playing. The cars of a train all begin to roll at once, and
-// would make the very same noise if they played the same one.
 @Mod.EventBusSubscriber(modid = AshenRail.MODID, value = Dist.CLIENT)
 public final class RollingSound extends AbstractTickableSoundInstance {
-    private static final int RECORDINGS = 4;
+    private static final SoundEvent ROLL = SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "track_roll"));
 
+    // the speed it is at its loudest at, in blocks per tick: that of the fastest locomotive. It gets
+    // evenly softer below that.
+    private static final double LOUDEST_AT = 60.0d * TrainCar.KMH;
     // from how far away it begins, in blocks: a little further than a sound is heard
     private static final double RANGE = 20.0d;
     // how much louder or softer it gets in a tick, at most
     private static final float FADE = 0.05f;
 
-    // what is playing, by the car's id
-    private static final Map<Integer, RollingSound> playing = new HashMap<>();
+    private static final List<RollingSound> playing = new ArrayList<>();
     private static ClientLevel trackedLevel = null;
 
-    private final TrainCar car;
-    private final int recording;
+    // the car that is nearest to the listener, and the train it is in: none once the sound is to end
+    private TrainCar car;
+    private List<TrainCar> train;
     private int age = 0;
 
-    private RollingSound(TrainCar car, int recording) {
-        super(SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "track_roll_" + recording)),
-                SoundSource.NEUTRAL, SoundInstance.createUnseededRandom());
-        this.car = car;
-        this.recording = recording;
+    private RollingSound(List<TrainCar> train) {
+        super(ROLL, SoundSource.NEUTRAL, SoundInstance.createUnseededRandom());
+        this.train = train;
         this.looping = true;
         this.delay = 0;
         this.volume = 0.0f;
@@ -63,38 +68,78 @@ public final class RollingSound extends AbstractTickableSoundInstance {
         if (mc.level == null || mc.isPaused()) return;
 
         // (one that Minecraft dropped, because it had no free sound channel, is started again)
-        playing.values().removeIf(sound -> sound.isStopped() || (++sound.age > 2 && !mc.getSoundManager().isActive(sound)));
+        playing.removeIf(sound -> sound.isStopped() || (++sound.age > 2 && !mc.getSoundManager().isActive(sound)));
 
+        // Every train keeps the sound that one of its cars had. Where two trains have become one, or a
+        // car is gone, a sound is left over: it fades away.
+        List<RollingSound> left = new ArrayList<>(playing);
+        Set<Entity> seen = new HashSet<>();
         for (Entity entity : mc.level.entitiesForRendering()) {
-            if (!(entity instanceof TrainCar car) || !car.isAlive() || car.getRollingVolume() <= 0.0f) continue;
-            if (playing.containsKey(car.getId()) || !inEarshot(mc, car)) continue;
+            if (!(entity instanceof TrainCar car) || !car.isAlive() || seen.contains(car)) continue;
+            List<TrainCar> train = trainOf(car);
+            seen.addAll(train);
+            if (loudness(car) <= 0.0f) continue;
 
-            RollingSound sound = new RollingSound(car, leastPlayed());
-            playing.put(car.getId(), sound);
+            RollingSound sound = null;
+            for (RollingSound one : left) {
+                if (sound == null && train.contains(one.car)) sound = one;
+            }
+            if (sound != null) {
+                left.remove(sound);
+                sound.train = train;
+                continue;
+            }
+
+            sound = new RollingSound(train);
+            if (!sound.inEarshot()) continue;
+            playing.add(sound);
             mc.getSoundManager().play(sound);
         }
+        for (RollingSound sound : left) sound.train = List.of();
     }
 
-    private static int leastPlayed() {
-        int[] players = new int[RECORDINGS + 1];
-        for (RollingSound sound : playing.values()) players[sound.recording]++;
-
-        int least = 1;
-        for (int recording = 2; recording <= RECORDINGS; recording++) {
-            if (players[recording] < players[least]) least = recording;
+    // the cars that are coupled together with this one, as far as they are in sight
+    private static List<TrainCar> trainOf(TrainCar car) {
+        List<TrainCar> train = new ArrayList<>(List.of(car));
+        for (int i = 0; i < train.size(); i++) {
+            for (boolean front : new boolean[] {true, false}) {
+                TrainCar next = train.get(i).getCoupledCar(front);
+                if (next != null && !train.contains(next)) train.add(next);
+            }
         }
-        return least;
+        return train;
     }
 
-    // (a long train would take up many of the sounds the game can play at a time)
-    private static boolean inEarshot(Minecraft mc, TrainCar car) {
-        return mc.gameRenderer.getMainCamera().getPosition().distanceToSqr(car.position()) < RANGE * RANGE;
+    // 0 to 1. A car that is off the track does not roll.
+    private static float loudness(TrainCar car) {
+        return car.isLoose() ? 0.0f : (float) Math.min(1.0d, car.getAbsSpeed() / LOUDEST_AT);
     }
 
+    private static Vec3 listener() {
+        return Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+    }
+
+    // goes to the point of the train that is nearest to the listener
     private void follow() {
-        this.x = this.car.getX();
-        this.y = this.car.getY();
-        this.z = this.car.getZ();
+        Vec3 listener = listener();
+        double nearest = Double.POSITIVE_INFINITY;
+        for (TrainCar one : this.train) {
+            Vec3 along = TrainCar.forwardFromYaw(one.getYRot());
+            double half = one.getCarLength() / 2.0d;
+            Vec3 point = one.position().add(along.scale(Mth.clamp(listener.subtract(one.position()).dot(along), -half, half)));
+
+            double distance = point.distanceToSqr(listener);
+            if (distance >= nearest) continue;
+            nearest = distance;
+            this.car = one;
+            this.x = point.x;
+            this.y = point.y;
+            this.z = point.z;
+        }
+    }
+
+    private boolean inEarshot() {
+        return listener().distanceToSqr(this.x, this.y, this.z) < RANGE * RANGE;
     }
 
     // it starts silent and fades in
@@ -107,7 +152,7 @@ public final class RollingSound extends AbstractTickableSoundInstance {
     public void tick() {
         this.follow();
 
-        float wanted = this.car.isAlive() && inEarshot(Minecraft.getInstance(), this.car) ? this.car.getRollingVolume() : 0.0f;
+        float wanted = !this.train.isEmpty() && this.car.isAlive() && this.inEarshot() ? loudness(this.car) : 0.0f;
         if (this.volume < wanted) this.volume = Math.min(wanted, this.volume + FADE);
         else this.volume = Math.max(wanted, this.volume - FADE);
 

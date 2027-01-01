@@ -1,27 +1,27 @@
 {
+  "track_clack_slow": {
+    "sounds": [
+      "ashenrail:track_clack_slow"
+    ]
+  },
   "track_clack": {
     "sounds": [
       "ashenrail:track_clack"
     ]
   },
-  "track_roll_1": {
+  "track_clack_brisk": {
     "sounds": [
-      "ashenrail:track_roll_1"
+      "ashenrail:track_clack_brisk"
     ]
   },
-  "track_roll_2": {
+  "track_clack_fast": {
     "sounds": [
-      "ashenrail:track_roll_2"
+      "ashenrail:track_clack_fast"
     ]
   },
-  "track_roll_3": {
+  "track_roll": {
     "sounds": [
-      "ashenrail:track_roll_3"
-    ]
-  },
-  "track_roll_4": {
-    "sounds": [
-      "ashenrail:track_roll_4"
+      "ashenrail:track_roll"
     ]
   },
   "car_break": {
