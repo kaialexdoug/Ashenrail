@@ -2,10 +2,12 @@ package com.ashenlight.ashenrail;
 
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 import java.util.Locale;
@@ -19,6 +21,8 @@ import java.util.Locale;
 // It says the speed in the unit that the driver's display does (see ClientConfig.SPEED_UNIT).
 final class SpeedLimitSlider extends AbstractSliderButton {
     private static final Component EXPLANATION = Component.translatable("gui.ashenrail.train_menu.speed_limit.tooltip");
+    private static final ResourceLocation LOOK = new ResourceLocation("textures/gui/slider.png");
+    private static final int HANDLE_WIDTH = 8, WRITING = 0xFFFFFF, WRITING_IDLE = 0xA0A0A0;
     // for how long it shows what was asked for, in milliseconds
     private static final long ASKED_FOR = 1000L;
 
@@ -61,6 +65,16 @@ final class SpeedLimitSlider extends AbstractSliderButton {
         double speed = this.limit() / 3.6d * unit.perMeterPerSecond;
         String says = unit == ClientConfig.SpeedUnit.KILOMETERS_PER_HOUR ? Integer.toString(this.limit()) : String.format(Locale.ROOT, "%.1f", speed);
         this.setMessage(Component.translatable("gui.ashenrail.train_menu.speed_limit", says, unit.label));
+    }
+
+    // As the game draws a slider, only that the handle is as high as the bar: the game's own is always
+    // 20 high, and would hang out below this one.
+    @Override
+    public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+        int handle = this.getX() + (int) (this.value * (this.width - HANDLE_WIDTH));
+        graphics.blitNineSliced(LOOK, this.getX(), this.getY(), this.width, this.height, 20, 4, 200, 20, 0, this.getTextureY());
+        graphics.blitNineSliced(LOOK, handle, this.getY(), HANDLE_WIDTH, this.height, 20, 4, 200, 20, 0, this.getHandleTextureY());
+        this.renderScrollingString(graphics, Minecraft.getInstance().font, 2, 0xFF000000 | (this.active ? WRITING : WRITING_IDLE));
     }
 
     @Override
