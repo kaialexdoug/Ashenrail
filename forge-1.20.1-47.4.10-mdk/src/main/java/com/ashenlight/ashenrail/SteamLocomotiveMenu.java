@@ -16,7 +16,7 @@ import net.minecraft.world.item.ItemStack;
 public class SteamLocomotiveMenu extends AbstractContainerMenu {
     // where the places are on the panel (its picture is made to fit: model_tools/SteamMenuTexture.java)
     public static final int FUEL_X = 18, FUEL_Y = 94;
-    private static final int INVENTORY_X = 8, INVENTORY_Y = 140, HOTBAR_Y = 198;
+    private static final int INVENTORY_X = 8, INVENTORY_Y = 158, HOTBAR_Y = 216;
 
     private static final int FUEL_SLOT = 0;
     private static final int INVENTORY_START = 1;
@@ -70,6 +70,13 @@ public class SteamLocomotiveMenu extends AbstractContainerMenu {
     @Override
     public boolean stillValid(Player player) {
         return this.locomotive != null && this.locomotive.isAlive() && player.getVehicle() == this.locomotive;
+    }
+
+    // a click on the boiler (see TankGauge.click)
+    @Override
+    public boolean clickMenuButton(Player player, int button) {
+        this.setCarried(this.locomotive.pour(player, this.getCarried()));
+        return true;
     }
 
     // A click with shift held: fuel goes to its place and back, anything else between the

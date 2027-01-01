@@ -49,13 +49,19 @@ public class SteamLocomotiveScreen extends AbstractContainerScreen<SteamLocomoti
     // the buttons, one under the other
     private static final int BUTTON_X = 8, BUTTON_Y = 30, BUTTON_WIDTH = 96, BUTTON_HEIGHT = 16, BUTTON_STEP = 18;
 
+    // the slider for the speed limit, across the panel
+    private static final int LIMIT_Y = 128, LIMIT_WIDTH = 160;
+    // the title has the room beside the tank
+    private static final int TITLE_WIDTH = 100;
+
     private DecoupleButton front, back;
+    private SpeedLimitSlider limit;
     private MenuSwitch lights;
 
     public SteamLocomotiveScreen(SteamLocomotiveMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
         this.imageWidth = 176;
-        this.imageHeight = 222;
+        this.imageHeight = 240;
         this.inventoryLabelY = this.imageHeight - 94;
     }
 
@@ -72,9 +78,11 @@ public class SteamLocomotiveScreen extends AbstractContainerScreen<SteamLocomoti
         this.addRenderableWidget(this.back.makeButton(x, y + BUTTON_STEP, BUTTON_WIDTH, BUTTON_HEIGHT));
 
         // (there are no lights in this locomotive: this switch is for the other cars)
-        this.lights = new MenuSwitch.Lights(locomotive, Component.translatable("gui.ashenrail.train_menu.lights"), true);
+        this.lights = new MenuSwitch.Lights(locomotive, Component.translatable("gui.ashenrail.train_menu.lights.all"), true);
         this.addRenderableWidget(this.lights.makeButton(x, y + 2 * BUTTON_STEP, BUTTON_WIDTH, BUTTON_HEIGHT));
         this.showLights();
+
+        this.limit = this.addRenderableWidget(new SpeedLimitSlider(locomotive, x, this.topPos + LIMIT_Y, LIMIT_WIDTH, BUTTON_HEIGHT));
     }
 
     private void showLights() {
@@ -95,6 +103,7 @@ public class SteamLocomotiveScreen extends AbstractContainerScreen<SteamLocomoti
             this.back.refresh();
             this.lights.refresh();
             this.showLights();
+            this.limit.refresh();
         }
         super.render(graphics, mouseX, mouseY, partialTicks);
         this.renderTooltip(graphics, mouseX, mouseY);
@@ -131,7 +140,8 @@ public class SteamLocomotiveScreen extends AbstractContainerScreen<SteamLocomoti
 
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-        super.renderLabels(graphics, mouseX, mouseY);
+        FittedText.draw(graphics, this.font, this.title, this.titleLabelX, this.titleLabelY, TITLE_WIDTH, false, WRITING);
+        graphics.drawString(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, WRITING, false);
 
         SteamLocomotive locomotive = this.menu.getLocomotive();
         if (locomotive == null) return;
@@ -152,12 +162,14 @@ public class SteamLocomotiveScreen extends AbstractContainerScreen<SteamLocomoti
     protected void renderTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
         super.renderTooltip(graphics, mouseX, mouseY);
         SteamLocomotive locomotive = this.menu.getLocomotive();
-        if (locomotive == null || !this.menu.getCarried().isEmpty()) return;
+        // (with something on the pointer, only the tank still says how much is in it)
+        boolean overTank = this.isHovering(TANK_X, TANK_Y, TankGauge.WIDTH, TankGauge.HEIGHT, mouseX, mouseY);
+        if (locomotive == null || !this.menu.getCarried().isEmpty() && !overTank) return;
 
         if (this.isHovering(LIGHT_X, LIGHT_Y, 90, LIGHT, mouseX, mouseY)) {
             Component says = locomotive.isSupplied() ? Component.translatable("gui.ashenrail.train_menu.using_fuel.tooltip") : locomotive.getNoPowerMessage();
             graphics.renderTooltip(this.font, this.font.split(says, 170), mouseX, mouseY);
-        } else if (this.isHovering(TANK_X, TANK_Y, TankGauge.WIDTH, TankGauge.HEIGHT, mouseX, mouseY)) {
+        } else if (overTank) {
             graphics.renderComponentTooltip(this.font, TankGauge.amount("gui.ashenrail.train_menu.water", locomotive.getWater(),
                     SteamLocomotive.MAX_WATER, SteamLocomotive.UNITS_IN_BUCKET), mouseX, mouseY);
         } else if (this.isHovering(FLAME_X, FLAME_Y, FLAME_SIZE, FLAME_SIZE, mouseX, mouseY)) {
@@ -172,6 +184,24 @@ public class SteamLocomotiveScreen extends AbstractContainerScreen<SteamLocomoti
             }
             graphics.renderComponentTooltip(this.font, lines, mouseX, mouseY);
         }
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double movedX, double movedY) {
+        return this.limit != null && this.limit.pull(mouseX, mouseY, button, movedX, movedY)
+                || super.mouseDragged(mouseX, mouseY, button, movedX, movedY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (this.limit != null) this.limit.letGo();
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        return this.isHovering(TANK_X, TANK_Y, TankGauge.WIDTH, TankGauge.HEIGHT, mouseX, mouseY) && TankGauge.click(this.menu, button)
+                || super.mouseClicked(mouseX, mouseY, button);
     }
 
     // the key that opened the menu closes it again

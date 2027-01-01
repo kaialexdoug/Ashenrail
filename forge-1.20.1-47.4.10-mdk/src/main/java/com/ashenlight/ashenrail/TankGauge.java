@@ -3,19 +3,21 @@ package com.ashenlight.ashenrail;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.InventoryMenu;
 
 import java.util.List;
 import java.util.Locale;
 
 // The tank in the train menus of the steam and the diesel locomotive: as much of a liquid as there
-// is, and lines to measure it by, one for every bucket, and a short one between. Its back is part of
-// the picture of the panel, and its rim, with the lines, is beside the panel on the same picture
-// (model_tools/SteamMenuTexture.java makes both). Client only.
+// is, and lines to measure it by, one for every bucket, and a short one between. A right click on it
+// with a full bucket on the pointer empties that into it. Its back and its rim, with the lines, are
+// on the picture of the panel (model_tools/SteamMenuTexture.java makes it). Client only.
 final class TankGauge {
     static final int WIDTH = 56, HEIGHT = 70;
     private static final int RIM_U = 176, RIM_V = 0;
@@ -46,6 +48,15 @@ final class TankGauge {
         }
         graphics.disableScissor();
         graphics.fill(x, y, x + width, y + 1, surface);
+    }
+
+    // A mouse button that was pressed on the tank. A right click with something on the pointer asks the
+    // server to pour that in: see TrainCar.pour, which looks at what it is and whether there is room.
+    static boolean click(AbstractContainerMenu menu, int button) {
+        MultiPlayerGameMode game = Minecraft.getInstance().gameMode;
+        if (button != 1 || menu.getCarried().isEmpty() || game == null) return false;
+        game.handleInventoryButtonClick(menu.containerId, 0);
+        return true;
     }
 
     // what is written beside the pointer over it: how much there is, in units and in buckets. `name`

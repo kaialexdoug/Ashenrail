@@ -111,6 +111,13 @@ public class DieselLocoBuilder {
         return b;
     }
 
+    // the same on one side of the car (1: where x is above zero) or the other (-1), or at one end:
+    // `near` and `far` are how far its two faces are from the middle
+    static Box sideBox(Part part, String material, int side, double near, double h0, double z0, double far, double h1, double z1) {
+        return box(part, material, material + (side > 0 ? "_right" : "_left"),
+                side > 0 ? near : -far, h0, z0, side > 0 ? far : -near, h1, z1);
+    }
+
     // A wheel is four flat bars, 8 long and 3 wide, crossed like an asterisk, which makes an
     // octagon. Bars of exactly that size leave a notch at each corner of the octagon, because a
     // bar 8 long would have to be 3.31 wide to reach its neighbours. Growing every bar by the
@@ -156,6 +163,19 @@ public class DieselLocoBuilder {
     static final double AXLE_SPREAD = 6.0;   // from the pin to each of the bogie's axles
     static final int AXLE_COUNT = 4;
 
+    // A bogie has its frame outside the wheels: an iron casting with a box on the end of
+    // each axle, and a nest of springs in the middle. X is iron, the two kinds of S the springs,
+    // and a dot a hole that the wheels are seen through.
+    static final String[] SIDEFRAME = {
+            "....XXXXXXXX....",
+            "..XXXXXXXXXXXX..",
+            "XXXX.sSsSsS.XXXX",
+            "XXXX.sSsSsS.XXXX",
+            "XXXX.sSsSsS.XXXX",
+            ".XX.XXXXXXXX.XX.",
+    };
+    static final double SIDEFRAME_TOP = 10.5;
+
     // The body stands on the floor. From the front: a low nose, the cab, and behind the cab the
     // hood over the engine. The hood is as high as the cab but narrower, which leaves a walkway
     // along each side of it.
@@ -200,19 +220,22 @@ public class DieselLocoBuilder {
             double pin = end * BOGIE_Z;
             Part bogie = part(end > 0 ? "bogie_front" : "bogie_rear", null, 0.0, WHEEL_H, pin);
 
-            // the frame between the wheels, and a bar outside them from one axle to the other
+            // the frame between the wheels, and the casting outside them (see SIDEFRAME)
             box(bogie, "bogie", "bogie", -5.0, 5.0, pin - 11.0, 5.0, 10.0, pin + 11.0);
             for (int side = -1; side <= 1; side += 2) {
-                box(bogie, "sideframe", "sideframe",
-                        side > 0 ? 8.0 : -9.0, WHEEL_H - 1.0, pin - 8.0,
-                        side > 0 ? 9.0 : -8.0, WHEEL_H + 1.0, pin + 8.0).inflate = -0.02;
+                // (a little clear of the wheels and of the ends of the axles)
+                sideBox(bogie, "sideframe", side, 8.3, SIDEFRAME_TOP - 6.0, pin - 8.0, 9.3, SIDEFRAME_TOP, pin + 8.0);
+                for (int which = -1; which <= 1; which += 2) {
+                    double z = pin + which * AXLE_SPREAD;
+                    sideBox(bogie, "axlebox", side, 9.3, WHEEL_H - 1.0, z - 1.0, 10.3, WHEEL_H + 1.0, z + 1.0);
+                }
             }
 
             for (int which = 1; which >= -1; which -= 2) {
                 double z = pin + which * AXLE_SPREAD;
                 String name = "axle" + axleNumber++;
                 Part axle = part(name, bogie, 0.0, WHEEL_H, z);
-                box(axle, "axle", "axle", -8.0, WHEEL_H - 1.0, z - 1.0, 8.0, WHEEL_H + 1.0, z + 1.0);
+                box(axle, "axle", "axle", -8.0, WHEEL_H - 1.0, z - 1.0, 8.0, WHEEL_H + 1.0, z + 1.0).inflate = -0.05;
 
                 // a wheel is four flat bars crossed like an asterisk, which makes an octagon
                 // (see WHEEL_GROW)
@@ -366,7 +389,10 @@ public class DieselLocoBuilder {
     // lightest first
     static final int[] IRON = {0xD0D3D6, 0xB4B8BC, 0x9A9EA3, 0x7F8388, 0x62666B};   // minecart / iron
     static final int[] STONE = {0x9B9B9B, 0x868686, 0x747474, 0x626262, 0x4E4E4E};  // piston sides
-    static final int[] DARK = {0x6A6D72, 0x53565B, 0x414347, 0x323437, 0x232528};   // undercarriage
+    static final int[] DARK = {0x6A6D72, 0x53565B, 0x414347, 0x323437, 0x232528};   // dark iron
+    // The underside - the bogies with their wheels, the frame, and what hangs under it - is the
+    // ore car's iron: brown, rough, and nearly black. (RollingStockBuilder.java has the same shades.)
+    static final int[] GRIME = {0x686060, 0x5A5152, 0x4A4142, 0x3E3637, 0x342D2D, 0x292424};
     static final int[] OAK = {0xC8A265, 0xB8945F, 0xA6844F, 0x8F7040, 0x6E5530};    // piston top
     static final int[] FLOOR = {0x94753F, 0x856838, 0x735A30, 0x5C4726};          // planks in the shade
     static final int[] SEAT_TOP = OAK, SEAT_FRAME = FLOOR;   // the stool: a wooden one
@@ -436,6 +462,35 @@ public class DieselLocoBuilder {
         return solid(palette[index]);
     }
 
+    // One pixel of the underside's iron: this shade, and here and there a speck that is a shade
+    // lighter or darker.
+    static int grime(int level, int a, int b, int seed) {
+        double roll = noise(a, b, seed);
+        return grain(level + (roll < 0.14 ? -1 : (roll > 0.84 ? 1 : 0)), a, b, seed);
+    }
+
+    // The same without the specks, only with the fine grain that is on every pixel: for a casting.
+    static int grain(int level, int a, int b, int seed) {
+        int rgb = GRIME[Math.max(0, Math.min(GRIME.length - 1, level))];
+        int grain = (int) Math.round((noise(a, b, seed + 500) - 0.5) * 8.0);
+        int colour = 0;
+        for (int shift = 16; shift >= 0; shift -= 8) {
+            colour = (colour << 8) | Math.max(0, Math.min(255, ((rgb >> shift) & 255) + grain));
+        }
+        return solid(colour);
+    }
+
+    // A beam of riveted plate, like the band round the ore car's tub: a lip along its top edge,
+    // rivets under that, and a strap over each joint between two plates. `row` counts down from
+    // the top of it, and `rows` is how high it is.
+    static int plate(int along, int row, int rows, int seed) {
+        boolean rivet = Math.floorMod(along, 4) == 1, strap = Math.floorMod(along, 8) == 3;
+        if (row == 0) return grime(rivet && rows < 3 ? 0 : 1, along, row, seed);
+        if (row == 1 && rivet && rows > 2) return solid(GRIME[0]);
+        if (row == rows - 1) return grime(strap ? 3 : 4, along, row, seed);
+        return grime(strap ? 2 : 3, along, row, seed);
+    }
+
     static boolean between(double value, double low, double high) {
         return value >= low && value < high;
     }
@@ -446,7 +501,7 @@ public class DieselLocoBuilder {
     // one pixel of a warning stripe
     static int hazard(boolean yellow, int a, int b, int seed) {
         double roll = noise(a, b, seed);
-        if (!yellow) return solid(roll < 0.12 ? DARK[3] : DARK[4]);
+        if (!yellow) return solid(GRIME[roll < 0.20 ? 4 : 5]);
         return solid(HAZARD[roll < 0.15 ? 2 : (roll > 0.85 ? 0 : 1)]);
     }
 
@@ -662,6 +717,8 @@ public class DieselLocoBuilder {
         boolean side = face == Face.EAST || face == Face.WEST;
         boolean end = face == Face.NORTH || face == Face.SOUTH;
         boolean top = face == Face.DOWN;
+        // whether the face looks toward the middle of the car, across it
+        boolean inward = (face == Face.EAST && x < 0.0) || (face == Face.WEST && x > 0.0);
 
         switch (material) {
             case "hood": {
@@ -736,14 +793,14 @@ public class DieselLocoBuilder {
                     if (Math.abs(x) >= HOOD_X && z < BULKHEAD) return calm(DARK, Math.floorMod(ix + iz, 2) == 0 ? 0 : 2, ix, iz, 15);
                     return calm(DARK, 1, ix, iz, 15);
                 }
-                if (face == Face.UP) return shade(DARK, 4, ix, iz, 15);
-                if (end) return shade(DARK, 3, ix, ih, 16);                      // behind the beams
+                if (face == Face.UP) return grime(5, ix, iz, 15);
+                if (end) return grime(4, ix, ih, 16);                            // behind the beams
                 // the sill: warning stripes, leaning the same way on both sides
                 return hazard(Math.floorMod(iz + ih, 6) < 3, iz, ih, 17);
             }
 
             case "beam": {
-                if (!end) return shade(DARK, 3, ix, top ? iz : ih, 33);
+                if (!end) return grime(4, ix, top ? iz : ih, 33);
                 // warning stripes again, meeting in a "V" in the middle
                 return hazard(Math.floorMod((int) Math.floor(Math.abs(x)) - ih, 6) < 3, ix, ih, 34);
             }
@@ -829,13 +886,13 @@ public class DieselLocoBuilder {
             }
 
             case "tank": {
-                if (top || face == Face.UP) return shade(DARK, 4, ix, iz, 30);
+                if (top || face == Face.UP) return grime(5, ix, iz, 30);
                 int ia = side ? iz : ix;
-                if (ih == 10 || ih == 5) return shade(DARK, 4, ia, ih, 31);     // it is round: darker along its top and bottom
-                if (side && (ia == -4 || ia == 3)) return solid(DARK[4]);       // the straps it hangs in
-                if (side && ia == 0 && ih == 9) return solid(IRON[1]);          // filler cap
-                if (side && ia == -2 && between(h, 6.0, 9.0)) return solid(ih == 6 ? LAMP[2] : IRON[4]);   // sight glass
-                return shade(DARK, ih >= 8 ? 1 : 2, ia, ih, 32);
+                if (ih == 10 || ih == 5) return grime(5, ia, ih, 31);           // it is round: darker along its top and bottom
+                if (side && (ia == -4 || ia == 3)) return solid(GRIME[5]);      // the straps it hangs in
+                if (side && ia == 0 && ih == 9) return solid(GRIME[0]);         // filler cap
+                if (side && ia == -2 && between(h, 6.0, 9.0)) return solid(ih == 6 ? LAMP[2] : GRIME[0]);   // sight glass
+                return grime(ih >= 8 ? 2 : 3, ia, ih, 32);
             }
 
             case "desk": {
@@ -904,30 +961,43 @@ public class DieselLocoBuilder {
             }
 
             case "bogie": {
-                if (top || face == Face.UP) return shade(DARK, 4, ix, iz, 27);
+                if (top || face == Face.UP) return grime(5, ix, iz, 27);
                 int ia = side ? iz : ix;
-                if (ih == 9) return shade(DARK, 1, ia, ih, 28);
-                return shade(DARK, ih == 5 ? 4 : 3, ia, ih, 29);
+                if (ih == 9) return grime(2, ia, ih, 28);
+                return grime(ih == 5 ? 5 : 4, ia, ih, 29);
             }
 
             case "sideframe": {
-                if (!side) return shade(DARK, 3, ix, top ? iz : ih, 56);
-                // bolts where the bar sits on the two axles
-                double fromPin = Math.abs(Math.abs(z) - BOGIE_Z);
-                if (between(fromPin, AXLE_SPREAD - 1.0, AXLE_SPREAD + 1.0)) return solid(IRON[between(h, WHEEL_H, WHEEL_H + 1.0) ? 0 : 2]);
-                return shade(DARK, between(h, WHEEL_H, WHEEL_H + 1.0) ? 0 : 2, iz, ih, 57);
+                if (top || face == Face.UP || end) {
+                    // (its edge is only there where the frame reaches it)
+                    String row = SIDEFRAME[top ? 0 : (face == Face.UP ? 5 : Math.min(5, (int) Math.floor(SIDEFRAME_TOP - h)))];
+                    char c = row.charAt(end ? 0 : (int) Math.floor(z - Math.signum(z) * BOGIE_Z + 8.0));
+                    return c == '.' ? CLEAR : grain(top ? 0 : 3, ix, top || face == Face.UP ? iz : ih, 56);
+                }
+                int row = Math.min(5, (int) Math.floor(SIDEFRAME_TOP - h));
+                char c = SIDEFRAME[row].charAt((int) Math.floor(z - Math.signum(z) * BOGIE_Z + 8.0));
+                if (c == '.') return CLEAR;
+                if (c == 's') return solid(GRIME[0]);
+                if (c == 'S') return solid(GRIME[5]);
+                if (inward) return grain(4, iz, row, 57);
+                return grain(row == 0 ? 0 : (row == 5 ? 2 : 1), iz, row, 57);
             }
+
+            case "axlebox":
+                if (inward) return CLEAR;
+                if (!side) return grain(top ? 0 : 3, ix, top || face == Face.UP ? iz : ih, 58);
+                return solid(GRIME[h > WHEEL_H ? 0 : 4]);
 
             case "buffer": {
                 // the plate you would bump into: a rim round a brighter middle, on both of its
                 // faces (which of the two is the outer one depends on the end it is at)
-                if (!end) return solid(IRON[4]);
+                if (!end) return solid(GRIME[3]);
                 boolean middle = Math.abs(Math.abs(x) - BUFFER_X) < 0.5 && Math.abs(h - BUFFER_H) < 0.5;
-                return solid(IRON[middle ? 1 : 3]);
+                return solid(GRIME[middle ? 0 : 1]);
             }
 
             case "bufferstalk":
-                return shade(DARK, 2, side ? iz : ix, top ? iz : ih, 38);
+                return grime(3, side ? iz : ix, top ? iz : ih, 38);
 
             case "tail":
                 // like a marker lamp: brighter in its upper half
@@ -946,8 +1016,8 @@ public class DieselLocoBuilder {
 
             case "pocket":
                 // the box under the buffer beam that the coupler comes out of
-                if (end) return shade(DARK, ih == 9 ? 1 : 3, ix, ih, 39);
-                return shade(DARK, top ? 2 : 4, side ? iz : ix, top ? iz : ih, 39);
+                if (end) return grime(ih == 9 ? 1 : 4, ix, ih, 39);
+                return grime(side ? 3 : (top ? 3 : 5), side ? iz : ix, top ? iz : ih, 39);
 
             case "bulb":
                 if (!end) return solid(LAMP[2]);
@@ -955,14 +1025,14 @@ public class DieselLocoBuilder {
 
             case "axle":
                 // the ends poke through the wheels as hub caps
-                if (side) return solid(IRON[1]);
-                return shade(DARK, 3, (int) Math.floor(lx), (int) Math.floor(lz), 42);
+                if (side) return solid(GRIME[1]);
+                return grime(4, (int) Math.floor(lx), (int) Math.floor(lz), 42);
 
             case "flange": {
                 // one strip of a flange: only its two ends are there. The four strips of a
                 // flange lie in one plane, on top of each other, so they are one flat colour:
                 // whichever of them the game draws, the pixel is the same.
-                return side && Math.abs(ly) >= WHEEL_RADIUS - 1.0 ? solid(IRON[3]) : CLEAR;
+                return side && Math.abs(ly) >= WHEEL_RADIUS - 1.0 ? solid(GRIME[3]) : CLEAR;
             }
 
             case "web0":
@@ -973,18 +1043,18 @@ public class DieselLocoBuilder {
                 // faces in the same place, and the grit goes by where the pixel is on the
                 // strip, so both come out the same.
                 if (!side) return CLEAR;
-                return shade(DARK, 2, (int) Math.floor(ly), (int) Math.floor(lz), 60 + (material.charAt(3) - '0'));
+                return grime(5, (int) Math.floor(ly), (int) Math.floor(lz), 60 + (material.charAt(3) - '0'));
 
             case "wheel": {
                 if (side) {
-                    // the flat faces of the wheel. the outer one is the bright rim, all over:
+                    // the flat faces of the wheel. the outer one is the rim, all over:
                     // the dark web in the middle of it is a flat octagon of its own (see
                     // WEB_SIZE). the inner one, behind the flange, is dark.
-                    return solid(Math.abs(x) > 6.5 ? IRON[2] : DARK[2]);
+                    return solid(GRIME[Math.abs(x) > 6.5 ? 3 : 4]);
                 }
                 // the tread that runs on the rail, with a slight grit
-                if (end) return solid(IRON[2]);
-                return shade(IRON, Math.abs(lz) < 0.5 ? 1 : 2, (int) Math.floor(lx), (int) Math.floor(lz), 64);
+                if (end) return solid(GRIME[2]);
+                return grime(Math.abs(lz) < 0.5 ? 1 : 2, (int) Math.floor(lx), (int) Math.floor(lz), 64);
             }
 
             default:
