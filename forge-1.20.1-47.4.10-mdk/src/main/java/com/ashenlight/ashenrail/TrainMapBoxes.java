@@ -84,6 +84,24 @@ public class TrainMapBoxes {
         return boxes != null && !boxes.isEmpty();
     }
 
+    // What the train is called that has a car at this place, or null if none is there or it has no name.
+    // `widest`: a box is drawn at least this wide, in blocks.
+    public static String trainAt(ResourceKey<Level> dimension, double x, double z, double widest) {
+        if (!any(dimension)) return null;
+
+        Minecraft mc = Minecraft.getInstance();
+        Level level = mc.level != null && mc.level.dimension() == dimension ? mc.level : null;
+        for (Box box : BOXES.get(dimension.location()).values()) {
+            if (box.car.train().isEmpty()) continue;
+            float[] place = box.place(level, mc.getFrameTime());
+            double yaw = Math.toRadians(place[2]), noseX = -Math.sin(yaw), noseZ = Math.cos(yaw);
+            double dx = x - place[0], dz = z - place[1];
+            if (Math.abs(dx * noseX + dz * noseZ) <= Math.max(box.car.length(), widest) / 2.0d
+                    && Math.abs(dx * noseZ - dz * noseX) <= Math.max(box.car.width(), widest) / 2.0d) return box.car.train();
+        }
+        return null;
+    }
+
     // ---- drawing -------------------------------------------------------------------------------
 
     private static final int BLACK = 0xFF000000;

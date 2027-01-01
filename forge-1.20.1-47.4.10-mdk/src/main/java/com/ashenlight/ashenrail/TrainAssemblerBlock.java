@@ -96,11 +96,12 @@ public class TrainAssemblerBlock extends HorizontalDirectionalBlock implements E
         return (ticking, pos, at, blockEntity) -> ((TrainAssemblerBlockEntity) blockEntity).serverTick();
     }
 
-    // the track that the item was linked to is the block's from now on
+    // The track that the item was linked to is the block's from now on. (A client that places it knows
+    // the track as well, and does not wait to be told: see HazardPlates.)
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
-        if (!level.isClientSide && level.getBlockEntity(pos) instanceof TrainAssemblerBlockEntity assembler) {
+        if (level.getBlockEntity(pos) instanceof TrainAssemblerBlockEntity assembler) {
             assembler.setTrack(TrainAssemblerItem.link(stack, level));
         }
     }
@@ -108,7 +109,7 @@ public class TrainAssemblerBlock extends HorizontalDirectionalBlock implements E
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (player instanceof ServerPlayer opener && level.getBlockEntity(pos) instanceof TrainAssemblerBlockEntity assembler) {
-            NetworkHooks.openScreen(opener, assembler);
+            NetworkHooks.openScreen(opener, assembler, buffer -> assembler.look().write(buffer));
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }

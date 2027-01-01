@@ -31,9 +31,10 @@ public record AssemblyTrack(Vec3 middle, Vec3 heading, List<Vec3> points) {
 
     // the track may have moved this little and still be the same one
     private static final double NEAR = 0.3d;
-    // a car on the track covers the plates if it reaches this far over them (less than that, and the
-    // new car is put against its coupler)
-    private static final double COVERED = 0.5d;
+    // A car on the track counts as standing on the plates if its end is nearer to them than this. (Two cars
+    // are this far apart when they are coupled: see TrainCar.COUPLER_GAP. So there is room for a car on the
+    // plates whenever none stands on them.)
+    private static final double BESIDE = TrainCar.COUPLER_GAP - 0.01d;
     // one that lies there derailed is in the way already when it is this near to the middle of the
     // track: it is where the side of the new car would be
     private static final double HALF_CAR = 0.65d;
@@ -94,20 +95,33 @@ public record AssemblyTrack(Vec3 middle, Vec3 heading, List<Vec3> points) {
                 && level.isLoaded(BlockPos.containing(this.points.get(this.points.size() - 1)));
     }
 
-    // whether a car stands on it (on its wheels or not)
-    public boolean isOccupied(Level level) {
+    // the cars that stand on it (on their wheels or not)
+    public List<TrainCar> carsOn(Level level) {
+        List<TrainCar> cars = new ArrayList<>();
         for (TrainCar car : level.getEntitiesOfClass(TrainCar.class, this.bounds().inflate(4.0d, 1.5d, 4.0d))) {
             double yaw = Math.toRadians(car.getYRot());
             double noseX = -Math.sin(yaw), noseZ = Math.cos(yaw);
-            double halfLength = car.getCarLength() / 2.0d + (car.isDerailed() ? HALF_CAR : -COVERED);
+            double halfLength = car.getCarLength() / 2.0d + (car.isDerailed() ? HALF_CAR : BESIDE);
             double halfWidth = car.getCarWidth() / 2.0d + (car.isDerailed() ? HALF_CAR : 0.0d);
 
             for (Vec3 point : this.points) {
                 double x = point.x - car.getX(), z = point.z - car.getZ();
-                if (Math.abs(x * noseX + z * noseZ) < halfLength && Math.abs(x * noseZ - z * noseX) < halfWidth) return true;
+                if (Math.abs(x * noseX + z * noseZ) < halfLength && Math.abs(x * noseZ - z * noseX) < halfWidth) {
+                    cars.add(car);
+                    break;
+                }
             }
         }
-        return false;
+        return cars;
+    }
+
+    // the way the arrows point, at the spot on it that is nearest to a place
+    public Vec3 headingNear(Vec3 place) {
+        int nearest = 0;
+        for (int i = 1; i < this.points.size(); i++) {
+            if (this.points.get(i).distanceToSqr(place) < this.points.get(nearest).distanceToSqr(place)) nearest = i;
+        }
+        return this.points.get(Math.min(this.points.size() - 1, nearest + 1)).subtract(this.points.get(Math.max(0, nearest - 1))).normalize();
     }
 
     public AABB bounds() {

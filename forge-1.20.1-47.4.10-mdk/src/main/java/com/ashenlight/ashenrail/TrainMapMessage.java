@@ -15,7 +15,8 @@ public class TrainMapMessage {
     //   x, z, yaw     - where it is, in blocks, and which way its nose points, in degrees
     //   length, width - how big it is, in blocks
     //   color         - the number of its dye colour (-1: it has none)
-    public record Car(UUID id, int entity, float x, float z, float yaw, float length, float width, byte color) {}
+    //   train         - what its train is called (empty: it has no name)
+    public record Car(UUID id, int entity, float x, float z, float yaw, float length, float width, byte color, String train) {}
 
     public final ResourceLocation dimension;
     // true if these are all the cars there are: whatever else was known of is gone
@@ -45,6 +46,7 @@ public class TrainMapMessage {
             to.writeFloat(car.length());
             to.writeFloat(car.width());
             to.writeByte(car.color());
+            to.writeUtf(car.train(), TrainCar.NAME_LENGTH);
         });
         buffer.writeCollection(this.gone, FriendlyByteBuf::writeUUID);
     }
@@ -53,7 +55,7 @@ public class TrainMapMessage {
         ResourceLocation dimension = buffer.readResourceLocation();
         boolean all = buffer.readBoolean();
         List<Car> cars = buffer.readCollection(ArrayList::new, from -> new Car(from.readUUID(), from.readVarInt() - 1,
-                from.readFloat(), from.readFloat(), from.readFloat(), from.readFloat(), from.readFloat(), from.readByte()));
+                from.readFloat(), from.readFloat(), from.readFloat(), from.readFloat(), from.readFloat(), from.readByte(), from.readUtf(TrainCar.NAME_LENGTH)));
         List<UUID> gone = buffer.readCollection(ArrayList::new, FriendlyByteBuf::readUUID);
         return new TrainMapMessage(dimension, all, cars, gone);
     }

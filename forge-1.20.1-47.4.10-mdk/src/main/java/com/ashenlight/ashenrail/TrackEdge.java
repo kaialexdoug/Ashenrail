@@ -11,6 +11,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // One piece of track a car can ride along, from node A to node B. It is either a straight run
@@ -295,5 +296,9 @@ public class TrackEdge {
 
     public void removeTrainCar(TrainCar car) {
         occupiedCars.remove(car);
+    }
+
+    public Set<TrainCar> getTrainCars() {
+        return occupiedCars.keySet();
     }
 }

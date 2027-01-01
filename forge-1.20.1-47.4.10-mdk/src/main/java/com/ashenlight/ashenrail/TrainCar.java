@@ -106,6 +106,14 @@ public class TrainCar extends Entity {
     // Where a car is that has left the track altogether: its place and its yaw. An empty tag means
     // that it is on a track. It is one value, as the edge is, and it is exact.
     private static final EntityDataAccessor<CompoundTag> LOOSE = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.COMPOUND_TAG);
+    // what its train is called (see "the train's name" below). Empty: it has no name.
+    private static final EntityDataAccessor<String> TRAIN_NAME = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.STRING);
+    // locomotives: how fast the train is to go at most, in km/h. 0: as fast as it can.
+    private static final EntityDataAccessor<Integer> SPEED_LIMIT = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.INT);
+    // locomotives: how far off the plates of a train assembler are, in blocks, and what its driver is
+    // told about them (see ZoneStop)
+    private static final EntityDataAccessor<Float> ZONE_DISTANCE = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Byte> ZONE_NOTICE = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.BYTE);
 
     private static final Logger log = LoggerFactory.getLogger(TrainCar.class);
 
@@ -139,6 +147,10 @@ public class TrainCar extends Entity {
         this.entityData.define(REAR_COUPLED, -1);
         this.entityData.define(DERAILED, false);
         this.entityData.define(LOOSE, new CompoundTag());
+        this.entityData.define(TRAIN_NAME, "");
+        this.entityData.define(SPEED_LIMIT, 0);
+        this.entityData.define(ZONE_DISTANCE, 0.0f);
+        this.entityData.define(ZONE_NOTICE, ZoneStop.NONE);
     }
 
     @Override
@@ -147,6 +159,8 @@ public class TrainCar extends Entity {
         this.setPowered(compoundTag.getBoolean("Powered"));
         this.setLever(compoundTag.getInt("Lever"));
         this.entityData.set(IS_REVERSED, compoundTag.getBoolean("Reversed"));
+        this.entityData.set(TRAIN_NAME, fittingName(compoundTag.getString("TrainName")));
+        this.entityData.set(SPEED_LIMIT, compoundTag.getInt("SpeedLimit"));
 
         // couplers that were let go with the railroad pole, and not yet parted
         this.frontReleased = compoundTag.getBoolean("FrontReleased");
@@ -227,7 +241,9 @@ public class TrainCar extends Entity {
             compoundTag.putInt("Lever", this.getLever());
             compoundTag.putBoolean("Powered", this.isPowered());
             compoundTag.putBoolean("Reversed", this.isReversed());
+            if (this.getSpeedLimit() > 0) compoundTag.putInt("SpeedLimit", this.getSpeedLimit());
         }
+        if (!this.getTrainName().isEmpty()) compoundTag.putString("TrainName", this.getTrainName());
 
         if (this.getPlainColor() != null) compoundTag.putString("Color", this.getColor().getName());
         if (this.hasInteriorLights()) compoundTag.putByte("InteriorLights", this.getInteriorLightMode().id());
@@ -765,6 +781,21 @@ public class TrainCar extends Entity {
 
     // drops the item the car was put on the track with (each kind of car has its own)
     public void dropCarItem() {
+    }
+
+    // takes everything out of the car that is an item, in stacks (a car that is taken apart gives it
+    // back: see TrainAssemblerBlockEntity)
+    public List<ItemStack> takeContents() {
+        return List.of();
+    }
+
+    // so many pieces of one thing, as stacks
+    protected static List<ItemStack> inStacks(ItemStack piece, int count) {
+        List<ItemStack> stacks = new ArrayList<>();
+        for (int left = count; left > 0 && !piece.isEmpty(); left -= piece.getMaxStackSize()) {
+            stacks.add(piece.copyWithCount(Math.min(left, piece.getMaxStackSize())));
+        }
+        return stacks;
     }
 
     // ---- junctions ------------------------------------------------------------------------
@@ -1339,7 +1370,10 @@ public class TrainCar extends Entity {
             other.rearReleased = true;
         }
 
-        if (train != null) train.splitBetween(this, other);
+        if (train != null) {
+            train.splitBetween(this, other);
+            settleName(this, other);
+        }
         return true;
     }
 
@@ -1694,6 +1728,86 @@ public class TrainCar extends Entity {
         if (!quiet) playCouplingSound(anchor, nonAnchor);
     }
 
+    // ---- the train's name -----------------------------------------------------------------
+    //
+    // A train can be given a name, at a train assembler. Every car of it knows the name and saves
+    // it, so that it is there again whichever of them comes back with the world first. Two trains
+    // that couple up go by the name of the longer one, or by the only name there is. A train that
+    // is parted keeps its name on one side: the one with the locomotive.
+
+    public static final int NAME_LENGTH = 32;
+
+    // known on clients too
+    public String getTrainName() {
+        return this.entityData.get(TRAIN_NAME);
+    }
+
+    // server: names the whole train that this car is in
+    public void nameTrain(String name) {
+        String fits = fittingName(name);
+        for (TrainCar car : this.getGroupCars()) car.entityData.set(TRAIN_NAME, fits);
+    }
+
+    // (a longer one could not be sent to anyone)
+    static String fittingName(String name) {
+        return name.length() <= NAME_LENGTH ? name : name.substring(0, NAME_LENGTH);
+    }
+
+    private static boolean hasLocomotive(List<TrainCar> cars) {
+        for (TrainCar car : cars) {
+            if (car.isLocomotive()) return true;
+        }
+        return false;
+    }
+
+    // server: these two cars were in one train, and are in two now. (If both have a locomotive, or
+    // neither does, the longer one stays what it was.)
+    private static void settleName(TrainCar one, TrainCar other) {
+        List<TrainCar> cars = one.getGroupCars(), others = other.getGroupCars();
+        boolean pulled = hasLocomotive(cars), othersPulled = hasLocomotive(others);
+        boolean keeps = pulled != othersPulled ? pulled : cars.size() >= others.size();
+        (keeps ? other : one).nameTrain("");
+    }
+
+    // ---- being put in a line --------------------------------------------------------------
+
+    // server: makes one train of these cars, from its front to its rear, which stands where it is
+    // told: each car's middle at its place, its nose toward the front of the train or not. Whatever
+    // they were coupled to before, they are coupled to each other and to nothing else. (Places are
+    // cursors whose forward is toward the front of the train; way: how it lies across junctions.)
+    static void lineUp(List<TrainCar> cars, List<TrackCursor> places, List<Boolean> noses, TrackRoute way) {
+        for (TrainCar car : cars) {
+            car.uncoupleAll();
+            car.frontReleased = false;
+            car.rearReleased = false;
+            car.speed = 0.0d;
+        }
+
+        if (cars.size() > 1) {
+            new TrainAssembly(cars).route.copyFrom(way);
+        } else {
+            cars.get(0).setAssembly(null);
+            cars.get(0).ownRoute.copyFrom(way);
+        }
+
+        for (int i = 0; i < cars.size(); i++) {
+            TrainCar car = cars.get(i);
+            TrackCursor place = places.get(i);
+            boolean nose = noses.get(i);
+
+            // (a car on its own is the front of its own train, whichever way it points)
+            car.facingTrainFront = cars.size() == 1 || nose;
+            car.setEdge(place.edge);
+            car.distanceAlongEdge = place.distance;
+            car.facingNodeB = place.facingNodeB == nose;
+            if (i > 0) connectCouplers(!noses.get(i - 1), nose, cars.get(i - 1), car);
+        }
+        for (TrainCar car : cars) {
+            car.updatePosition();
+            car.publishEdgeToClients();
+        }
+    }
+
     // ---- group helpers: a lone car is an assembly of one ----------------------------------
 
     public int getGroupSize() {
@@ -1781,6 +1895,9 @@ public class TrainCar extends Entity {
         }
 
         target.assemblySpeed = mergedSpeed;
+
+        String name = anchor.getTrainName().isEmpty() ? nonAnchor.getTrainName() : anchor.getTrainName();
+        anchor.nameTrain(name);
     }
 
     public static boolean canCouple(boolean anchorTouchesFront, boolean nonAnchorTouchesFront, TrainCar anchor, TrainCar nonAnchor) {
@@ -1849,6 +1966,7 @@ public class TrainCar extends Entity {
 
     @Override
     public void remove(Entity.RemovalReason reason) {
+        TrainCar front = this.frontCoupledCar, rear = this.rearCoupledCar;
         this.uncoupleAll();
 
         if (this.currentEdge != null) {
@@ -1857,6 +1975,8 @@ public class TrainCar extends Entity {
 
         if (this.assembly != null) {
             this.assembly.removeCar(this);
+            // (not when the cars are only unloaded: they will be one train again)
+            if (reason.shouldDestroy() && front != null && rear != null) settleName(front, rear);
         }
 
         super.remove(reason);
@@ -2012,7 +2132,7 @@ public class TrainCar extends Entity {
     }
 
     // the same, going by a route that is not the train's own
-    private TrackCursor cursor(TrackRoute route) {
+    TrackCursor cursor(TrackRoute route) {
         // (the route knows whether the train is going toward its front; the cursor has to know
         // whether that is the way this car's nose points)
         return new TrackCursor(this.currentEdge, this.distanceAlongEdge, this.facingNodeB)
@@ -2306,12 +2426,94 @@ public class TrainCar extends Entity {
 
     // moves the effort one tick closer to what the lever asks for
     public void easeEffort() {
-        double wanted = this.isLocomotive() ? this.getLever() / (double) LEVER_STEPS : 0.0d;
-
-        if (this.effort < wanted) this.effort = Math.min(wanted, this.effort + EFFORT_RATE);
-        else if (this.effort > wanted) this.effort = Math.max(wanted, this.effort - EFFORT_RATE);
-
+        this.effort = eased(this.effort, this.isLocomotive() ? this.getLever() / (double) LEVER_STEPS : 0.0d);
         this.entityData.set(THROTTLE, (float) Math.max(0.0d, this.effort));
+
+        double over = this.getSpeedLimit() == 0 ? 0.0d : Math.abs(this.speed) - this.getSpeedLimit() * KMH;
+        this.holdingBack = eased(this.holdingBack, Mth.clamp(over / LIMIT_EASE, 0.0d, LIMIT_BRAKE));
+    }
+
+    // an effort, one tick closer to what is wanted
+    static double eased(double effort, double wanted) {
+        return effort + Mth.clamp(wanted - effort, -EFFORT_RATE, EFFORT_RATE);
+    }
+
+    // what the locomotive is really doing: 0 to 1 is power, 0 to -1 is brake
+    public double getEffort() {
+        return this.effort;
+    }
+
+    // server: sets the effort itself, and the lever to the step that is nearest to it, in place of
+    // what the lever asks for (see ZoneStop, which drives the train while the driver lets it)
+    void driveAt(double effort) {
+        this.effort = effort;
+        this.holdingBack = 0.0d;
+        this.setLever((int) Math.round(effort * LEVER_STEPS));
+        this.entityData.set(THROTTLE, (float) Math.max(0.0d, effort));
+    }
+
+    // ---- the speed limit ------------------------------------------------------------------
+    //
+    // Each locomotive's menu has a speed limit for the train, from LEAST_SPEED_LIMIT up to what that
+    // locomotive can do. The locomotive pulls no faster than that, and a train that is going faster
+    // than its limit is slowed down to it, gently. All the locomotives of a train have the same one.
+
+    public static final int LEAST_SPEED_LIMIT = 5;
+    // the brake goes on all the way to this while the train is this much too fast, and less when less
+    private static final double LIMIT_BRAKE = 0.6d;
+    private static final double LIMIT_EASE = 4.0d * KMH;
+
+    // how hard the locomotive brakes to keep to the limit, 0 to 1
+    private double holdingBack = 0.0d;
+
+    // in km/h. 0: there is none. Known on clients too.
+    public int getSpeedLimit() {
+        return this.entityData.get(SPEED_LIMIT);
+    }
+
+    public int getTopSpeedKmh() {
+        return (int) Math.round(this.getTopSpeed() / KMH);
+    }
+
+    // server: sets it for the whole train. (As much as this locomotive can do, or more, is no limit.)
+    public void limitTrainSpeed(int kmh) {
+        int limit = kmh >= this.getTopSpeedKmh() ? 0 : Math.max(LEAST_SPEED_LIMIT, kmh);
+        for (TrainCar car : this.getGroupCars()) car.setSpeedLimit(limit);
+    }
+
+    void setSpeedLimit(int kmh) {
+        if (this.isLocomotive()) this.entityData.set(SPEED_LIMIT, kmh);
+    }
+
+    // the fastest this locomotive pulls now, in blocks per tick
+    public double getCruisingSpeed() {
+        int limit = this.getSpeedLimit();
+        return limit == 0 ? this.getTopSpeed() : Math.min(this.getTopSpeed(), limit * KMH);
+    }
+
+    // ---- stopping at a train assembler (see ZoneStop) -------------------------------------
+
+    // (only a locomotive that someone drives has one)
+    private ZoneStop zoneStop = null;
+
+    ZoneStop zoneStop() {
+        if (this.zoneStop == null) this.zoneStop = new ZoneStop(this);
+        return this.zoneStop;
+    }
+
+    // what the driver is told: one of the numbers in ZoneStop, and how far it is, in blocks
+    public byte getZoneNotice() {
+        return this.entityData.get(ZONE_NOTICE);
+    }
+
+    public float getZoneDistance() {
+        return this.entityData.get(ZONE_DISTANCE);
+    }
+
+    void tellZone(byte notice, double distance) {
+        this.entityData.set(ZONE_NOTICE, notice);
+        // (rounded, so that it is not sent again for every tiny change)
+        this.entityData.set(ZONE_DISTANCE, Math.round(distance * 10.0d) / 10.0f);
     }
 
     // how hard the locomotive is pulling: -1 to 1, in its own terms (positive = nose first)
@@ -2329,12 +2531,12 @@ public class TrainCar extends Entity {
     // way than this locomotive can pull (a faster one is pulling it along, or was)
     public double getPowerAt(double speed) {
         double power = this.getPower();
-        return speed * Math.signum(power) > this.getTopSpeed() ? 0.0d : power;
+        return speed * Math.signum(power) > this.getCruisingSpeed() ? 0.0d : power;
     }
 
-    // how hard the locomotive's lever is braking: 0 to 1
+    // how hard the locomotive is braking, for its lever or its speed limit: 0 to 1
     public double getBrake() {
-        return this.effort < 0.0d ? -this.effort : 0.0d;
+        return Math.max(Math.max(0.0d, -this.effort), this.holdingBack);
     }
 
     // how hard the brakes of this car's train are on, 0 to 1. known on clients too.
@@ -2479,8 +2681,9 @@ public class TrainCar extends Entity {
                     this.speed = 0.0d;
                 } else if (this.isAlone()) {
                     if (this.isLocomotive()) {
-                        this.easeEffort();
-                        this.speed = nextSpeed(this.speed, this.getPowerAt(this.speed), this.getBrake(), this.getTopSpeed());
+                        if (!this.zoneStop().drive()) this.easeEffort();
+                        this.speed = nextSpeed(this.speed, this.getPowerAt(this.speed), this.getBrake(), this.getCruisingSpeed());
+                        this.speed = this.zoneStop().settle(this.speed);
                         this.setBraking(this.getBrake());
                     } else {
                         // (the friction is taken off twice a tick, as it always was)

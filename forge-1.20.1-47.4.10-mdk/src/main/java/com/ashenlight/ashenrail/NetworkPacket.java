@@ -14,7 +14,7 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public class NetworkPacket {
-    private static final String PROTOCOL_VERSION = "9";
+    private static final String PROTOCOL_VERSION = "10";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(AshenRail.MODID, "main"),
@@ -250,6 +250,65 @@ public class NetworkPacket {
                 (message, context) -> {
                     context.get().enqueueWork(() ->
                             DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> TrainMapBoxes.receive(message)));
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        // the key that stops the train on the plates of a train assembler
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                ZoneStopRequest.class,
+                (message, buffer) -> buffer.writeBoolean(message.held()),
+                buffer -> new ZoneStopRequest(buffer.readBoolean()),
+                (message, context) -> {
+                    context.get().enqueueWork(() -> {
+                        ServerPlayer player = context.get().getSender();
+                        if (player != null && player.getVehicle() instanceof TrainCar trainCar && trainCar.isDriver(player)) {
+                            trainCar.zoneStop().hold(player, message.held());
+                        }
+                    });
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        // the speed limit in a locomotive's menu, which only its driver can set
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                SpeedLimitRequest.class,
+                (message, buffer) -> buffer.writeVarInt(message.kmh()),
+                buffer -> new SpeedLimitRequest(buffer.readVarInt()),
+                (message, context) -> {
+                    context.get().enqueueWork(() -> {
+                        ServerPlayer player = context.get().getSender();
+                        if (player != null && player.getVehicle() instanceof TrainCar trainCar && trainCar.isDriver(player)) {
+                            trainCar.limitTrainSpeed(message.kmh());
+                        }
+                    });
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        // something pressed in a train assembler's menu
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                AssemblerRequest.class,
+                AssemblerRequest::write,
+                AssemblerRequest::read,
+                (message, context) -> {
+                    context.get().enqueueWork(() -> message.handle(context.get().getSender()));
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        // the train on the plates of a train assembler, for whoever has its menu open
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                AssemblerLook.Message.class,
+                AssemblerLook.Message::write,
+                AssemblerLook.Message::read,
+                (message, context) -> {
+                    context.get().enqueueWork(() ->
+                            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> TrainAssemblerScreen.receive(message)));
                     context.get().setPacketHandled(true);
                 }
         );

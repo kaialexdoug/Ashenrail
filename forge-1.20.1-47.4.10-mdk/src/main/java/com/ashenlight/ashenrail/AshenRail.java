@@ -249,6 +249,8 @@ public class AshenRail
 
         // each player's own settings (config/ashenrail-client.toml)
         context.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
+        // and those that are everyone's (config/ashenrail-common.toml)
+        context.registerConfig(ModConfig.Type.COMMON, CommonConfig.SPEC);
     }
 
     private void commonSetup(final FMLCommonSetupEvent event)

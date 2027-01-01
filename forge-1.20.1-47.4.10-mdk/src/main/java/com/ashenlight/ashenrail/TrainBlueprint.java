@@ -3,6 +3,7 @@ package com.ashenlight.ashenrail;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.DyeItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -10,10 +11,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.registries.RegistryObject;
 
+import java.util.ArrayList;
 import java.util.List;
 
 // Every car the train assembler can build, in the order its menu shows them, and what each is made of.
-// To change what a car costs, change its line here. (The menu has room for five materials.)
+// To change what a car costs, change its line here. Besides that, every car takes one dye of its colour.
 //
 // The colour is the one that has no name of its own in the files (see TrainCar.coloredId).
 public enum TrainBlueprint {
@@ -43,7 +45,9 @@ public enum TrainBlueprint {
     private final String id;
     private final RegistryObject<? extends EntityType<? extends TrainCar>> type;
     private final DyeColor plain;
-    public final List<Material> materials;
+    private final List<Material> materials;
+    // how long the car is, in blocks (0: nobody has asked yet)
+    private double length = 0.0d;
 
     TrainBlueprint(String id, RegistryObject<? extends EntityType<? extends TrainCar>> type, DyeColor plain, Material... materials) {
         this.id = id;
@@ -65,6 +69,23 @@ public enum TrainBlueprint {
         return this.type.get().create(level);
     }
 
+    // how long the car is, in blocks
+    public double getCarLength(Level level) {
+        if (this.length == 0.0d) {
+            TrainCar one = this.create(level);
+            if (one != null) this.length = one.getCarLength();
+        }
+        return this.length;
+    }
+
+    // the one that builds a car like this, or null
+    public static TrainBlueprint of(TrainCar car) {
+        for (TrainBlueprint blueprint : values()) {
+            if (blueprint.type.get() == car.getType()) return blueprint;
+        }
+        return null;
+    }
+
     // ---- the materials ------------------------------------------------------------------------
 
     public static int count(Inventory inventory, Item item) {
@@ -76,15 +97,22 @@ public enum TrainBlueprint {
         return count;
     }
 
-    public boolean isAffordable(Inventory inventory) {
-        for (Material material : this.materials) {
+    // what a car takes in this colour
+    public List<Material> materials(DyeColor color) {
+        List<Material> all = new ArrayList<>(this.materials);
+        all.add(of(1, DyeItem.byColor(color)));
+        return all;
+    }
+
+    public boolean isAffordable(Inventory inventory, DyeColor color) {
+        for (Material material : this.materials(color)) {
             if (count(inventory, material.item) < material.count) return false;
         }
         return true;
     }
 
-    public void takeMaterials(Inventory inventory) {
-        for (Material material : this.materials) {
+    public void takeMaterials(Inventory inventory, DyeColor color) {
+        for (Material material : this.materials(color)) {
             int left = material.count;
             for (int slot = 0; slot < inventory.getContainerSize() && left > 0; slot++) {
                 ItemStack stack = inventory.getItem(slot);

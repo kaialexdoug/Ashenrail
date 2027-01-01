@@ -73,6 +73,7 @@ public class ClientModEvents {
         event.registerAboveAll("driving_lever", LeverHud.OVERLAY);
         event.registerAboveAll("steering_arrows", SteerHud.OVERLAY);
         event.registerAboveAll("notice", NoticeHud.OVERLAY);
+        event.registerAboveAll("zone", ZoneHud.OVERLAY);
         event.registerAboveAll("cargo", CargoHud.OVERLAY);
     }
 
@@ -143,8 +144,5 @@ public class ClientModEvents {
 
         // curved track
         event.registerBlockEntityRenderer(AshenRail.TRACK_CURVE_BLOCK_ENTITY.get(), TrackCurveRenderer::new);
-
-        // the plates on the track that a train assembler is linked to
-        event.registerBlockEntityRenderer(AshenRail.TRAIN_ASSEMBLER_BLOCK_ENTITY.get(), HazardPlates::new);
     }
 }

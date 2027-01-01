@@ -105,7 +105,8 @@ public class TrainAssemblerBuilder {
         // and an arm that reaches over them, with a tool on its end
         box("foot", 12, TABLE, 11.5, 15.5, TABLE + 1, 15).without(Face.DOWN);
         box("arm", 13, TABLE + 1, 12.5, 14.5, 16, 14).without(Face.DOWN);
-        box("beam", 13, 14.5, 5.5, 14.5, 16, 12.5).without(Face.SOUTH);
+        // (the beam ends at the back of the head: inside it, their tops would be in the same place)
+        box("beam", 13, 14.5, 6, 14.5, 16, 12.5).without(Face.SOUTH, Face.NORTH);
         box("head", 12.5, 13.5, 3.5, 15, 16, 6);
         box("nozzle", 13.25, 12.25, 4.25, 14.25, 13.5, 5.25).without(Face.UP);
     }
@@ -256,9 +257,10 @@ public class TrainAssemblerBuilder {
 
             case "arm":
             case "beam":
-                // yellow, with a black end
-                if (material.equals("beam") && !top && !under && face != Face.NORTH && Math.floorMod(i + j, 4) < 2) return shade(BLACK, 1, i, j, seed);
-                return shade(YELLOW, top ? 0 : (under ? 2 : 1), i, j, seed);
+                // bare metal, with a dark bolt at each end of the beam
+                if (material.equals("beam") && !top && !under && j == 0 && (i == 1 || i == w - 2)) return IRON[4];
+                if (under || !top && j == h - 1) return shade(IRON, 3, i, j, seed);
+                return shade(IRON, top ? 0 : 1, i, j, seed);
 
             case "head":
                 if (under) return DARK[4];
@@ -415,11 +417,13 @@ public class TrainAssemblerBuilder {
     // the panel of the menu: the numbers are the same as in TrainAssemblerScreen and -Menu
     // ------------------------------------------------------------------------------------
 
-    static final int WIDTH = 256, HEIGHT = 226;
+    static final int WIDTH = 347, HEIGHT = 238, PICTURE_WIDTH = 512, PICTURE_HEIGHT = 256;
     static final int OUTLINE = 0xFF000000, FACE = 0xFFC6C6C6, LIGHT = 0xFFFFFFFF, SHADE = 0xFF555555, SLOT = 0xFF8B8B8B, SLOT_DARK = 0xFF373737;
-    static final int INVENTORY_X = 47, INVENTORY_Y = 144, HOTBAR_Y = 202;
-    static final int LIST_X = 8, LIST_Y = 35, LIST_WIDTH = 130, LIST_HEIGHT = 94;
-    static final int VIEW_X = 144, VIEW_Y = 18, VIEW_WIDTH = 104, VIEW_HEIGHT = 74;
+    static final int INVENTORY_X = 179, INVENTORY_Y = 156, HOTBAR_Y = 214;
+    static final int NAME_X = 7, NAME_Y = 7, NAME_WIDTH = 166, NAME_HEIGHT = 14;
+    static final int LIST_X = 8, LIST_Y = 38, LIST_WIDTH = 164, LIST_HEIGHT = 12 * 16, BAR_WIDTH = 6;
+    static final int CAR_X = 178, CAR_WIDTH = 162, VIEW_Y = 23, VIEW_HEIGHT = 59, NEEDS_Y = 101, NEEDS_HEIGHT = 33;
+    static final int ICON_U = 352, ICON_V = 0, ICON_WIDTH = 11, ICON_HEIGHT = 12;
 
     static BufferedImage panel;
 
@@ -437,7 +441,7 @@ public class TrainAssemblerBuilder {
     }
 
     static BufferedImage menuPanel() {
-        panel = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
+        panel = new BufferedImage(PICTURE_WIDTH, PICTURE_HEIGHT, BufferedImage.TYPE_INT_ARGB);
         // (as the game's own panels: a black outline with its corners off, light at the top left)
         fill(2, 0, WIDTH - 2, HEIGHT, OUTLINE);
         fill(0, 2, WIDTH, HEIGHT - 2, OUTLINE);
@@ -452,13 +456,85 @@ public class TrainAssemblerBuilder {
         panel.setRGB(2, HEIGHT - 3, FACE);
         panel.setRGB(WIDTH - 3, 2, FACE);
 
-        sunk(LIST_X, LIST_Y, LIST_WIDTH, LIST_HEIGHT, 0xFFB4B4B4);
-        sunk(VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT, 0xFF000000);
+        // the train: its name, and the list of its cars, which is dark, with a groove for its bar
+        sunk(NAME_X, NAME_Y, NAME_WIDTH, NAME_HEIGHT, 0xFF101010);
+        sunk(LIST_X - 1, LIST_Y - 1, LIST_WIDTH + 2, LIST_HEIGHT + 2, 0xFF3A3A3A);
+        fill(LIST_X + LIST_WIDTH - BAR_WIDTH, LIST_Y, LIST_X + LIST_WIDTH, LIST_Y + LIST_HEIGHT, 0xFF262626);
+        // the car to add: the car itself, and what it is made of
+        sunk(CAR_X, VIEW_Y, CAR_WIDTH, VIEW_HEIGHT, 0xFF000000);
+        sunk(CAR_X, NEEDS_Y - 1, CAR_WIDTH, NEEDS_HEIGHT + 2, 0xFFB4B4B4);
         for (int column = 0; column < 9; column++) {
             for (int row = 0; row < 3; row++) sunk(INVENTORY_X - 1 + column * 18, INVENTORY_Y - 1 + row * 18, 18, 18, SLOT);
             sunk(INVENTORY_X - 1 + column * 18, HOTBAR_Y - 1, 18, 18, SLOT);
         }
+        for (int icon = 0; icon < 3; icon++) for (int looks = 0; looks < 3; looks++) icon(icon, looks);
         return panel;
+    }
+
+    // The buttons in the list, 11 by 12: two arrows, and a trash can.
+    static final String[][] ICONS = {
+            {
+                    "...........",
+                    "...........",
+                    "...........",
+                    ".....#.....",
+                    "....###....",
+                    "...#####...",
+                    "..#######..",
+                    ".....#.....",
+                    ".....#.....",
+                    "...........",
+                    "...........",
+                    "...........",
+            },
+            {
+                    "...........",
+                    "...........",
+                    "...........",
+                    ".....#.....",
+                    ".....#.....",
+                    "..#######..",
+                    "...#####...",
+                    "....###....",
+                    ".....#.....",
+                    "...........",
+                    "...........",
+                    "...........",
+            },
+            {
+                    "...........",
+                    "...........",
+                    ".....#.....",
+                    "...#####...",
+                    "...........",
+                    "...#####...",
+                    "...#.#.#...",
+                    "...#.#.#...",
+                    "...#####...",
+                    "...........",
+                    "...........",
+                    "...........",
+            },
+    };
+
+    // looks: 0 by itself, 1 under the pointer, 2 when it is no use
+    static void icon(int icon, int looks) {
+        boolean red = icon == 2;
+        int face = looks == 2 ? 0xFF4A4A4A : red ? (looks == 1 ? 0xFFF0554A : 0xFFC62A20) : (looks == 1 ? 0xFFA9B6D6 : 0xFF8B8B8B);
+        int light = looks == 2 ? 0xFF565656 : red ? (looks == 1 ? 0xFFFF8A80 : 0xFFD9594F) : (looks == 1 ? 0xFFDCE4F7 : 0xFFBDBDBD);
+        int dark = looks == 2 ? 0xFF404040 : red ? 0xFF7A120C : 0xFF555555;
+        int drawing = looks == 2 ? 0xFF6E6E6E : 0xFFFFFFFF;
+
+        int x0 = ICON_U + icon * ICON_WIDTH, y0 = ICON_V + looks * ICON_HEIGHT, x1 = x0 + ICON_WIDTH, y1 = y0 + ICON_HEIGHT;
+        fill(x0, y0, x1, y1, OUTLINE);
+        fill(x0 + 1, y0 + 1, x1 - 1, y1 - 1, dark);
+        fill(x0 + 1, y0 + 1, x1 - 2, y1 - 2, light);
+        fill(x0 + 2, y0 + 2, x1 - 2, y1 - 2, face);
+        for (int y = 0; y < ICON_HEIGHT; y++) {
+            for (int x = 0; x < ICON_WIDTH; x++) {
+                if (ICONS[icon][y].charAt(x) == '#') panel.setRGB(x0 + x, y0 + y, drawing);
+            }
+        }
     }
 
     // ------------------------------------------------------------------------------------

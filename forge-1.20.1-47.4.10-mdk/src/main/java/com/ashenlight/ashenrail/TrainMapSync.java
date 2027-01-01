@@ -64,11 +64,12 @@ public class TrainMapSync extends SavedData {
         byte color = (byte) (car.getPlainColor() == null ? -1 : car.getColor().getId());
 
         TrainMapMessage.Car known = map.cars.get(car.getUUID());
-        if (known != null && known.entity() == car.getId() && known.color() == color && Math.abs(known.x() - x) < MOVED
+        String train = car.getTrainName();
+        if (known != null && known.entity() == car.getId() && known.color() == color && known.train().equals(train) && Math.abs(known.x() - x) < MOVED
                 && Math.abs(known.z() - z) < MOVED && Math.abs(known.yaw() - yaw) < TURNED) return;
 
         map.cars.put(car.getUUID(), new TrainMapMessage.Car(car.getUUID(), car.getId(), x, z, yaw,
-                (float) car.getCarLength(), (float) car.getCarWidth(), color));
+                (float) car.getCarLength(), (float) car.getCarWidth(), color, train));
         map.changed.add(car.getUUID());
         map.gone.remove(car.getUUID());
         map.setDirty();
@@ -115,6 +116,7 @@ public class TrainMapSync extends SavedData {
             entry.putFloat("Length", car.length());
             entry.putFloat("Width", car.width());
             entry.putByte("Color", car.color());
+            if (!car.train().isEmpty()) entry.putString("Train", car.train());
             list.add(entry);
         }
         tag.put("Cars", list);
@@ -129,7 +131,7 @@ public class TrainMapSync extends SavedData {
             if (!entry.hasUUID("Id")) continue;
             UUID id = entry.getUUID("Id");
             map.cars.put(id, new TrainMapMessage.Car(id, -1, entry.getFloat("X"), entry.getFloat("Z"), entry.getFloat("Yaw"),
-                    entry.getFloat("Length"), entry.getFloat("Width"), entry.getByte("Color")));
+                    entry.getFloat("Length"), entry.getFloat("Width"), entry.getByte("Color"), TrainCar.fittingName(entry.getString("Train"))));
         }
         return map;
     }

@@ -115,12 +115,30 @@ public final class WorldMapTracks extends ElementRenderer<Object, WorldMapTracks
                     white, EDGE * bigger, REACH);
             TrainMapBoxes.draw(graphics.pose().last().pose(), info.mapDimension, info.renderPos.x, info.renderPos.z, info.scale, 0.0d,
                     Math.max(BOX_LEAST * bigger, white + 2.0f * EDGE * bigger), EDGE * bigger, REACH);
+
+            // the name of the train that the pointer is on
+            String train = TrainMapBoxes.trainAt(info.mapDimension, info.mouseX, info.mouseZ, BOX_LEAST * bigger / info.scale);
+            if (train != null) writeName(graphics, train, (info.mouseX - info.renderPos.x) * info.scale, (info.mouseZ - info.renderPos.z) * info.scale);
         } catch (Throwable problem) {
             broken = true;
             XaeroMaps.gaveUp("Xaero's World Map", problem);
         }
         // (false: the tracks do not count as one of the things the map stacks on each other)
         return false;
+    }
+
+    // Writes a name beside the pointer, in a dark box. (The map is drawn in pixels of the screen: writing
+    // as big as everywhere else has to be made bigger there.)
+    private static void writeName(GuiGraphics graphics, String name, double x, double y) {
+        Minecraft mc = Minecraft.getInstance();
+        float size = (float) mc.getWindow().getGuiScale();
+        graphics.pose().pushPose();
+        graphics.pose().translate(x, y, 0.0d);
+        graphics.pose().scale(size, size, 1.0f);
+        graphics.fill(7, -13, 13 + mc.font.width(name), 0, 0xE0100010);
+        graphics.drawString(mc.font, name, 10, -10, 0xFFFFFF);
+        graphics.flush();
+        graphics.pose().popPose();
     }
 
     // the one thing to draw

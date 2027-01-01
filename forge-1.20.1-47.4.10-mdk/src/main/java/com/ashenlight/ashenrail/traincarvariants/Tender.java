@@ -23,6 +23,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.List;
 import java.util.Optional;
 
 import static com.ashenlight.ashenrail.AshenRail.TENDER_ITEMS;
@@ -258,10 +259,16 @@ public class Tender extends TrainCar {
     @Override
     public void dropCarItem() {
         this.spawnAtLocation(new ItemStack(TENDER_ITEMS.get(this.getColor()).get()));
+        this.takeContents().forEach(this::spawnAtLocation);
+    }
 
+    @Override
+    public List<ItemStack> takeContents() {
         int coal = this.getCoal();
-        if (coal >= UNITS_IN_BLOCK) this.spawnAtLocation(new ItemStack(Items.COAL_BLOCK, coal / UNITS_IN_BLOCK));
-        if (coal % UNITS_IN_BLOCK > 0) this.spawnAtLocation(new ItemStack(Items.COAL, coal % UNITS_IN_BLOCK));
+        List<ItemStack> stacks = inStacks(new ItemStack(Items.COAL_BLOCK), coal / UNITS_IN_BLOCK);
+        stacks.addAll(inStacks(new ItemStack(Items.COAL), coal % UNITS_IN_BLOCK));
+        this.setCoal(0);
+        return stacks;
     }
 
     // ---- what it is ------------------------------------------------------------------------

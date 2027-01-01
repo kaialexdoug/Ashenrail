@@ -6,8 +6,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
-import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
@@ -26,13 +24,17 @@ import java.util.List;
 
 // The black and yellow plates on the track that a train assembler is linked to: four of them, each a
 // block long, between the rails, with arrow heads that point the way a car built there will. They
-// follow the track, so they bend with a curve. A placed assembler draws its own, and while an
-// assembler that is linked to a track is in someone's hand, they are drawn for that.
+// follow the track, so they bend with a curve. They are drawn for every assembler that is placed, and
+// for one that is linked to a track while it is in someone's hand.
+//
+// (They are no block entity renderer's: the game calls that of a block only once the piece of the
+// world that the block is in has been built anew. For the frames until then, after an assembler was
+// placed, there would be no plates: they would flicker.)
 //
 // Their top is half a pixel lower than that of the rails and of the third rail, which stands out of
 // the middle of them on powered track; they are at the same height on every track.
 @Mod.EventBusSubscriber(modid = AshenRail.MODID, value = Dist.CLIENT)
-public class HazardPlates implements BlockEntityRenderer<TrainAssemblerBlockEntity> {
+public final class HazardPlates {
     private static final ResourceLocation TEXTURE = new ResourceLocation(AshenRail.MODID, "block/hazard_plate");
 
     // in pixels. (They lie on the sleepers, which are one high, and are a hair narrower than the space
@@ -40,27 +42,10 @@ public class HazardPlates implements BlockEntityRenderer<TrainAssemblerBlockEnti
     private static final float TOP = 2.5f, BOTTOM = 1.0f, HALF_WIDTH = 4.9f;
     private static final float GAP = 0.5f;          // left out at each end of a plate
 
-    public HazardPlates(BlockEntityRendererProvider.Context context) {
+    // from how far away they are seen, in blocks
+    private static final double SEEN_FROM = 128.0d;
 
-    }
-
-    @Override
-    public void render(TrainAssemblerBlockEntity assembler, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
-        AssemblyTrack track = assembler.getTrack();
-        if (track == null || assembler.getLevel() == null) return;
-        draw(assembler.getLevel(), track, Vec3.atLowerCornerOf(assembler.getBlockPos()), pose, buffers.getBuffer(RenderType.solid()));
-    }
-
-    // they are some way off the block that draws them
-    @Override
-    public boolean shouldRenderOffScreen(TrainAssemblerBlockEntity assembler) {
-        return true;
-    }
-
-    @Override
-    public int getViewDistance() {
-        return 128;
-    }
+    private HazardPlates() {}
 
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
@@ -70,12 +55,20 @@ public class HazardPlates implements BlockEntityRenderer<TrainAssemblerBlockEnti
         if (minecraft.level == null) return;
 
         MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
+        Vec3 eye = event.getCamera().getPosition();
         boolean any = false;
+        for (TrainAssemblerBlockEntity assembler : TrainAssemblerBlockEntity.loaded(minecraft.level)) {
+            AssemblyTrack track = assembler.getTrack();
+            if (track == null || track.middle().distanceToSqr(eye) > SEEN_FROM * SEEN_FROM
+                    || !event.getFrustum().isVisible(track.bounds().inflate(1.0d))) continue;
+            draw(minecraft.level, track, eye, event.getPoseStack(), buffers.getBuffer(RenderType.solid()));
+            any = true;
+        }
         for (Player player : minecraft.level.players()) {
             for (InteractionHand hand : InteractionHand.values()) {
                 AssemblyTrack track = TrainAssemblerItem.link(player.getItemInHand(hand), minecraft.level);
                 if (track == null) continue;
-                draw(minecraft.level, track, event.getCamera().getPosition(), event.getPoseStack(), buffers.getBuffer(RenderType.solid()));
+                draw(minecraft.level, track, eye, event.getPoseStack(), buffers.getBuffer(RenderType.solid()));
                 any = true;
             }
         }

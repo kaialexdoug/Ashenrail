@@ -359,7 +359,13 @@ public class SteamLocomotive extends TrainCar {
         ItemStack stackToDrop = new ItemStack(STEAM_LOCOMOTIVE_ITEMS.get(this.getColor()).get());
         this.spawnAtLocation(stackToDrop);
         // and the fuel that was waiting in it
-        this.spawnAtLocation(this.fuel.removeItemNoUpdate(0));
+        this.takeContents().forEach(this::spawnAtLocation);
+    }
+
+    @Override
+    public List<ItemStack> takeContents() {
+        ItemStack waiting = this.fuel.removeItemNoUpdate(0);
+        return waiting.isEmpty() ? List.of() : List.of(waiting);
     }
 
     // What comes out of the chimney (see SteamPuffParticle): dark smoke while the locomotive is

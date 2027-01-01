@@ -188,14 +188,22 @@ public class TrainAssembly {
         double brake = 0.0d;
         double topSpeed = 0.0d;
 
+        // one speed limit for the whole train: after coupling up, the lowest there is
+        int limit = 0;
         for (TrainCar locomotive : locomotives) {
-            locomotive.easeEffort();
+            int own = locomotive.getSpeedLimit();
+            if (own > 0 && (limit == 0 || own < limit)) limit = own;
+        }
+
+        for (TrainCar locomotive : locomotives) {
+            locomotive.setSpeedLimit(limit);
+            if (!locomotive.zoneStop().drive()) locomotive.easeEffort();
             // A locomotive coupled in backwards pushes the train the other way. Each pulls until
             // the train goes as fast as it can go itself, and the fastest of them goes on alone.
             double facing = locomotive.getTrainFacing();
             double pull = locomotive.getPowerAt(this.assemblySpeed * facing) * facing;
             power += pull;
-            if (pull != 0.0d) topSpeed = Math.max(topSpeed, locomotive.getTopSpeed());
+            if (pull != 0.0d) topSpeed = Math.max(topSpeed, locomotive.getCruisingSpeed());
             // the brakes are on as hard as the hardest-braking locomotive asks for
             brake = Math.max(brake, locomotive.getBrake());
         }
@@ -207,6 +215,10 @@ public class TrainAssembly {
             // locomotives pulling together pull no harder than one at full power
             power = Mth.clamp(power, -1.0d, 1.0d);
             this.assemblySpeed = TrainCar.nextSpeed(this.assemblySpeed, power, brake, topSpeed);
+            for (TrainCar locomotive : locomotives) {
+                double facing = locomotive.getTrainFacing();
+                this.assemblySpeed = locomotive.zoneStop().settle(this.assemblySpeed * facing) * facing;
+            }
         }
 
         for (TrainCar car : this.cars) {

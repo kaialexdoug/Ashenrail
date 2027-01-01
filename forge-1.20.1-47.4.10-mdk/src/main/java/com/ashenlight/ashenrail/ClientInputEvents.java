@@ -40,6 +40,10 @@ public class ClientInputEvents {
     // what the server has been told this player is steering: -1 left, 0 straight on, 1 right
     private static int steerSent = 0;
 
+    // whether the server has been told that this player is holding the key that stops the train on the
+    // plates of a train assembler
+    private static boolean stopSent = false;
+
     // what the player is steering the locomotive they drive: -1 left, 0 straight on, 1 right
     public static int steering() {
         return steerSent;
@@ -107,6 +111,16 @@ public class ClientInputEvents {
                 steerSent = steer;
                 if (mc.getConnection() != null) {
                     NetworkPacket.CHANNEL.sendToServer(new SteerRequest(steer));
+                }
+            }
+
+            // While the key for jumping is held, the train stops by itself on the plates of a train
+            // assembler ahead, if there are any (see ZoneStop).
+            boolean stop = driving && mc.options.keyJump.isDown();
+            if (stop != stopSent) {
+                stopSent = stop;
+                if (mc.getConnection() != null) {
+                    NetworkPacket.CHANNEL.sendToServer(new ZoneStopRequest(stop));
                 }
             }
 

@@ -26,6 +26,8 @@ import net.minecraft.world.level.Level;
 
 import static com.ashenlight.ashenrail.AshenRail.ORE_CAR_ITEMS;
 
+import java.util.List;
+
 // The ore car: a tub that holds a lot of one thing, whatever block or item that is.
 //
 // A click with something puts one of it in, and a click with an empty hand takes one out. Crouching,
@@ -162,9 +164,14 @@ public class OreCar extends TrainCar implements Cargo {
     @Override
     public void dropCarItem() {
         this.spawnAtLocation(new ItemStack(ORE_CAR_ITEMS.get(this.getColor()).get()));
+        this.takeContents().forEach(this::spawnAtLocation);
+    }
 
-        ItemStack pieces = this.getCargo().copyWithCount(this.getCargoAmount());
-        while (!pieces.isEmpty()) this.spawnAtLocation(pieces.split(pieces.getMaxStackSize()));
+    @Override
+    public List<ItemStack> takeContents() {
+        List<ItemStack> pieces = inStacks(this.getCargo(), this.getCargoAmount());
+        this.setCargo(ItemStack.EMPTY, 0);
+        return pieces;
     }
 
     // ---- what it is ------------------------------------------------------------------------

@@ -25,6 +25,21 @@ public final class ClientConfig {
         }
     }
 
+    // what the distance to a train assembler ahead is measured in
+    public enum DistanceUnit {
+        METERS("meters", 1.0d),
+        YARDS("yards", 1.0936133d);
+
+        public final String id;
+        // how many of this unit one metre is
+        public final double perMeter;
+
+        DistanceUnit(String id, double perMeter) {
+            this.id = id;
+            this.perMeter = perMeter;
+        }
+    }
+
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
 
     static {
@@ -86,6 +101,10 @@ public final class ClientConfig {
     public static final ForgeConfigSpec.EnumValue<SpeedUnit> SPEED_UNIT = BUILDER
             .comment("What the speed beside the driving lever is measured in.")
             .defineEnum("speedUnit", SpeedUnit.METERS_PER_SECOND);
+
+    public static final ForgeConfigSpec.EnumValue<DistanceUnit> DISTANCE_UNIT = BUILDER
+            .comment("What the distance to a train assembler ahead is measured in, while driving.")
+            .defineEnum("distanceUnit", DistanceUnit.METERS);
 
     static {
         BUILDER.pop();

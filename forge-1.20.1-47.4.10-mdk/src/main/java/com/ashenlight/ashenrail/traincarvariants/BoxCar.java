@@ -21,6 +21,7 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static com.ashenlight.ashenrail.AshenRail.BOX_CAR_ITEMS;
@@ -74,6 +75,16 @@ public class BoxCar extends TrainCar implements ContainerEntity {
     @Override
     public void dropCarItem() {
         this.spawnAtLocation(new ItemStack(BOX_CAR_ITEMS.get(this.getColor()).get()));
+    }
+
+    @Override
+    public List<ItemStack> takeContents() {
+        List<ItemStack> taken = new ArrayList<>();
+        for (ItemStack stack : this.items) {
+            if (!stack.isEmpty()) taken.add(stack);
+        }
+        this.items.clear();
+        return taken;
     }
 
     // ---- as a chest ------------------------------------------------------------------------

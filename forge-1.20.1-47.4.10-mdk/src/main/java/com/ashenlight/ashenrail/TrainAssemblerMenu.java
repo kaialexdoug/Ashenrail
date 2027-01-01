@@ -1,37 +1,43 @@
 package com.ashenlight.ashenrail;
 
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.network.PacketDistributor;
 
-// The menu of a train assembler: the player's own things, and whether the assembler can build now. Which
-// car is looked at is the screen's business alone (see TrainAssemblerScreen). Pressing Assemble sends
-// the game's own message for a button in a menu, with a number that says which car in which colour.
+// The menu of a train assembler: the player's own things, and what there is to know about the assembler
+// and the train on its plates (see AssemblerLook), which the server sends whenever it changes. Which car
+// is looked at is the screen's business alone (see TrainAssemblerScreen); what is pressed there is sent as
+// an AssemblerRequest.
 public class TrainAssemblerMenu extends AbstractContainerMenu {
     // where the places are on the panel (its picture is made to fit: model_tools/TrainAssemblerBuilder.java)
-    public static final int INVENTORY_X = 47, INVENTORY_Y = 144, HOTBAR_Y = 202;
+    public static final int INVENTORY_X = 179, INVENTORY_Y = 156, HOTBAR_Y = 214;
 
     private static final int HOTBAR_START = 27, END = HOTBAR_START + 9;
-    private static final int COLORS = DyeColor.values().length;
+    // the server looks this often, in ticks (and right after something was pressed)
+    private static final int LOOK_EVERY = 4;
 
-    // (null on clients, which are told its state)
+    // (null on clients, which are told what they need)
     private final TrainAssemblerBlockEntity assembler;
-    private final DataSlot state;
+    private final Player player;
+    private AssemblerLook look;
+    private int lookIn = LOOK_EVERY;
 
-    // a client's
+    // a client's: it is told how things look right away
     public TrainAssemblerMenu(int id, Inventory inventory, FriendlyByteBuf buffer) {
-        this(id, inventory, (TrainAssemblerBlockEntity) null);
+        this(id, inventory, null, AssemblerLook.read(buffer));
     }
 
-    // the server's
-    public TrainAssemblerMenu(int id, Inventory inventory, TrainAssemblerBlockEntity assembler) {
+    // the server's. (The look is the one that was sent with the menu: see TrainAssemblerBlock.use.)
+    public TrainAssemblerMenu(int id, Inventory inventory, TrainAssemblerBlockEntity assembler, AssemblerLook look) {
         super(AshenRail.TRAIN_ASSEMBLER_MENU.get(), id);
         this.assembler = assembler;
+        this.player = inventory.player;
+        this.look = look;
 
         for (int row = 0; row < 3; row++) {
             for (int column = 0; column < 9; column++) {
@@ -41,38 +47,36 @@ public class TrainAssemblerMenu extends AbstractContainerMenu {
         for (int column = 0; column < 9; column++) {
             this.addSlot(new Slot(inventory, column, INVENTORY_X + column * 18, HOTBAR_Y));
         }
-
-        this.state = this.addDataSlot(assembler == null ? DataSlot.standalone() : new DataSlot() {
-            @Override
-            public int get() {
-                return assembler.isRemoved() ? TrainAssemblerBlockEntity.TRACK_MISSING : assembler.getState();
-            }
-
-            @Override
-            public void set(int value) {
-
-            }
-        });
     }
 
-    // whether the assembler can build, or why not: one of the numbers in TrainAssemblerBlockEntity
-    public int getState() {
-        return this.state.get();
+    public TrainAssemblerBlockEntity getAssembler() {
+        return this.assembler;
     }
 
-    // the number of a car in a colour. (It is sent as one byte, which has room for sixteen cars.)
-    public static int buttonFor(TrainBlueprint blueprint, DyeColor color) {
-        return blueprint.ordinal() * COLORS + color.getId();
+    public AssemblerLook getLook() {
+        return this.look;
+    }
+
+    // a client is told
+    public void setLook(AssemblerLook look) {
+        this.look = look;
+    }
+
+    // server: something was pressed, and whoever pressed it sees what came of it at once
+    public void lookAgain() {
+        this.lookIn = 0;
     }
 
     @Override
-    public boolean clickMenuButton(Player player, int button) {
-        int number = button & 0xFF;
-        TrainBlueprint[] blueprints = TrainBlueprint.values();
-        if (this.assembler == null || number / COLORS >= blueprints.length) return false;
+    public void broadcastChanges() {
+        super.broadcastChanges();
+        if (this.assembler == null || this.assembler.isRemoved() || --this.lookIn > 0) return;
+        this.lookIn = LOOK_EVERY;
 
-        this.assembler.assemble(player, blueprints[number / COLORS], DyeColor.byId(number % COLORS));
-        return true;
+        AssemblerLook now = this.assembler.look();
+        if (now.equals(this.look) || !(this.player instanceof ServerPlayer viewer)) return;
+        this.look = now;
+        NetworkPacket.CHANNEL.send(PacketDistributor.PLAYER.with(() -> viewer), new AssemblerLook.Message(this.containerId, now));
     }
 
     @Override

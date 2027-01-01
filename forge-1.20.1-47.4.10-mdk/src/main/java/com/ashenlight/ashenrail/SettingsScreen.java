@@ -54,6 +54,22 @@ public class SettingsScreen extends Screen {
         place(unit);
         this.savers.add(() -> ClientConfig.SPEED_UNIT.set(unit.getValue()));
 
+        CycleButton<ClientConfig.DistanceUnit> distance = CycleButton
+                .<ClientConfig.DistanceUnit>builder(value -> Component.translatable("options.ashenrail.distance_unit." + value.id))
+                .withValues(ClientConfig.DistanceUnit.values())
+                .withInitialValue(ClientConfig.DISTANCE_UNIT.get())
+                .withTooltip(value -> Tooltip.create(Component.translatable("options.ashenrail.distance_unit.tooltip")))
+                .create(nextX(), nextY(), BUTTON_WIDTH, BUTTON_HEIGHT, Component.translatable("options.ashenrail.distance_unit"));
+        place(distance);
+        this.savers.add(() -> ClientConfig.DISTANCE_UNIT.set(distance.getValue()));
+
+        ForgeSlider cars = new ForgeSlider(nextX(), nextY(), BUTTON_WIDTH, BUTTON_HEIGHT,
+                Component.translatable("options.ashenrail.max_train_cars"), Component.empty(),
+                1.0d, CommonConfig.MOST_TRAIN_CARS, CommonConfig.MAX_TRAIN_CARS.get(), 1.0d, 0, true);
+        cars.setTooltip(Tooltip.create(Component.translatable("options.ashenrail.max_train_cars.tooltip")));
+        place(cars);
+        this.savers.add(() -> CommonConfig.MAX_TRAIN_CARS.set(cars.getValueInt()));
+
         int rows = (this.placed + 1) / 2;
         this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> this.onClose())
                 .bounds(this.width / 2 - 100, Math.min(TOP + rows * ROW + 12, this.height - 28), 200, BUTTON_HEIGHT)
@@ -107,6 +123,7 @@ public class SettingsScreen extends Screen {
     public void removed() {
         this.savers.forEach(Runnable::run);
         ClientConfig.SPEC.save();
+        CommonConfig.SPEC.save();
     }
 
     @Override
