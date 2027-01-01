@@ -135,10 +135,14 @@ public class AshenRail
     public static final Map<TrackMaterial, RegistryObject<Item>> POWERED_TRAIN_TRACK_ITEMS = itemsOf(POWERED_TRAIN_TRACKS, true);
 
     // sounds
+    // the two clacks of a car's wheels over a joint in the rails (see TrainCar.playTrackClack)
     public static final RegistryObject<SoundEvent> TRACK_CLACK_SOUND = SOUNDS.register("track_clack",
             () -> SoundEvent.createVariableRangeEvent(
                     new ResourceLocation(AshenRail.MODID, "track_clack")
             ));
+    // a car that is broken
+    public static final RegistryObject<SoundEvent> CAR_BREAK_SOUND = SOUNDS.register("car_break",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "car_break")));
 
     // the steam locomotive's whistle and the other locomotives' horns: each a short sound
     // that repeats for as long as the horn key is held (see HornSounds)
@@ -170,7 +174,9 @@ public class AshenRail
     public static final RegistryObject<SimpleParticleType> DIESEL_EXHAUST = PARTICLES.register("diesel_exhaust", () -> new SimpleParticleType(false));
 
     // menus
-    // the train menu of the steam locomotive, which holds its fuel
+    // the train menu, and that of the steam locomotive, which holds its fuel
+    public static final RegistryObject<MenuType<TrainMenu>> TRAIN_MENU = MENUS.register("train_menu",
+            () -> IForgeMenuType.create(TrainMenu::new));
     public static final RegistryObject<MenuType<SteamLocomotiveMenu>> STEAM_LOCOMOTIVE_MENU = MENUS.register("steam_locomotive",
             () -> IForgeMenuType.create(SteamLocomotiveMenu::new));
     public static final RegistryObject<MenuType<TrainAssemblerMenu>> TRAIN_ASSEMBLER_MENU = MENUS.register("train_assembler",

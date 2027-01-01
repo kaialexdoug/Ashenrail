@@ -13,9 +13,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.ArrayList;
-import java.util.List;
-
 // The menu of a train assembler. At the top left is the name of a car between two arrows, which go
 // through all the cars there are, and under it what that car is made of. At the top right the car
 // itself turns round in a black box, where the mouse can take hold of it and turn it; under that are
@@ -45,7 +42,6 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
 
     private static final Component ASSEMBLE = Component.translatable("gui.ashenrail.assembler.assemble");
     private static final Component NOT_ENOUGH = Component.translatable("gui.ashenrail.assembler.not_enough");
-    private static final Component CREATIVE = Component.translatable("gui.ashenrail.assembler.creative").withStyle(ChatFormatting.GRAY);
 
     // what was looked at last is there again when the menu is opened the next time
     private static TrainBlueprint blueprint = TrainBlueprint.STEAM_LOCOMOTIVE;
@@ -188,11 +184,8 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
 
             TrainBlueprint.Material material = blueprint.materials.get(i);
             int have = TrainBlueprint.count(this.minecraft.player.getInventory(), material.item());
-            List<Component> lines = new ArrayList<>();
-            lines.add(Component.translatable("gui.ashenrail.assembler.have", have, material.count(), material.item().getDescription())
-                    .withStyle(have >= material.count() ? ChatFormatting.GREEN : ChatFormatting.RED));
-            if (this.isFree()) lines.add(CREATIVE);
-            graphics.renderComponentTooltip(this.font, lines, mouseX, mouseY);
+            graphics.renderTooltip(this.font, Component.translatable("gui.ashenrail.assembler.have", have, material.count(), material.item().getDescription())
+                    .withStyle(have >= material.count() ? ChatFormatting.GREEN : ChatFormatting.RED), mouseX, mouseY);
         }
     }
 

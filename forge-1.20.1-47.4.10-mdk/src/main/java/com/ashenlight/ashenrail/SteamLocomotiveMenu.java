@@ -72,6 +72,13 @@ public class SteamLocomotiveMenu extends AbstractContainerMenu {
         return this.locomotive != null && this.locomotive.isAlive() && player.getVehicle() == this.locomotive;
     }
 
+    // a click on the boiler (see TankGauge.click)
+    @Override
+    public boolean clickMenuButton(Player player, int button) {
+        this.setCarried(this.locomotive.pour(player, this.getCarried()));
+        return true;
+    }
+
     // A click with shift held: fuel goes to its place and back, anything else between the
     // player's hotbar and the rest of their things.
     @Override

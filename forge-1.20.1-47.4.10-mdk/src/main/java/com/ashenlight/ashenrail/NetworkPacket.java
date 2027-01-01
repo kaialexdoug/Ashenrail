@@ -212,11 +212,12 @@ public class NetworkPacket {
                     context.get().enqueueWork(() -> {
                         ServerPlayer player = context.get().getSender();
 
-                        if (player != null && player.getVehicle() instanceof SteamLocomotive locomotive) {
+                        if (player != null && player.getVehicle() instanceof TrainCar trainCar) {
                             NetworkHooks.openScreen(player,
-                                    new SimpleMenuProvider((id, inventory, opener) -> new SteamLocomotiveMenu(id, inventory, locomotive),
-                                            Component.translatable("gui.ashenrail.steam_locomotive")),
-                                    buffer -> buffer.writeVarInt(locomotive.getId()));
+                                    new SimpleMenuProvider((id, inventory, opener) -> trainCar instanceof SteamLocomotive locomotive
+                                            ? new SteamLocomotiveMenu(id, inventory, locomotive) : new TrainMenu(id, inventory, trainCar),
+                                            trainCar.getType().getDescription()),
+                                    buffer -> buffer.writeVarInt(trainCar.getId()));
                         }
                     });
                     context.get().setPacketHandled(true);

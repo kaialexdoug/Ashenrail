@@ -6,6 +6,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -36,6 +37,12 @@ public final class CarSlide {
     private static final double FASTEST_FALL_IN_LIQUID = 0.12d;
     // falling further than this, in blocks, it is heard to land
     private static final double HEARD_FALL = 1.0d;
+
+    // A car's wheels run on top of the rails, this far above its own place, which is where the track
+    // lies. Off the track they are what it stands on: its place is then this far under the ground.
+    private static final double WHEELS = 3.0d / 16.0d;
+    // the track as something to slide over: as high as its rails
+    private static final VoxelShape TRACK = Block.box(0.0d, 0.0d, 0.0d, 16.0d, 3.0d, 16.0d);
 
     // what it climbs without stopping, in blocks
     private static final double CLIMBS = 0.6d;
@@ -200,7 +207,7 @@ public final class CarSlide {
         boolean look(AABB block, AABB part);
     }
 
-    // Goes through the blocks (not the track) that are where the car would be with its middle at
+    // Goes through the blocks that are where the car would be with its middle at
     // (x, z), between two heights. The car is taken as a row of small boxes from end to end.
     private void look(double x, double z, double bottom, double top, BoxCheck check) {
         Level level = this.car.level();
@@ -219,8 +226,9 @@ public final class CarSlide {
                 for (int bx = Mth.floor(part.minX); bx <= Mth.floor(part.maxX); bx++) {
                     for (int bz = Mth.floor(part.minZ); bz <= Mth.floor(part.maxZ); bz++) {
                         BlockState state = level.getBlockState(pos.set(bx, by, bz));
-                        if (state.isAir() || state.getBlock() instanceof TrackBlock || state.getBlock() instanceof TrackFillerBlock) continue;
-                        VoxelShape shape = state.getCollisionShape(level, pos);
+                        if (state.isAir()) continue;
+                        boolean track = state.getBlock() instanceof TrackBlock || state.getBlock() instanceof TrackFillerBlock;
+                        VoxelShape shape = track ? TRACK : state.getCollisionShape(level, pos);
                         if (shape.isEmpty()) continue;
                         for (AABB box : shape.toAabbs()) {
                             if (!check.look(box.move(pos), part)) return;
@@ -233,19 +241,19 @@ public final class CarSlide {
 
     private boolean fits(double x, double y, double z) {
         boolean[] fits = {true};
-        this.look(x, z, y + 0.01d, y + this.car.getCarHeight() - 0.1d, (block, part) -> fits[0] = !block.intersects(part));
+        this.look(x, z, y + WHEELS + 0.01d, y + this.car.getCarHeight() - 0.1d, (block, part) -> fits[0] = !block.intersects(part));
         return fits[0];
     }
 
-    // lets it fall, as far as the ground under any part of it
+    // lets it fall, until its wheels are on the ground under any part of it
     private void drop() {
         double x = this.car.getX(), y = this.car.getY(), z = this.car.getZ();
         double down = Math.min(FASTEST_FALL, this.fall + GRAVITY);
 
         double[] ground = {Double.NEGATIVE_INFINITY};
-        this.look(x, z, y - down, y + 0.01d, (block, part) -> {
-            if (block.maxY <= y + 1.0e-3d && block.maxX > part.minX && block.minX < part.maxX && block.maxZ > part.minZ && block.minZ < part.maxZ) {
-                ground[0] = Math.max(ground[0], block.maxY);
+        this.look(x, z, y + WHEELS - down, y + WHEELS + 0.01d, (block, part) -> {
+            if (block.maxY <= y + WHEELS + 1.0e-3d && block.maxX > part.minX && block.minX < part.maxX && block.maxZ > part.minZ && block.minZ < part.maxZ) {
+                ground[0] = Math.max(ground[0], block.maxY - WHEELS);
             }
             return true;
         });

@@ -98,10 +98,11 @@ public class ClientModEvents {
         event.registerReloadListener((ResourceManagerReloadListener) manager -> CargoPile.forgetLooks());
     }
 
-    // what the steam locomotive's and the train assembler's menus look like, and the settings screen, which the Config
+    // what the train menus and the train assembler's menu look like, and the settings screen, which the Config
     // button of this mod in the game's Mods list opens
     @SubscribeEvent
     public static void clientSetup(FMLClientSetupEvent event) {
+        event.enqueueWork(() -> MenuScreens.register(AshenRail.TRAIN_MENU.get(), TrainMenuScreen::new));
         event.enqueueWork(() -> MenuScreens.register(AshenRail.STEAM_LOCOMOTIVE_MENU.get(), SteamLocomotiveScreen::new));
         event.enqueueWork(() -> MenuScreens.register(AshenRail.TRAIN_ASSEMBLER_MENU.get(), TrainAssemblerScreen::new));
 

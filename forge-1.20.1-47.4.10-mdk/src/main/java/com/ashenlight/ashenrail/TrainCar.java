@@ -290,6 +290,7 @@ public class TrainCar extends Entity {
         }
 
         if (!this.level().isClientSide && !this.isRemoved()) {
+            this.level().playSound(null, this.getX(), this.getY() + 1.0d, this.getZ(), CAR_BREAK_SOUND.get(), SoundSource.NEUTRAL, 1.0f, 1.0f);
             this.discard();
 
             if (!source.isCreativePlayer()) dropCarItem();
@@ -331,6 +332,12 @@ public class TrainCar extends Entity {
     // seat or none ask this: a car with more answers a click in interactAt.)
     protected InteractionResult fill(Player player, InteractionHand hand) {
         return null;
+    }
+
+    // Server: empties a full bucket into the tank that the car runs on, if it has one, this is the
+    // liquid for it and there is any room. Returns what is then held in the bucket's place.
+    public ItemStack pour(Player player, ItemStack bucket) {
+        return bucket;
     }
 
     // VARIANT RELATED STUFF
@@ -1938,25 +1945,28 @@ public class TrainCar extends Entity {
         return this.prevWheelRotation;
     }
 
-    // sound
-    private TrainCarSound trainSound;
+    // Client: the clack of the track under a rolling car, every so many ticks. The cars of a train do
+    // not clack all at once but one after the other, each this much later than the car in front of it.
+    private static final int CLACK_EVERY = 80, CLACK_BEHIND = 8;
 
-    private void updateTrackClackSound() {
+    private void playTrackClack() {
+        if (this.speed == 0 || this.isLoose()) return;
 
-        if (this.speed != 0 && this.trainSound == null) {
-            this.trainSound = new TrainCarSound(this, TRACK_CLACK_SOUND);
-            this.trainSound.startSound();
+        // the first car of the train, the way it is going, and how many cars there are before this one
+        TrainCar first = this;
+        int ahead = 0;
+        boolean nose = this.speed > 0;
+        for (TrainCar next = this.getCoupledCar(nose); next != null && next != this; next = first.getCoupledCar(nose)) {
+            nose = next.getCoupledCar(true) != first;
+            first = next;
+            ahead++;
         }
+        if (Math.floorMod(first.tickCount - ahead * CLACK_BEHIND, CLACK_EVERY) != 0) return;
 
-        if (this.trainSound != null) {
-            this.trainSound.updateVolume();
-            this.trainSound.updatePitch();
-        }
-
-        if (this.trainSound != null && this.speed == 0) {
-            this.trainSound.stopSound();
-            this.trainSound = null;
-        }
+        // (fainter while the car is slow, and a little higher the faster it is)
+        float volume = (float) Math.min(1.0d, this.getAbsSpeed() / 0.2d);
+        float pitch = (float) (1.0d + 0.5d * Math.min(1.0d, this.getAbsSpeed() / BRISK_SPEED));
+        this.level().playLocalSound(this.getX(), this.getY(), this.getZ(), TRACK_CLACK_SOUND.get(), SoundSource.NEUTRAL, volume, pitch, false);
     }
 
     // node system integration
@@ -2575,8 +2585,7 @@ public class TrainCar extends Entity {
                 setPositionFromEdge();
             }
 
-            // playing sounds
-            updateTrackClackSound();
+            this.playTrackClack();
         }
 
         this.yawChange = this.getYRot() - yawBefore;

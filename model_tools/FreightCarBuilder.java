@@ -419,7 +419,10 @@ public class FreightCarBuilder {
 
     // lightest first
     static final int[] IRON = {0xD0D3D6, 0xB4B8BC, 0x9A9EA3, 0x7F8388, 0x62666B};   // minecart / iron
-    static final int[] DARK = {0x6A6D72, 0x53565B, 0x414347, 0x323437, 0x232528};   // undercarriage
+    static final int[] DARK = {0x6A6D72, 0x53565B, 0x414347, 0x323437, 0x232528};   // dark iron
+    // The underside - the bogies with their wheels, the frame, and what hangs under it - is the
+    // ore car's iron: brown, rough, and nearly black. (RollingStockBuilder.java has the same shades.)
+    static final int[] GRIME = {0x686060, 0x5A5152, 0x4A4142, 0x3E3637, 0x342D2D, 0x292424};
 
     // The hull and the tank are painted, and there is a car in every dye colour: {the colour's name
     // in the game, its paint}. The paints are the colours of the game's own coloured blocks.
@@ -478,6 +481,35 @@ public class FreightCarBuilder {
         int offset = roll < 0.07 ? -1 : (roll > 0.93 ? 1 : 0);
         int index = Math.max(0, Math.min(palette.length - 1, level + offset));
         return solid(palette[index]);
+    }
+
+    // One pixel of the underside's iron: this shade, and here and there a speck that is a shade
+    // lighter or darker.
+    static int grime(int level, int a, int b, int seed) {
+        double roll = noise(a, b, seed);
+        return grain(level + (roll < 0.14 ? -1 : (roll > 0.84 ? 1 : 0)), a, b, seed);
+    }
+
+    // The same without the specks, only with the fine grain that is on every pixel: for a casting.
+    static int grain(int level, int a, int b, int seed) {
+        int rgb = GRIME[Math.max(0, Math.min(GRIME.length - 1, level))];
+        int grain = (int) Math.round((noise(a, b, seed + 500) - 0.5) * 8.0);
+        int colour = 0;
+        for (int shift = 16; shift >= 0; shift -= 8) {
+            colour = (colour << 8) | Math.max(0, Math.min(255, ((rgb >> shift) & 255) + grain));
+        }
+        return solid(colour);
+    }
+
+    // A beam of riveted plate, like the band round the ore car's tub: a lip along its top edge,
+    // rivets under that, and a strap over each joint between two plates. `row` counts down from
+    // the top of it, and `rows` is how high it is.
+    static int plate(int along, int row, int rows, int seed) {
+        boolean rivet = Math.floorMod(along, 4) == 1, strap = Math.floorMod(along, 8) == 3;
+        if (row == 0) return grime(rivet && rows < 3 ? 0 : 1, along, row, seed);
+        if (row == 1 && rivet && rows > 2) return solid(GRIME[0]);
+        if (row == rows - 1) return grime(strap ? 3 : 4, along, row, seed);
+        return grime(strap ? 2 : 3, along, row, seed);
     }
 
     static boolean between(double value, double low, double high) {
@@ -650,18 +682,18 @@ public class FreightCarBuilder {
 
             case "underbox": {
                 if (top && h < 10.9) return CLEAR;
-                if (top || face == Face.UP) return shade(DARK, 4, ix, iz, 30);
+                if (top || face == Face.UP) return grime(5, ix, iz, 30);
                 int ia = side ? iz : ix;
-                if (ih == 10) return calm(DARK, 1, ia, ih, 31);          // its rim
-                if (ih == 5) return shade(DARK, 4, ia, ih, 31);
+                if (ih == 10) return grime(1, ia, ih, 31);               // its rim
+                if (ih == 5) return grime(5, ia, ih, 31);
                 // upright ribs
-                return calm(DARK, Math.floorMod(ia, 3) == 0 ? 1 : 3, ia, 0, 32);
+                return grime(Math.floorMod(ia, 3) == 0 ? 2 : 4, ia, ih, 32);
             }
 
             case "sill": {
                 if (top || end) return CLEAR;                            // (under the hull, and behind the beams)
-                if (face == Face.UP) return shade(DARK, 4, ix, iz, 15);
-                return calm(DARK, ih == 12 ? 1 : 3, iz, ih, 17);
+                if (face == Face.UP) return grime(5, ix, iz, 15);
+                return plate(iz, 12 - ih, 2, 17);
             }
 
             // ---- the tank car
@@ -720,45 +752,40 @@ public class FreightCarBuilder {
 
             case "valve":
                 if (top) return CLEAR;
-                if (face == Face.UP) return solid(DARK[4]);
-                return solid(ih == 12 ? DARK[1] : (ih == 11 || ih == 8 ? DARK[3] : IRON[4]));
+                if (face == Face.UP) return solid(GRIME[5]);
+                return grime(ih == 12 ? 1 : (ih == 11 || ih == 8 ? 4 : 2), side ? iz : ix, ih, 37);
 
             case "platform": {
                 // a deck of ribbed plate, with a rim
-                if (top) return calm(DARK, Math.abs(x) >= 11.0 || Math.abs(z) < 11.0 ? 0 : (Math.floorMod(ix + iz, 3) == 0 ? 1 : 2), ix, iz, 16);
-                if (face == Face.UP) return shade(DARK, 4, ix, iz, 15);
+                if (top) return grime(Math.abs(x) >= 11.0 || Math.abs(z) < 11.0 ? 0 : (Math.floorMod(ix + iz, 3) == 0 ? 1 : 2), ix, iz, 16);
+                if (face == Face.UP) return grime(5, ix, iz, 15);
                 if (end && !toMiddle) return CLEAR;                      // (behind the beam)
-                int ia = side ? iz : ix;
-                if (ih == 12) return calm(DARK, 0, ia, ih, 17);
-                return calm(DARK, Math.floorMod(ia, 4) == 1 ? 1 : 3, ia, 0, 17);
+                return plate(side ? iz : ix, 12 - ih, 2, 17);
             }
 
             case "saddle":
             case "chock": {
                 if (face == Face.UP) return CLEAR;
-                if (top) return calm(DARK, 0, ix, iz, 35);
+                if (top) return grime(0, ix, iz, 35);
                 int ia = side ? iz : ix;
                 // (stiffening plates across the cradle)
-                if (end && Math.floorMod(ix, 4) == 1) return calm(DARK, 3, ia, 0, 36);
-                return calm(DARK, side ? 2 : 1, ia, ih, 36);
+                if (end && Math.floorMod(ix, 4) == 1) return grime(4, ia, ih, 36);
+                return grime(side ? 3 : 2, ia, ih, 36);
             }
 
             // ---- both
             case "beam": {
                 if (toMiddle) return CLEAR;
-                if (!end) return shade(DARK, top ? 1 : 3, ix, top ? iz : ih, 33);
-                // dark iron like the sill, brighter along its top edge
-                if (ih == 12) return calm(DARK, 0, ix, ih, 34);
-                if (ih == 11 && Math.floorMod(ix, 5) == 2) return solid(DARK[0]);       // bolts
-                return calm(DARK, ih == 10 ? 3 : 2, ix, ih, 34);
+                if (!end) return grime(top ? 1 : 4, ix, top ? iz : ih, 33);
+                return plate(ix, 12 - ih, 3, 34);                        // like the sill
             }
 
             case "step": {
                 // two hangers and a tread between them
                 double along = Math.abs(z);
-                if (top || face == Face.UP) return solid(ih == 7 || face == Face.UP ? DARK[2] : DARK[3]);
-                if (end) return solid(DARK[3]);
-                return ih == 7 || along < 27.0 || along >= 29.0 ? solid(DARK[ih == 7 ? 1 : 2]) : CLEAR;
+                if (top || face == Face.UP) return solid(GRIME[ih == 7 || face == Face.UP ? 2 : 3]);
+                if (end) return solid(GRIME[3]);
+                return ih == 7 || along < 27.0 || along >= 29.0 ? solid(GRIME[ih == 7 ? 1 : 2]) : CLEAR;
             }
 
             case "sideframe": {
@@ -766,27 +793,27 @@ public class FreightCarBuilder {
                     // (its edge is only there where the frame reaches it)
                     String row = SIDEFRAME[top ? 0 : (face == Face.UP ? 5 : Math.min(5, (int) Math.floor(SIDEFRAME_TOP - h)))];
                     char c = row.charAt(end ? 0 : (int) Math.floor(z - Math.signum(z) * BOGIE_Z + 8.0));
-                    return c == '.' ? CLEAR : solid(DARK[top ? 1 : 3]);
+                    return c == '.' ? CLEAR : grain(top ? 0 : 3, ix, top || face == Face.UP ? iz : ih, 56);
                 }
                 int row = Math.min(5, (int) Math.floor(SIDEFRAME_TOP - h));
                 char c = SIDEFRAME[row].charAt((int) Math.floor(z - Math.signum(z) * BOGIE_Z + 8.0));
                 if (c == '.') return CLEAR;
-                if (c == 's') return solid(IRON[3]);
-                if (c == 'S') return solid(DARK[3]);
-                if (inward) return solid(DARK[3]);
-                return calm(DARK, row == 0 ? 0 : (row == 5 ? 2 : 1), iz, row, 57);
+                if (c == 's') return solid(GRIME[0]);
+                if (c == 'S') return solid(GRIME[5]);
+                if (inward) return grain(4, iz, row, 57);
+                return grain(row == 0 ? 0 : (row == 5 ? 2 : 1), iz, row, 57);
             }
 
             case "axlebox":
                 if (inward) return CLEAR;
-                if (!side) return solid(DARK[top ? 1 : 3]);
-                return solid(h > WHEEL_H ? IRON[2] : IRON[4]);
+                if (!side) return grain(top ? 0 : 3, ix, top || face == Face.UP ? iz : ih, 58);
+                return solid(GRIME[h > WHEEL_H ? 0 : 4]);
 
             case "bogie": {
-                if (top || face == Face.UP) return shade(DARK, 4, ix, iz, 27);
+                if (top || face == Face.UP) return grime(5, ix, iz, 27);
                 int ia = side ? iz : ix;
-                if (ih == 9) return shade(DARK, 1, ia, ih, 28);
-                return shade(DARK, ih == 5 ? 4 : 3, ia, ih, 29);
+                if (ih == 9) return grime(2, ia, ih, 28);
+                return grime(ih == 5 ? 5 : 4, ia, ih, 29);
             }
 
             case "coupler":
@@ -801,19 +828,19 @@ public class FreightCarBuilder {
 
             case "pocket":
                 // the box under the buffer beam that the coupler comes out of
-                if (end) return shade(DARK, ih == 9 ? 1 : 3, ix, ih, 39);
-                return shade(DARK, top ? 2 : 4, side ? iz : ix, top ? iz : ih, 39);
+                if (end) return grime(ih == 9 ? 1 : 4, ix, ih, 39);
+                return grime(side ? 3 : (top ? 3 : 5), side ? iz : ix, top ? iz : ih, 39);
 
             case "axle":
                 // the ends poke through the wheels as hub caps
-                if (side) return solid(IRON[1]);
-                return shade(DARK, 3, (int) Math.floor(lx), (int) Math.floor(lz), 42);
+                if (side) return solid(GRIME[1]);
+                return grime(4, (int) Math.floor(lx), (int) Math.floor(lz), 42);
 
             case "flange": {
                 // one strip of a flange: only its two ends are there. The four strips of a
                 // flange lie in one plane, on top of each other, so they are one flat colour:
                 // whichever of them the game draws, the pixel is the same.
-                return side && Math.abs(ly) >= WHEEL_RADIUS - 1.0 ? solid(IRON[3]) : CLEAR;
+                return side && Math.abs(ly) >= WHEEL_RADIUS - 1.0 ? solid(GRIME[3]) : CLEAR;
             }
 
             case "web0":
@@ -824,18 +851,18 @@ public class FreightCarBuilder {
                 // faces in the same place, and the grit goes by where the pixel is on the
                 // strip, so both come out the same.
                 if (!side) return CLEAR;
-                return shade(DARK, 2, (int) Math.floor(ly), (int) Math.floor(lz), 60 + (material.charAt(3) - '0'));
+                return grime(5, (int) Math.floor(ly), (int) Math.floor(lz), 60 + (material.charAt(3) - '0'));
 
             case "wheel": {
                 if (side) {
-                    // the flat faces of the wheel. the outer one is the bright rim, all over:
+                    // the flat faces of the wheel. the outer one is the rim, all over:
                     // the dark web in the middle of it is a flat octagon of its own (see
                     // WEB_SIZE). the inner one, behind the flange, is dark.
-                    return solid(Math.abs(x) > 6.5 ? IRON[2] : DARK[2]);
+                    return solid(GRIME[Math.abs(x) > 6.5 ? 3 : 4]);
                 }
                 // the tread that runs on the rail, with a slight grit
-                if (end) return solid(IRON[2]);
-                return shade(IRON, Math.abs(lz) < 0.5 ? 1 : 2, (int) Math.floor(lx), (int) Math.floor(lz), 64);
+                if (end) return solid(GRIME[2]);
+                return grime(Math.abs(lz) < 0.5 ? 1 : 2, (int) Math.floor(lx), (int) Math.floor(lz), 64);
             }
 
             default:

@@ -234,12 +234,16 @@ public class SteamLocomotive extends TrainCar {
             NoticeMessage.show(player, BOILER_FULL);
             return InteractionResult.CONSUME;
         }
-        if (!this.level().isClientSide) {
-            this.setWater(this.getWater() + UNITS_IN_BUCKET);
-            if (!player.getAbilities().instabuild) player.setItemInHand(hand, new ItemStack(Items.BUCKET));
-            this.level().playSound(null, this.getX(), this.getY() + 1.5d, this.getZ(), SoundEvents.BUCKET_EMPTY, SoundSource.NEUTRAL, 1.0f, 1.0f);
-        }
+        if (!this.level().isClientSide) player.setItemInHand(hand, this.pour(player, held));
         return InteractionResult.sidedSuccess(this.level().isClientSide);
+    }
+
+    @Override
+    public ItemStack pour(Player player, ItemStack bucket) {
+        if (!bucket.is(Items.WATER_BUCKET) || this.getWater() >= MAX_WATER) return bucket;
+        this.setWater(this.getWater() + UNITS_IN_BUCKET);
+        this.level().playSound(null, this.getX(), this.getY() + 1.5d, this.getZ(), SoundEvents.BUCKET_EMPTY, SoundSource.NEUTRAL, 1.0f, 1.0f);
+        return player.getAbilities().instabuild ? bucket : new ItemStack(Items.BUCKET);
     }
 
     @Override
