@@ -4,6 +4,26 @@
       "ashenrail:track_clack"
     ]
   },
+  "track_roll_1": {
+    "sounds": [
+      "ashenrail:track_roll_1"
+    ]
+  },
+  "track_roll_2": {
+    "sounds": [
+      "ashenrail:track_roll_2"
+    ]
+  },
+  "track_roll_3": {
+    "sounds": [
+      "ashenrail:track_roll_3"
+    ]
+  },
+  "track_roll_4": {
+    "sounds": [
+      "ashenrail:track_roll_4"
+    ]
+  },
   "car_break": {
     "subtitle": "subtitles.ashenrail.car_break",
     "sounds": [

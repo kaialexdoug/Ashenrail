@@ -135,7 +135,7 @@ public class AshenRail
     public static final Map<TrackMaterial, RegistryObject<Item>> POWERED_TRAIN_TRACK_ITEMS = itemsOf(POWERED_TRAIN_TRACKS, true);
 
     // sounds
-    // the two clacks of a car's wheels over a joint in the rails (see TrainCar.playTrackClack)
+    // the four clacks of a car's wheels over a joint in the rails (see TrainCar.playTrackClack)
     public static final RegistryObject<SoundEvent> TRACK_CLACK_SOUND = SOUNDS.register("track_clack",
             () -> SoundEvent.createVariableRangeEvent(
                     new ResourceLocation(AshenRail.MODID, "track_clack")

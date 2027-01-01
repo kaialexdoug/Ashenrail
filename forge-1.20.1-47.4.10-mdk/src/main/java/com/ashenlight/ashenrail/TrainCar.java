@@ -2065,12 +2065,20 @@ public class TrainCar extends Entity {
         return this.prevWheelRotation;
     }
 
-    // Client: the clack of the track under a rolling car, every so many ticks. The cars of a train do
-    // not clack all at once but one after the other, each this much later than the car in front of it.
-    private static final int CLACK_EVERY = 80, CLACK_BEHIND = 8;
+    // Client: how loud the wheels roll and clack (see RollingSound): fainter while the car is slow, and
+    // not at all while it stands or is off the track.
+    float getRollingVolume() {
+        return this.isLoose() ? 0.0f : (float) Math.min(1.0d, this.getAbsSpeed() / 0.2d);
+    }
+
+    // Client: the clacks of a rolling car over a joint in the rails, two for each of its bogies, every so
+    // many ticks. The cars of a train do not clack all at once but one after the other, each this much
+    // later than the car in front of it: by then that one's four clacks are over.
+    private static final int CLACK_EVERY = 60, CLACK_BEHIND = 15;
 
     private void playTrackClack() {
-        if (this.speed == 0 || this.isLoose()) return;
+        float volume = this.getRollingVolume();
+        if (volume <= 0.0f) return;
 
         // the first car of the train, the way it is going, and how many cars there are before this one
         TrainCar first = this;
@@ -2083,10 +2091,7 @@ public class TrainCar extends Entity {
         }
         if (Math.floorMod(first.tickCount - ahead * CLACK_BEHIND, CLACK_EVERY) != 0) return;
 
-        // (fainter while the car is slow, and a little higher the faster it is)
-        float volume = (float) Math.min(1.0d, this.getAbsSpeed() / 0.2d);
-        float pitch = (float) (1.0d + 0.5d * Math.min(1.0d, this.getAbsSpeed() / BRISK_SPEED));
-        this.level().playLocalSound(this.getX(), this.getY(), this.getZ(), TRACK_CLACK_SOUND.get(), SoundSource.NEUTRAL, volume, pitch, false);
+        this.level().playLocalSound(this.getX(), this.getY(), this.getZ(), TRACK_CLACK_SOUND.get(), SoundSource.NEUTRAL, volume, 1.0f, false);
     }
 
     // node system integration

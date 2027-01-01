@@ -27,7 +27,8 @@ import java.util.Map;
 //
 // Which recordings a locomotive plays is its own business (TrainCar.getEngineSet).
 //
-// The track clack is separate: TrainCar plays that for every car, locomotive or not.
+// The track is separate: every car, locomotive or not, has the sound of its wheels (see RollingSound
+// and TrainCar.playTrackClack).
 @Mod.EventBusSubscriber(modid = AshenRail.MODID, value = Dist.CLIENT)
 public final class EngineSounds {
 
