@@ -40,10 +40,12 @@ public class TrackItem extends BlockItem {
     private static final String LINK_DIMENSION = "LinkDimension";
 
     // the line of particles that shows a link before it is made: how often it is drawn again,
-    // how far above the ground, and its colour when the link can and cannot be made
+    // how far above the ground, and its colour: green for a straight line that can be laid, blue
+    // for a curve that can, red for what cannot
     private static final int PREVIEW_EVERY = 4;
     private static final double PREVIEW_HEIGHT = 0.3d;
-    private static final DustParticleOptions PREVIEW_POSSIBLE = new DustParticleOptions(new Vector3f(0.35f, 0.95f, 1.0f), 0.8f);
+    private static final DustParticleOptions PREVIEW_STRAIGHT = new DustParticleOptions(new Vector3f(0.3f, 1.0f, 0.2f), 0.8f);
+    private static final DustParticleOptions PREVIEW_CURVE = new DustParticleOptions(new Vector3f(0.35f, 0.95f, 1.0f), 0.8f);
     private static final DustParticleOptions PREVIEW_IMPOSSIBLE = new DustParticleOptions(new Vector3f(1.0f, 0.2f, 0.15f), 0.8f);
 
     public TrackItem(Block block, Properties properties) {
@@ -202,7 +204,7 @@ public class TrackItem extends BlockItem {
         TrackLinker.Preview preview = TrackLinker.preview(level, start, target, placing);
         if (preview == null) return;
 
-        DustParticleOptions dust = preview.possible() ? PREVIEW_POSSIBLE : PREVIEW_IMPOSSIBLE;
+        DustParticleOptions dust = !preview.possible() ? PREVIEW_IMPOSSIBLE : preview.straight() ? PREVIEW_STRAIGHT : PREVIEW_CURVE;
         for (Vec3 point : preview.path()) {
             // (true: also drawn further than 32 blocks away - the far end of a long curve is)
             level.sendParticles(player, dust, true, point.x, point.y + PREVIEW_HEIGHT, point.z, 1, 0.0d, 0.0d, 0.0d, 0.0d);

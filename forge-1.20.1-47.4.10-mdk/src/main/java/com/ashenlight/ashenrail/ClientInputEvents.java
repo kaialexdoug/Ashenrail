@@ -49,6 +49,7 @@ public class ClientInputEvents {
     @SubscribeEvent
     public static void onLeavingWorld(ClientPlayerNetworkEvent.LoggingOut event) {
         TrackMapLines.clear();
+        TrainMapBoxes.clear();
     }
 
     @SubscribeEvent
@@ -60,7 +61,7 @@ public class ClientInputEvents {
 
             Minecraft mc = Minecraft.getInstance();
 
-            // the tracks are drawn on Xaero's maps, when those are installed
+            // the tracks and the trains are drawn on Xaero's maps, when those are installed
             XaeroMaps.tick();
 
             // the train menu opens for anyone riding a train (presses made on foot are not

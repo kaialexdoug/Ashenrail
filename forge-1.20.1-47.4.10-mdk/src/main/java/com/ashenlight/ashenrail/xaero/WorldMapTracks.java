@@ -1,6 +1,7 @@
 package com.ashenlight.ashenrail.xaero;
 
 import com.ashenlight.ashenrail.TrackMapLines;
+import com.ashenlight.ashenrail.TrainMapBoxes;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.MultiBufferSource.BufferSource;
@@ -16,7 +17,7 @@ import xaero.map.graphics.renderer.multitexture.MultiTextureRenderTypeRendererPr
 
 import java.util.List;
 
-// The tracks on Xaero's World Map.
+// The tracks on Xaero's World Map, and the trains on them.
 //
 // The map draws "elements": things at a place in the world, such as waypoints. For each kind
 // there is a renderer, with a provider that hands it the elements and a reader that answers
@@ -33,6 +34,8 @@ public final class WorldMapTracks extends ElementRenderer<Object, WorldMapTracks
     private static final float WHITE_MOST = 5.0f;
     // and the black edge on each side of it
     private static final float EDGE = 1.0f;
+    // a train car's box is at least this many pixels wide: wider than the track, edge and all
+    private static final float BOX_LEAST = 6.0f;
 
     // far more than any screen is wide: on this map everything that is in sight is drawn
     private static final float REACH = 100000.0f;
@@ -98,8 +101,9 @@ public final class WorldMapTracks extends ElementRenderer<Object, WorldMapTracks
                                  double partialY, ElementRenderInfo info, GuiGraphics graphics, BufferSource buffers,
                                  MultiTextureRenderTypeRendererProvider provider) {
         try {
+            XaeroMaps.takeCarsOffTheRadar();
             List<float[]> lines = TrackMapLines.of(info.mapDimension);
-            if (lines.isEmpty()) return false;
+            if (lines.isEmpty() && !TrainMapBoxes.any(info.mapDimension)) return false;
 
             // whatever the map has waiting to be drawn goes first, so that the lines are over it
             buffers.endBatch();
@@ -109,6 +113,8 @@ public final class WorldMapTracks extends ElementRenderer<Object, WorldMapTracks
             float white = Mth.clamp((float) info.scale * WHITE_OF_A_BLOCK, WHITE_LEAST * bigger, WHITE_MOST * bigger);
             TrackMapLines.draw(graphics.pose().last().pose(), lines, info.renderPos.x, info.renderPos.z, info.scale, 0.0d,
                     white, EDGE * bigger, REACH);
+            TrainMapBoxes.draw(graphics.pose().last().pose(), info.mapDimension, info.renderPos.x, info.renderPos.z, info.scale, 0.0d,
+                    Math.max(BOX_LEAST * bigger, white + 2.0f * EDGE * bigger), EDGE * bigger, REACH);
         } catch (Throwable problem) {
             broken = true;
             XaeroMaps.gaveUp("Xaero's World Map", problem);

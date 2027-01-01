@@ -25,8 +25,9 @@ import java.util.List;
 // (TrainCar.COUPLING_SPEED_LIMIT): every car of the train that ran into it derails, and so
 // does the car it struck - with the whole of that car's train, if that train was coming to
 // meet it. And running off the end of the line: the car that ran off it derails - and the
-// rest of its train with it, if the train was going faster than that limit, since the rest
-// then runs into the wreck.
+// rest of its train with it, if the train was going faster than that limit. Slower, and the rest
+// rolls on, up against the one that derailed or off the end after it. What has run off the line
+// does not stop there: it goes on as fast as it was going, until it comes to rest (see CarSlide).
 //
 // What derailing does to a car is in TrainCar (see "derailing" there). This is the crash
 // itself: the bang, the smoke that bursts out of every car that derails, and what it does to
@@ -104,10 +105,27 @@ public final class TrainCrash {
         wreck(cars, where, speed);
     }
 
-    // `cars` have run off the end of the line at `speed` blocks per tick, `first` at the head
-    // of them.
-    public static void runOff(List<TrainCar> cars, TrainCar first, double speed) {
-        wreck(new ArrayList<>(cars), first.position(), speed);
+    // `cars`, which are all in one train, have run off the end of the line at `speed` blocks per
+    // tick (positive = toward the front of the train), `first` at the head of them. `left`: how
+    // much of this tick's step there was no track for.
+    public static void runOff(List<TrainCar> cars, TrainCar first, double speed, double left) {
+        List<TrainCar> off = new ArrayList<>(cars);
+        // (which way round each is, while it is still in the train)
+        double[] facing = off.stream().mapToDouble(TrainCar::getTrainFacing).toArray();
+
+        wreck(off, first.position(), Math.abs(speed));
+
+        // (all of them leave the track before any of them moves: they go together)
+        for (int i = 0; i < facing.length; i++) off.get(i).leaveTrack(speed * facing[i]);
+        for (int i = 0; i < facing.length; i++) off.get(i).finishStep(left * facing[i]);
+    }
+
+    // a car that stood or ran on its track was run into at `speed` by one that has left it (see
+    // CarSlide): it derails as well, and goes on as it was going
+    public static void struckByWreck(TrainCar car, double speed) {
+        double own = car.groundSpeed().dot(CarCollision.forward(car));
+        wreck(List.of(car), car.position(), speed);
+        car.leaveTrack(own);
     }
 
     private static void wreck(List<TrainCar> cars, Vec3 where, double speed) {

@@ -260,7 +260,7 @@ public class TrainAssembly {
     // apply that one step to the whole train. One blocked car stops the entire assembly.
     //
     // A train that cannot take its step whole has met something. The end of the line: the car
-    // that ran off it derails. A car that is in its way: the train stops against it - or, if
+    // that ran off it derails, and goes on off it. A car that is in its way: the train stops against it - or, if
     // the two met too fast for couplers, derails, every car of it (see TrainCrash).
     public void moveAssembly() {
         this.accelerate();
@@ -303,9 +303,9 @@ public class TrainAssembly {
             return;
         }
 
-        // It ran off the end of the line. The car that is at the end of it derails, and the
-        // rest stops there - if the train was going slower than cars can meet at. Faster,
-        // and the rest runs into the wreck: the whole train derails.
+        // It ran off the end of the line. The car that is at the end of it derails, and the rest
+        // rolls on behind it - if the train was going slower than cars can meet at. Faster, and
+        // the whole train derails. Either way nothing stops dead there: see CarSlide.
         if (blocked && !held) {
             List<TrainCar> off = new ArrayList<>();
             for (TrainCar car : this.cars) {
@@ -316,9 +316,8 @@ public class TrainAssembly {
 
             if (!off.isEmpty()) {
                 boolean all = Math.abs(speed) > TrainCar.COUPLING_SPEED_LIMIT;
-                // (what is left of the train stands still: its cars take their speed from this)
-                stopAssembly();
-                TrainCrash.runOff(all ? new ArrayList<>(this.cars) : off, off.get(0), Math.abs(speed));
+                // (what is left of the train keeps its speed)
+                TrainCrash.runOff(all ? new ArrayList<>(this.cars) : off, off.get(0), speed, speed - step);
                 return;
             }
         }

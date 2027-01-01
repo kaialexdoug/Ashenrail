@@ -47,8 +47,9 @@ public final class TrackLinker {
     public record Result(boolean success, String reason, Component message) {}
 
     // Where the track of a link would run, for showing it before it is laid: points along it,
-    // half a block apart, and whether it could be laid as things stand.
-    public record Preview(List<Vec3> path, boolean possible) {}
+    // half a block apart, whether it could be laid as things stand, and whether it is a straight
+    // line of plain track blocks (if not, it is a curve).
+    public record Preview(List<Vec3> path, boolean possible, boolean straight) {}
 
     private static final double PREVIEW_STEP = 0.5d;
 
@@ -196,7 +197,7 @@ public final class TrackLinker {
             for (double d = 0.0d; d <= length; d += PREVIEW_STEP) {
                 path.add(start.add(along.scale(d / length)));
             }
-            return new Preview(path, gap != null && !gap.isEmpty() && blockedAt(level, graph, gap, join.shapeA()) == null);
+            return new Preview(path, gap != null && !gap.isEmpty() && blockedAt(level, graph, gap, join.shapeA()) == null, true);
         }
 
         Vec3[] control = TrackCurve.controlPoints(join.a().point(), join.a().outward(), join.b().point(), join.b().outward());
@@ -207,7 +208,7 @@ public final class TrackLinker {
             path.add(edge.positionAt(d));
         }
         List<BlockPos> fillers = curveFillers(level, edge, from, to);
-        return new Preview(path, curveProblem(level, graph, control, edge, fillers, join) == null);
+        return new Preview(path, curveProblem(level, graph, control, edge, fillers, join) == null, false);
     }
 
     // The ends a link between the tracks at `from` and `to` would join, or null if none could

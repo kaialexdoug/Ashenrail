@@ -17,6 +17,7 @@ public final class XaeroMaps {
     private static boolean looked;
     private static boolean worldMap;
     private static boolean minimap;
+    private static boolean radar = true;
 
     // every tick of the client (see ClientInputEvents). The maps make the lists that things to
     // draw are added to when they first need them, and may make them again: so this looks each
@@ -43,6 +44,18 @@ public final class XaeroMaps {
                 minimap = false;
                 LOGGER.warn("AshenRail: the tracks will not be drawn on Xaero's Minimap", problem);
             }
+        }
+    }
+
+    // Before the cars are drawn on either map: the minimap's radar puts a dot on everything that
+    // is near the player, on both maps, and would put one on top of every car's box.
+    static void takeCarsOffTheRadar() {
+        if (!minimap || !radar) return;
+        try {
+            MinimapTracks.takeCarsOffTheRadar();
+        } catch (Throwable problem) {
+            radar = false;
+            LOGGER.warn("AshenRail: the train cars stay on the radar of Xaero's Minimap", problem);
         }
     }
 

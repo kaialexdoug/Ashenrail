@@ -14,7 +14,7 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public class NetworkPacket {
-    private static final String PROTOCOL_VERSION = "8";
+    private static final String PROTOCOL_VERSION = "9";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(AshenRail.MODID, "main"),
@@ -237,6 +237,19 @@ public class NetworkPacket {
                             player.displayClientMessage(Component.translatable("message.ashenrail.pole.decoupled"), true);
                         }
                     });
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        // where the train cars are, for the players' maps: from the server to a player's game
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                TrainMapMessage.class,
+                TrainMapMessage::write,
+                TrainMapMessage::read,
+                (message, context) -> {
+                    context.get().enqueueWork(() ->
+                            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> TrainMapBoxes.receive(message)));
                     context.get().setPacketHandled(true);
                 }
         );

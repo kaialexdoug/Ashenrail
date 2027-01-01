@@ -103,6 +103,9 @@ public class TrainCar extends Entity {
     private static final EntityDataAccessor<Integer> REAR_COUPLED = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.INT);
     // whether the car has come off the track (see "derailing" below)
     private static final EntityDataAccessor<Boolean> DERAILED = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.BOOLEAN);
+    // Where a car is that has left the track altogether: its place and its yaw. An empty tag means
+    // that it is on a track. It is one value, as the edge is, and it is exact.
+    private static final EntityDataAccessor<CompoundTag> LOOSE = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.COMPOUND_TAG);
 
     private static final Logger log = LoggerFactory.getLogger(TrainCar.class);
 
@@ -135,6 +138,7 @@ public class TrainCar extends Entity {
         this.entityData.define(FRONT_COUPLED, -1);
         this.entityData.define(REAR_COUPLED, -1);
         this.entityData.define(DERAILED, false);
+        this.entityData.define(LOOSE, new CompoundTag());
     }
 
     @Override
@@ -167,6 +171,15 @@ public class TrainCar extends Entity {
 
         // (before the car is put on its track: its bogies go by this)
         this.ownRoute.load(compoundTag.getList("Route", Tag.TAG_COMPOUND));
+
+        // a car that had left the track stands where it was, and has no track to look for
+        if (compoundTag.contains("Loose", Tag.TAG_COMPOUND)) {
+            this.entityData.set(LOOSE, compoundTag.getCompound("Loose").copy());
+            this.slide = new CarSlide(this, Vec3.ZERO);
+            if (this.getBogieOffset() > 0.0d) this.entityData.set(BOGIE_TURN, this.askewBogies());
+            this.placeLoose();
+            return;
+        }
 
         TrackEdge saved = null;
 
@@ -222,6 +235,7 @@ public class TrainCar extends Entity {
         if (this.frontReleased) compoundTag.putBoolean("FrontReleased", true);
         if (this.rearReleased) compoundTag.putBoolean("RearReleased", true);
         if (this.isDerailed()) compoundTag.putBoolean("Derailed", true);
+        if (this.isLoose()) compoundTag.put("Loose", this.entityData.get(LOOSE).copy());
 
         if (this.currentEdge != null) {
             compoundTag.put("Edge", this.currentEdge.toTag());
@@ -1180,6 +1194,20 @@ public class TrainCar extends Entity {
 
         AABB searchBox = this.getBoundingBox().inflate(wanted + 1.5d);
         for (TrainCar other : this.level().getEntitiesOfClass(TrainCar.class, searchBox)) {
+            // (a car that has left the track is in the way if it lies across it)
+            if (other.isLoose()) {
+                Vec3 way = CarCollision.forward(this).scale(ahead ? 1.0d : -1.0d);
+                double along = other.groundSpeed().dot(way);
+                double room = Math.max(0.0d, CarSlide.room(this, other, way, COUPLER_GAP) + (other.hasMovedThisTick() ? 0.0d : Math.max(0.0d, along)));
+                if (room < wanted) {
+                    wanted = room;
+                    couples = false;
+                    blocker = other;
+                    oncoming = -along;
+                    closing = Math.abs(step) + oncoming;
+                }
+                continue;
+            }
             if (other == this || !other.onEdge() || (this.assembly != null && other.assembly == this.assembly)) continue;
 
             double spacing = getSpacingBetweenCars(this, other);
@@ -1236,6 +1264,8 @@ public class TrainCar extends Entity {
 
             AABB searchBox = this.getBoundingBox().inflate(1.5d);
             for (TrainCar other : this.level().getEntitiesOfClass(TrainCar.class, searchBox)) {
+                // (nor is there room where a car lies that has left the track)
+                if (other.isLoose() && CarSlide.overlap(this, other)) return false;
                 if (other == this || !other.onEdge()) continue;
 
                 double spacing = getSpacingBetweenCars(this, other);
@@ -1393,7 +1423,8 @@ public class TrainCar extends Entity {
     //
     // A car comes off the track when its train runs into another car faster than couplers
     // can take, or runs off the end of the line (see TrainCrash, which also makes the noise
-    // and the smoke of it). A derailed car stays where it came to rest, coupled to nothing.
+    // and the smoke of it). One that ran off the end of the line goes on off it until it comes to
+    // rest (see CarSlide). A derailed car stays where it came to rest, coupled to nothing.
     // It cannot move, nothing can couple to it, a locomotive has no power, and its bogies
     // stand askew. It is still in the way of whatever comes down the line - which derails in
     // its turn, if it comes too fast. All that is left to do with it is to break it.
@@ -1428,6 +1459,80 @@ public class TrainCar extends Entity {
         }
 
         this.measureBogies();
+    }
+
+    // server: how the car goes on after it has left the track, or null while it is on one
+    private CarSlide slide = null;
+
+    // Whether the car has left the track altogether. (One that derailed in a collision has not:
+    // it stands on the track where the two met.)
+    public boolean isLoose() {
+        return !this.entityData.get(LOOSE).isEmpty();
+    }
+
+    // Server: a derailed car leaves the track where it is, and goes straight on at this speed, in
+    // its own terms (positive = nose first).
+    public void leaveTrack(double speed) {
+        if (this.level().isClientSide || this.isRemoved() || this.isLoose() || !this.isDerailed() || this.currentEdge == null) return;
+
+        // (from where its last step on the track brought it)
+        this.setPositionFromEdge();
+        this.setEdge(null);
+        this.entityData.set(EDGE, new CompoundTag());
+        this.standLoose(this.getX(), this.getY(), this.getZ());
+
+        this.slide = new CarSlide(this, CarCollision.forward(this).scale(speed));
+        this.speed = speed;
+    }
+
+    // server: takes what is left of this tick's step, in blocks, once it has left the track
+    public void finishStep(double left) {
+        if (this.slide != null && this.speed != 0.0d) this.slide.slide(Mth.clamp(left / this.speed, 0.0d, 1.0d));
+    }
+
+    // server: a car that slides over the ground has run into this derailed one
+    public void shove(Vec3 by) {
+        if (this.slide == null) this.leaveTrack(0.0d);
+        if (this.slide != null) this.slide.shove(by);
+    }
+
+    // server: puts a car that has left the track somewhere
+    public void standLoose(double x, double y, double z) {
+        CompoundTag where = new CompoundTag();
+        where.putDouble("X", x);
+        where.putDouble("Y", y);
+        where.putDouble("Z", z);
+        where.putFloat("Yaw", this.getYRot());
+        this.entityData.set(LOOSE, where);
+        this.placeLoose();
+    }
+
+    // both sides: where that is
+    private void placeLoose() {
+        CompoundTag where = this.entityData.get(LOOSE);
+        float yaw = this.getYRot();
+        this.setYRot(yaw + Mth.wrapDegrees(where.getFloat("Yaw") - yaw));
+        this.setPos(where.getDouble("X"), where.getDouble("Y"), where.getDouble("Z"));
+        this.setBoundingBox(this.makeBoundingBox(this.getX(), this.getY(), this.getZ()));
+    }
+
+    // server: how the car moves over the ground, in blocks per tick
+    public Vec3 groundSpeed() {
+        return this.slide != null ? this.slide.speed() : CarCollision.forward(this).scale(this.ownSpeed());
+    }
+
+    // server: whether the car has taken its step for this tick
+    public boolean hasMovedThisTick() {
+        return this.lastMoved == this.level().getGameTime();
+    }
+
+    public void markMoved() {
+        this.lastMoved = this.level().getGameTime();
+    }
+
+    // server: its wheels turn by this much as well, in blocks, when they are next turned
+    public void rollWheels(double by) {
+        this.pendingRoll += by;
     }
 
     // How far the bogies of a derailed car are turned out of line: each by this much at
@@ -1998,6 +2103,15 @@ public class TrainCar extends Entity {
                 break;
             }
         }
+
+        // (and one that has left the track is where it is from the first frame on)
+        if (this.tickCount == 0 && this.isLoose()) {
+            Vector3f turn = this.entityData.get(BOGIE_TURN);
+            this.bogieTurn[0] = this.prevBogieTurn[0] = turn.x();
+            this.bogieTurn[1] = this.prevBogieTurn[1] = turn.y();
+            this.placeLoose();
+            this.setOldPosAndRot();
+        }
     }
 
     @Override
@@ -2008,8 +2122,9 @@ public class TrainCar extends Entity {
         // from the edge and wrecks the renderer's xOld -> x lerp. The edge is authoritative
         // whenever we have one - for the yaw as well, which is worked out from the direction of
         // the track every tick and would otherwise jerk back every few ticks on a curve. Fall
-        // back to vanilla behaviour only if we somehow don't have an edge.
-        if (this.currentEdge == null) {
+        // back to vanilla behaviour only if we somehow don't have an edge. (A car that has left
+        // the track is told where it is in the same way: see LOOSE.)
+        if (this.currentEdge == null && !this.isLoose()) {
             this.setPos(x, y, z);
             this.setYRot(yaw);
             this.setXRot(pitch);
@@ -2344,7 +2459,15 @@ public class TrainCar extends Entity {
                 this.steer(null, 0);
             }
 
-            if (this.onEdge()) {
+            if (this.slide != null) {
+                // it has left the track, and goes on without one
+                this.slide.tick();
+                this.speed = this.slide.speed().dot(CarCollision.forward(this));
+                this.entityData.set(SPEED, (float) this.speed);
+                this.rotateWheel(this.pendingRoll);
+                this.pendingRoll = 0.0d;
+                this.entityData.set(WHEEL_ROTATION, (float) this.wheelRotation);
+            } else if (this.onEdge()) {
                 // track was laid, broken or linked under the car: move over to what is there now
                 if (this.currentEdge.removed) {
                     findReplacementEdge();
@@ -2372,16 +2495,14 @@ public class TrainCar extends Entity {
                     this.ownRoute.forgetBehind(List.of(this));
 
                     // Move only as far as the track allows: a car that runs out of track has
-                    // run off the end of the line, and derails. A car in the way is run up
+                    // run off the end of the line, derails, and goes on off it. A car in the way is run up
                     // against and no further: coupled to, if their couplers will take each
                     // other; if not, this car goes no faster than it. If it came at that car
                     // too fast for couplers, the two derail.
                     Room room = this.clampToCars(this.speed);
                     double moved = travel(room.step());
                     if (moved != room.step()) {
-                        double fast = this.getAbsSpeed();
-                        this.speed = 0.0d;
-                        TrainCrash.runOff(List.of(this), this, fast);
+                        TrainCrash.runOff(List.of(this), this, this.speed, room.step() - moved);
                     } else if (room.crashes()) {
                         TrainCrash.collide(List.of(this), this, room);
                     } else if (moved != this.speed && !room.couples()) {
@@ -2395,8 +2516,8 @@ public class TrainCar extends Entity {
                 this.rotateWheel(this.pendingRoll);
                 this.pendingRoll = 0.0d;
 
-                // updating position to the server
-                updatePosition();
+                // updating position to the server (if it has not just left the track)
+                if (this.onEdge()) updatePosition();
 
                 // coupling listener
                 if (this.quietCoupling > 0) this.quietCoupling--;
@@ -2418,6 +2539,9 @@ public class TrainCar extends Entity {
             CarCollision.tick(this);
 
             if (this.isLocomotive()) this.entityData.set(SUPPLIED, this.hasPowerSupply() && !this.isDerailed());
+
+            // the players' maps show where it is
+            TrainMapSync.seen(this);
         } else {
             // CLIENT SIDE
             // The server sends DISTANCE_ALONG_EDGE every tick it changes (SynchedEntityData is
@@ -2445,7 +2569,9 @@ public class TrainCar extends Entity {
             this.bogieTurn[0] = turn.x();
             this.bogieTurn[1] = turn.y();
 
-            if (this.currentEdge != null) {
+            if (this.isLoose()) {
+                placeLoose();
+            } else if (this.currentEdge != null) {
                 setPositionFromEdge();
             }
 
