@@ -1,6 +1,7 @@
 package com.ashenlight.ashenrail;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -13,6 +14,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
 
@@ -44,6 +47,10 @@ import java.util.UUID;
 //
 // The graph lives on the server and is saved with the world. Clients never see it: each car
 // sends the one edge it is riding (see TrainCar), and curves are drawn by a block entity.
+//
+// Only the chunks around the players are loaded, and track can be much longer than that. The
+// graph has all of it all the time, so the blocks in chunks that are not loaded are the ones it
+// remembers (see runsAt).
 public class TrackGraph extends SavedData {
     private static final String DATA_NAME = "ashenrail_tracks";
 
@@ -368,12 +375,18 @@ public class TrackGraph extends SavedData {
 
     // ---- straight runs --------------------------------------------------------------------
 
+    // Whether track runs this way through the block at `pos`. Where the world is not loaded there
+    // is no block to look at, and it is what the graph remembers: nothing changes there.
+    private boolean runsAt(Level level, BlockPos pos, TrackShape shape) {
+        return level.isLoaded(pos)
+                ? TrackBlock.runs(level.getBlockState(pos), shape)
+                : edgesBySpot.containsKey(new Spot(pos, shape));
+    }
+
     // true if the block `direction` steps along from `from` belongs to the same run
     private boolean isContiguous(Level level, BlockPos from, TrackShape shape, int direction) {
         BlockPos target = shape.offset(from, direction);
-        if (!level.isLoaded(target)) return false;
-
-        if (!TrackBlock.runs(level.getBlockState(target), shape)) return false;
+        if (!runsAt(level, target, shape)) return false;
 
         // a curve joining at the seam keeps the two sides apart as separate edges, so that all
         // three of them meet at one node instead of the curve hanging off the middle of a run
@@ -404,19 +417,52 @@ public class TrackGraph extends SavedData {
         // whatever covered these blocks before is replaced. cars still riding an old edge
         // notice it was dropped and move themselves over to the new one.
         TrackEdge edge = TrackEdge.straight(startPos, endPos, shape);
+        List<TrackEdge> replaced = new ArrayList<>(2);
 
         BlockPos current = startPos;
         while (true) {
             TrackEdge old = edgesBySpot.put(new Spot(current.immutable(), shape), edge);
-            if (old != null && !old.removed) dropEdge(old);
+            if (old != null && !old.removed) {
+                dropEdge(old);
+                replaced.add(old);
+            }
 
             if (current.equals(endPos)) break;
             current = shape.offset(current, 1);
         }
 
         addEdge(edge);
+        for (TrackEdge old : replaced) keepRest(level, old);
         setDirty();
         return edge;
+    }
+
+    // A straight edge has been dropped. Whatever track it ran over that has no other edge by now
+    // gets one, so that no part of it is lost: the edge that took its place can be shorter.
+    private void keepRest(Level level, TrackEdge dropped) {
+        TrackShape shape = dropped.shape;
+        int last = steps(dropped.startPos, dropped.endPos, shape);
+
+        for (int i = 0; i <= last; i++) {
+            BlockPos pos = shape.offset(dropped.startPos, i);
+            Spot spot = new Spot(pos, shape);
+
+            TrackEdge edge = edgesBySpot.get(spot);
+            if (edge == null || edge.removed) {
+                if (!runsAt(level, pos, shape)) {
+                    edgesBySpot.remove(spot);
+                    continue;
+                }
+                edge = path(level, pos, shape);
+            }
+            // (on to the end of that one)
+            i = Math.max(i, steps(dropped.startPos, edge.endPos, shape));
+        }
+    }
+
+    // how many blocks along a line that runs this way `to` is from `from`
+    private static int steps(BlockPos from, BlockPos to, TrackShape shape) {
+        return shape.stepZ != 0 ? (to.getZ() - from.getZ()) * shape.stepZ : (to.getX() - from.getX()) * shape.stepX;
     }
 
     // the track that ran this way through the block at `pos` is gone from it
@@ -429,12 +475,9 @@ public class TrackGraph extends SavedData {
 
         for (int side = -1; side <= 1; side += 2) {
             BlockPos neighbour = shape.offset(pos, side);
-            if (!level.isLoaded(neighbour)) continue;
-
-            if (TrackBlock.runs(level.getBlockState(neighbour), shape)) {
-                path(level, neighbour, shape);
-            }
+            if (runsAt(level, neighbour, shape)) path(level, neighbour, shape);
         }
+        if (old != null) keepRest(level, old);
 
         setDirty();
     }
@@ -447,6 +490,55 @@ public class TrackGraph extends SavedData {
         if (edge != null && !edge.removed) return edge;
 
         return TrackBlock.runs(level.getBlockState(pos), shape) ? path(level, pos, shape) : null;
+    }
+
+    // ---- track the graph does not know -----------------------------------------------------
+    //
+    // A chunk that is loaded can have track in it that is not in the graph: set by a command, or
+    // lost from it (the graph used to forget the far part of a long run when the near part
+    // changed). It is taken in as soon as the chunk is there, so that it is on the maps, and
+    // joined up, before any train gets to it.
+
+    // chunks that have been loaded and not been looked through yet
+    private final List<LevelChunk> newChunks = new ArrayList<>();
+
+    // (The world around it must not be looked at yet when the game tells of a chunk, or the game
+    // can lock up: the chunk is looked through at the end of the tick.)
+    public void chunkLoaded(LevelChunk chunk) {
+        this.newChunks.add(chunk);
+    }
+
+    // called every tick (see ServerEvents)
+    public void takeInNewChunks(ServerLevel level) {
+        if (this.newChunks.isEmpty()) return;
+
+        // (looking through one can load others, which are for the next tick)
+        List<LevelChunk> chunks = new ArrayList<>(this.newChunks);
+        this.newChunks.clear();
+        for (LevelChunk chunk : chunks) takeIn(level, chunk);
+    }
+
+    private void takeIn(Level level, LevelChunk chunk) {
+        LevelChunkSection[] sections = chunk.getSections();
+        for (int i = 0; i < sections.length; i++) {
+            LevelChunkSection section = sections[i];
+            // (this only looks at which kinds of blocks there are, and rules out nearly all of them)
+            if (section.hasOnlyAir() || !section.maybeHas(state -> state.getBlock() instanceof TrackBlock)) continue;
+
+            BlockPos corner = new BlockPos(chunk.getPos().getMinBlockX(),
+                    SectionPos.sectionToBlockCoord(chunk.getSectionYFromSectionIndex(i)), chunk.getPos().getMinBlockZ());
+            for (int y = 0; y < 16; y++) {
+                for (int z = 0; z < 16; z++) {
+                    for (int x = 0; x < 16; x++) {
+                        for (TrackShape shape : TrackBlock.shapes(section.getBlockState(x, y, z))) {
+                            BlockPos pos = corner.offset(x, y, z);
+                            TrackEdge edge = edgesBySpot.get(new Spot(pos, shape));
+                            if (edge == null || edge.removed) path(level, pos, shape);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // Every edge through the block at `pos`: the straight run of each track in it (two, where

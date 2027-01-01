@@ -5,8 +5,10 @@ import com.ashenlight.ashenrail.traincarvariants.Tender;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.level.ChunkEvent;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -23,11 +25,22 @@ public class ServerEvents {
         TrackGraph graph = TrackGraph.get(level);
         if (graph == null) return;
 
+        // track in the chunks that have just been loaded, if the graph does not know it
+        graph.takeInNewChunks(level);
+
         // the switch levers at junctions follow the tracks
         graph.settleLevers(level);
 
         // and so do the lines on the players' maps
         TrackMapSync.tick(level, graph);
+    }
+
+    @SubscribeEvent
+    public static void onChunkLoaded(ChunkEvent.Load event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || !(event.getChunk() instanceof LevelChunk chunk)) return;
+
+        TrackGraph graph = TrackGraph.get(level);
+        if (graph != null) graph.chunkLoaded(chunk);
     }
 
     // (Whoever rides one with a block of coal in hand does not place it on the ground beside the
