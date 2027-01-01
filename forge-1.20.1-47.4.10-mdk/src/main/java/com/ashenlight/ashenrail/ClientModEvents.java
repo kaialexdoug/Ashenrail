@@ -7,6 +7,7 @@ import net.minecraftforge.fml.common.Mod;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
@@ -65,11 +66,13 @@ public class ClientModEvents {
         event.register(MENU_KEY);
     }
 
-    // the driving lever on the left of the screen, and the steering arrows above the hotbar
+    // the driving lever on the left of the screen, the steering arrows above the hotbar, and the
+    // red words in the middle
     @SubscribeEvent
     public static void registerOverlays(RegisterGuiOverlaysEvent event) {
         event.registerAboveAll("driving_lever", LeverHud.OVERLAY);
         event.registerAboveAll("steering_arrows", SteerHud.OVERLAY);
+        event.registerAboveAll("notice", NoticeHud.OVERLAY);
     }
 
     // rain and snow stop on the roofs of cars
@@ -92,9 +95,12 @@ public class ClientModEvents {
         event.registerReloadListener((ResourceManagerReloadListener) manager -> TrainCarItemRenderer.forgetModels());
     }
 
-    // the Config button of this mod in the game's Mods list opens the settings screen
+    // what the steam locomotive's menu looks like, and the settings screen, which the Config
+    // button of this mod in the game's Mods list opens
     @SubscribeEvent
     public static void clientSetup(FMLClientSetupEvent event) {
+        event.enqueueWork(() -> MenuScreens.register(AshenRail.STEAM_LOCOMOTIVE_MENU.get(), SteamLocomotiveScreen::new));
+
         ModList.get().getModContainerById(AshenRail.MODID).ifPresent(mod -> mod.registerExtensionPoint(
                 ConfigScreenHandler.ConfigScreenFactory.class,
                 () -> new ConfigScreenHandler.ConfigScreenFactory((minecraft, parent) -> new SettingsScreen(parent))));
@@ -112,6 +118,7 @@ public class ClientModEvents {
         event.registerLayerDefinition(SteamLocomotiveTest.LAYER_LOCATION, SteamLocomotiveTest::createBodyLayer);
         event.registerLayerDefinition(SteamLocomotiveModel.LAYER_LOCATION, SteamLocomotiveParts::createBodyLayer);
         event.registerLayerDefinition(OreCarModel.LAYER_LOCATION, OreCarParts::createBodyLayer);
+        event.registerLayerDefinition(TenderModel.LAYER_LOCATION, TenderParts::createBodyLayer);
         event.registerLayerDefinition(ElectricLocomotiveModel.LAYER_LOCATION, ElectricLocomotiveParts::createBodyLayer);
         event.registerLayerDefinition(DieselLocomotiveModel.LAYER_LOCATION, DieselLocomotiveParts::createBodyLayer);
         event.registerLayerDefinition(IronPassengerCarModel.LAYER_LOCATION, IronPassengerCarParts::createBodyLayer);
@@ -121,6 +128,7 @@ public class ClientModEvents {
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModEntities.STEAM_LOCOMOTIVE.get(), TrainCarRenderer::new);
         event.registerEntityRenderer(ModEntities.ORE_CAR.get(), TrainCarRenderer::new);
+        event.registerEntityRenderer(ModEntities.TENDER.get(), TrainCarRenderer::new);
         event.registerEntityRenderer(ModEntities.ELECTRIC_LOCOMOTIVE.get(), TrainCarRenderer::new);
         event.registerEntityRenderer(ModEntities.DIESEL_LOCOMOTIVE.get(), TrainCarRenderer::new);
         event.registerEntityRenderer(ModEntities.IRON_PASSENGER_CAR.get(), TrainCarRenderer::new);

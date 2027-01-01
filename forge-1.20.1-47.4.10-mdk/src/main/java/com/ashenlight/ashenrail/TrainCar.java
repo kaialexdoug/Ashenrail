@@ -5,6 +5,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -291,7 +292,11 @@ public class TrainCar extends Entity {
         InteractionResult dyed = this.dye(player, hand);
         if (dyed != null) return dyed;
 
-        if (player.isSecondaryUseActive()) {
+        InteractionResult filled = this.fill(player, hand);
+        if (filled != null) return filled;
+
+        // (a car with no seats is not one to get on)
+        if (player.isSecondaryUseActive() || this.getSeatCount() <= 0) {
             return InteractionResult.PASS;
         }
 
@@ -307,6 +312,13 @@ public class TrainCar extends Entity {
         return InteractionResult.SUCCESS;
     }
 
+    // A click with something that goes into the car, or that it has to say no to: coal into a
+    // tender, water into a boiler. Returns null when the click is not that. (Only cars with one
+    // seat or none ask this: a car with more answers a click in interactAt.)
+    protected InteractionResult fill(Player player, InteractionHand hand) {
+        return null;
+    }
+
     // VARIANT RELATED STUFF
 
     public String getTextureId() {
@@ -319,7 +331,7 @@ public class TrainCar extends Entity {
 
     // ---- colour ---------------------------------------------------------------------------
     //
-    // Locomotives and ore cars come in the sixteen dye colours. The colour belongs to the car:
+    // Locomotives, ore cars and tenders come in the sixteen dye colours. The colour belongs to the car:
     // it is saved with it, and known on clients, which pick the texture by it. There is an item
     // for each colour, and a car on the track takes the colour of a dye it is clicked with. The
     // colour a car had before the others were added keeps the plain names ("steam_locomotive",
@@ -375,6 +387,7 @@ public class TrainCar extends Entity {
     // ---- the lights inside ----------------------------------------------------------------
     //
     // A car with a room in it - a locomotive's cab, a passenger car - has lamps on its ceiling.
+    // (Not the steam locomotive's, which is open, and has its fire.)
     // Anyone riding it can set its light switch in the train menu: on, off, or auto, which
     // leaves the lamps to the daylight - they come on when it gets dark round the car, at night
     // or in a tunnel, and go out when it is light again. The menu can also set the switch of
@@ -664,6 +677,13 @@ public class TrainCar extends Entity {
     // power: it cannot be moved above neutral. (The brakes work either way, so that a train
     // can always be stopped.) A locomotive is switched off when it is put on the track. The server keeps the
     // switch, and clients are told.
+    //
+    // (The steam locomotive has no switch. It counts as switched on for as long as it has what it
+    // needs to run: see SteamLocomotive.)
+
+    public boolean hasPowerSwitch() {
+        return this.isLocomotive();
+    }
 
     public boolean isPowered() {
         return this.entityData.get(POWERED);
@@ -695,9 +715,15 @@ public class TrainCar extends Entity {
     }
 
     // Server: whether the locomotive has what it needs to be switched on, where it stands. (An
-    // electric locomotive needs live powered track: see ElectricLocomotive.)
+    // electric locomotive needs live powered track, a steam locomotive water and something to
+    // burn: see ElectricLocomotive and SteamLocomotive.)
     public boolean hasPowerSupply() {
         return true;
+    }
+
+    // why it cannot be switched on, while it cannot
+    public Component getNoPowerMessage() {
+        return Component.translatable(this.isDerailed() ? "message.ashenrail.power.derailed" : "message.ashenrail.power.none");
     }
 
     // The same, as it was when the locomotive last ticked. Clients are told this one: the

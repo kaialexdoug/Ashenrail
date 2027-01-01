@@ -20,7 +20,8 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-// Rebuilds the steam locomotive and the ore car out of the models that were drawn in Blockbench.
+// Rebuilds the steam locomotive and the ore car out of the models that were drawn in Blockbench,
+// and builds the steam locomotive's tender, which was not drawn, out of the locomotive's paint.
 //
 // It starts from the Blockbench files kept in model_tools/blockbench, exactly as they were made
 // (for each vehicle: the exported model class, the texture and the .bbmodel project). It takes
@@ -29,10 +30,11 @@ import java.util.regex.Pattern;
 //
 //     <mod>/src/main/java/com/ashenlight/ashenrail/SteamLocomotiveParts.java   the boxes
 //     <mod>/src/main/java/com/ashenlight/ashenrail/OreCarParts.java
+//     <mod>/src/main/java/com/ashenlight/ashenrail/TenderParts.java
 //     <mod>/src/main/resources/assets/ashenrail/textures/entity/...            the textures
-//         (and again in every other colour, for the steam locomotive and the ore car: see COLOURS)
-//     model_tools/out/steam_locomotive.bbmodel, ore_car.bbmodel                to open in Blockbench
-//     model_tools/out/steam_locomotive_preview.png, ore_car_preview.png        a quick look
+//         (and again in every other colour: see COLOURS)
+//     model_tools/out/steam_locomotive.bbmodel, ore_car.bbmodel, tender.bbmodel    to open in Blockbench
+//     model_tools/out/steam_locomotive_preview.png and so on                       a quick look
 //
 // Run it from the AshenRail folder:
 //
@@ -41,9 +43,10 @@ import java.util.regex.Pattern;
 // Boxes that came from Blockbench keep their place on the texture, so the painting done there is
 // untouched. The new boxes are painted here, into the empty part of each texture.
 //
-// What is changed is in steamLocomotive() and oreCar(), near the bottom. How the models move
-// (wheels, rods, bogies, sway, the glowing headlight) is not in here: that is in
-// SteamLocomotiveModel.java and OreCarModel.java, which this tool never touches.
+// What is changed is in steamLocomotive() and oreCar(), and the tender is in tender(), all near
+// the bottom. How the models move (wheels, rods, bogies, sway, the glowing headlight, the fire)
+// is not in here: that is in SteamLocomotiveModel.java, OreCarModel.java and TenderModel.java,
+// which this tool never touches.
 public class RollingStockBuilder {
     static final String MOD = "forge-1.20.1-47.4.10-mdk";
 
@@ -82,6 +85,7 @@ public class RollingStockBuilder {
         // Only for new boxes that need painting (boxes from Blockbench are painted already):
         String uvKey;              // boxes with the same key share one patch of the texture
         String paint;              // which painter colours it (see paint), or
+        Box over;                  // for a picture of the fire: the wall it is drawn in front of
         Box copyOf;                // take the colours of this box instead, side for side,
         final double[] copyShift = new double[3];   // from the spot this far along it
         int[] copyRows, copyColumns;   // or, for a box of another size: for each pixel down it
@@ -95,6 +99,7 @@ public class RollingStockBuilder {
         int textureWidth, textureHeight;
         BufferedImage texture;
         int[] palette;             // its shades of iron, light to dark, for painting new boxes
+        Model paintedLike;         // for the tender: the locomotive its paint is taken from
         final List<int[]> free = new ArrayList<>();   // empty parts of the texture: {u, v, width, height}
 
         List<Part> parts() {
@@ -594,10 +599,11 @@ public class RollingStockBuilder {
             }
 
             case "frame": {
+                String[] frame = b.dz == FRAME[0].length() ? FRAME : TENDER_FRAME;
                 char c;
-                if (side) c = FRAME[row].charAt(col);
+                if (side) c = frame[row].charAt(col);
                 else if (end) c = '.';
-                else c = FRAME[top ? 0 : FRAME.length - 1].charAt(col);
+                else c = frame[top ? 0 : frame.length - 1].charAt(col);
                 return switch (c) {
                     case '.' -> CLEAR;
                     case 'h' -> tone(m, 0, u, v);
@@ -637,12 +643,72 @@ public class RollingStockBuilder {
                 return tone(m, side ? 3 : (top ? 3 : 5), u, v);
             }
 
-            case "cablamp": {
-                // the lamp on the ceiling of a cab: a pane of glass, brightest in the middle,
-                // in an iron rim
-                if (face == Face.Y1) return 0xFF000000 | (across >= 1 && across < b.dx - 1 ? 0xFFFBE0 : 0xFFE98A);
-                return tone(m, 1, u, v);
+            case "fire":
+                return face == Face.Z0 ? firePixel(m, b, across, row) : CLEAR;
+
+            case "tenderside": {
+                // the outer face is the cab's side, made longer; the inner one is the bunker's
+                int out = b.uvKey.endsWith("-1") ? -1 : 1;
+                if (side && (face == Face.X1) == (out > 0)) {
+                    // (counted from the left edge of the face, as someone standing in front of
+                    // it sees it, so that the lettering reads the same on both sides)
+                    int i = face == Face.X1 ? col : b.dz - 1 - col;
+                    return cabPaint(m, i, row, b.dz, 2, true);
+                }
+                if (side) return bunkerPaint(m, col, row, b.dy, u, v);
+                return cabPaint(m, 0, top ? 0 : (end ? row : 11), 36, 2, false);
             }
+
+            case "tenderrear":
+                // (the ends of the side walls are beside it: with them its frame has two pixels
+                // of red outside it as well)
+                if (face == Face.Z0) return riveted(cabPaint(m, across, row, b.dx, 1, false), across == 0 || across == b.dx - 1, row);
+                if (face == Face.Z1) return bunkerPaint(m, across, row, b.dy, u, v);
+                return cabPaint(m, 0, top ? 0 : 11, 36, 2, false);
+
+            case "tenderfront":
+                // plain, like the ends of the cab, with a row of rivets down each side
+                if (face == Face.Z0) return bunkerPaint(m, across, row, b.dy, u, v);
+                return riveted(cabRed(m, u, v), end && ((b.uvKey.equals("frontleft") && across == 0)
+                        || (b.uvKey.equals("frontright") && across == b.dx - 1)), row);
+
+            case "bunker":
+                return bunkerPaint(m, end ? across : col, row, b.dy, u, v);
+
+            case "deck": {
+                // iron plates with a joint across them now and then, and a rivet at each side of it
+                if (!top) return bunkerPaint(m, across, row, 12, u, v);
+                int joint = Math.floorMod(col, 7);
+                if (joint == 3) return tone(m, 3, u, v);
+                if (joint == 4 && across % 4 == 1) return tone(m, 0, u, v);
+                return tone(m, across == 0 || across == b.dx - 1 ? 3 : 2, u, v);
+            }
+
+            case "hatch": {
+                // a ring of bolts round the lid of the water tank
+                if (!top) return tone(m, 4, u, v);
+                boolean edge = across == 0 || across == b.dx - 1 || col == 0 || col == b.dz - 1;
+                return tone(m, edge ? ((across + col) % 2 == 0 ? 1 : 3) : 4, u, v);
+            }
+
+            case "hatchlid":
+                return tone(m, top ? 1 : 3, u, v);
+
+            case "coalplate":
+                return coalPlate(m, face, side ? col : across, row, u, v);
+
+            case "chute":
+                return grit(m, top ? 4 : 2, u, v);
+
+            case "tendersill": {
+                // a deep beam: a lip along the top and the bottom, and a rivet now and then
+                if (!side) return tone(m, end ? 4 : 5, u, v);
+                if (row == 0 || row == b.dy - 1) return tone(m, row == 0 ? 3 : 4, u, v);
+                return tone(m, col % 5 == 2 ? 2 : 4, u, v);
+            }
+
+            case "axle":
+                return grit(m, end || side ? 3 : 4, u, v);
 
             case "coupler":
             case "knuckle": {
@@ -661,6 +727,17 @@ public class RollingStockBuilder {
             default:
                 return 0xFFFF00FF;
         }
+    }
+
+    // the iron of the bunker's walls, inside: dark, with a rib now and then, blacker toward the
+    // floor from the coal that has lain there
+    static int bunkerPaint(Model m, int along, int row, int height, int u, int v) {
+        int level = along % 5 == 2 ? 4 : 5;
+        int argb = tone(m, level, u, v);
+        double soot = 0.80 - 0.35 * row / height;
+        int out = 0;
+        for (int shift = 16; shift >= 0; shift -= 8) out = (out << 8) | (int) (((argb >> shift) & 0xFF) * soot);
+        return 0xFF000000 | out;
     }
 
     // gives every new box a patch in the empty part of the texture, and paints it
@@ -722,7 +799,7 @@ public class RollingStockBuilder {
                             if (b.copyRows != null) spot[1] = b.copyRows[Math.max(0, Math.min(b.dy - 1, (int) Math.floor(spot[1])))] + 0.5;
                             if (b.copyColumns != null) spot[2] = b.copyColumns[Math.max(0, Math.min(b.dz - 1, (int) Math.floor(spot[2])))] + 0.5;
                             int[] pixel = facePixel(b.copyOf, face, spot);
-                            colour = m.texture.getRGB(pixel[0], pixel[1]);
+                            colour = (m.paintedLike != null ? m.paintedLike : m).texture.getRGB(pixel[0], pixel[1]);
                         } else {
                             colour = paint(m, b, face, spot, rect[0] + i, rect[1] + j);
                         }
@@ -1445,6 +1522,11 @@ public class RollingStockBuilder {
     // ten views in a grid, each in a cell of its own. the last four look closely at the
     // running gear, at the spot closeZ along the vehicle.
     static BufferedImage preview(Model model, double centreH, double scale, double closeZ, double closeScale) {
+        return preview(model, centreH, scale, closeZ, closeScale, false);
+    }
+
+    // `one`: only the first of the views (the sheets of colours need no more)
+    static BufferedImage preview(Model model, double centreH, double scale, double closeZ, double closeScale, boolean one) {
         int cellW = 760, cellH = 560;
         double[][] views = {
                 // yaw, pitch, scale times
@@ -1462,7 +1544,7 @@ public class RollingStockBuilder {
                 {-140, 25, 0},      // and from behind and above
         };
         BufferedImage image = new BufferedImage(cellW * 2, cellH * (views.length / 2), BufferedImage.TYPE_INT_ARGB);
-        for (int i = 0; i < views.length; i++) {
+        for (int i = 0; i < (one ? 1 : views.length); i++) {
             Canvas canvas = new Canvas(cellW, cellH, 0xFF8FB4D9);
             boolean close = views[i][2] == 0;
             draw(canvas, model, close
@@ -1491,8 +1573,10 @@ public class RollingStockBuilder {
     static final double STEAM_FRONT_BLOCK_SHIFT = 4.0;
     static final double STEAM_REAR_PIN = -7.0;    // the rear bogie turns here: halfway between its two axles
 
+    static final int[] STEAM_PALETTE = {0x716B6A, 0x686262, 0x605A5A, 0x565050, 0x4C4545, 0x3C3637};
+
     static String steamLocomotive(Model m) {
-        m.palette = new int[]{0x716B6A, 0x686262, 0x605A5A, 0x565050, 0x4C4545, 0x3C3637};
+        m.palette = STEAM_PALETTE;
         Part root = m.root;
 
         // --- the couplers every car has, in place of the ones drawn in Blockbench. the
@@ -1595,8 +1679,8 @@ public class RollingStockBuilder {
             body.boxes.remove(old);
         }
 
-        // --- the lamp in the cab, and what the game draws lit while it is on
-        steamCabLights(m);
+        // --- the fire
+        steamFire(m);
 
         // the bogies first, like the wheels were
         root.children.remove(rear);
@@ -1620,158 +1704,93 @@ public class RollingStockBuilder {
         numbers.append("\t// where a rod is on the rear bogie while it is level with the axles, in pixels from the\n");
         numbers.append("\t// bogie's pivot (down, and toward the front). the model class moves it round from there.\n");
         numbers.append("\tpublic static final float ROD_Y = ").append(num(rodAt[0] + 3.1716).toLowerCase(Locale.ROOT)).append(";\n");
-        numbers.append("\tpublic static final float ROD_Z = ").append(num(rodAt[1]).toLowerCase(Locale.ROOT)).append(";\n");
+        numbers.append("\tpublic static final float ROD_Z = ").append(num(rodAt[1]).toLowerCase(Locale.ROOT)).append(";\n\n");
+        numbers.append("\t// how many pictures of the fire there are\n");
+        numbers.append("\tpublic static final int FIRE_PICTURES = ").append(FIRE_PICTURES).append(";\n");
         return numbers.toString();
     }
 
     // ------------------------------------------------------------------------------------
-    // the lights in the steam locomotive's cab
+    // the fire in the steam locomotive's firebox
     //
-    // What is inside the cab is in three parts of its own, all hanging from the body, so that
-    // the game can draw it lit while the cab's light is on (see InteriorLights in the mod):
-    //   inside         what stands in the cab: the seat
-    //   glow           the cab's lining: the inner sides of its walls, pillars and roof, and its
-    //                  floor, over again, a hair in front of the real ones. It is drawn lit,
-    //                  and only while the light is on.
-    //   lights_inside  the lamp on the ceiling
-    //
-    // The cab's walls are boxes a pixel thick, painted in Blockbench. A piece of the lining is
-    // such a box over again, with the same paint: moved a little way into the cab, and a
-    // little smaller all round. So one side of it stands in front of the wall inside the cab,
-    // and the rest of it is inside the wall, where it is never seen.
+    // The firebox is painted on the front wall of the cab: a dark arch at the bottom of it,
+    // under the two gauges. While the fire is lit, the game draws a picture of it over that
+    // arch, at full brightness, and a different one every other tick: FIRE_PICTURES of them,
+    // which go round without a jump. Each is a flat box in a part of its own (fire0, fire1 and
+    // so on, in the part called firebox), a little in front of the wall. The picture is a pixel
+    // bigger than the arch all round: the iron round the fire is lit by it.
     // ------------------------------------------------------------------------------------
 
-    static final double LINING_OUT = 0.2;       // how far the lining stands in front of a wall
-    static final double LINING_SMALLER = 0.1;   // how much smaller a piece of it is, all round
-    static final double STEAM_CAB_MIDDLE = -15.5;   // halfway along the cab
-    static final double STEAM_CAB_LAMP_Z = -11.0;   // the middle of the lamp: a little ahead of the driver
+    static final int FIRE_PICTURES = 16;
+    static final double FIRE_OUT = 0.2;    // how far it stands in front of the wall
 
-    // the middle of a box, in the model's own space (see place)
-    static double[] middle(Box b) {
-        return place(b.part, b.x + b.dx / 2.0, b.y + b.dy / 2.0, b.z + b.dz / 2.0);
-    }
+    // The arch, as it is painted: F is where the fire is, o the iron round it, . is not drawn.
+    // Its top left corner is FIRE_COLUMN along and FIRE_ROW down on the wall.
+    static final String[] FIREBOX = {
+            "..oooo..",
+            ".oFFFFo.",
+            "oFFFFFFo",
+            "oFFFFFFo",
+            "oFFFFFFo",
+            "oFFFFFFo",
+            "oooooooo",
+    };
+    static final int FIRE_COLUMN = 4, FIRE_ROW = 5;
 
-    // A piece of lining: the box `of` over again, with its paint, moved by (x, y, z) in the
-    // model's own space - y is down - and a little smaller all round.
-    static Box addLining(Part glow, Box of, double x, double y, double z) {
-        Part from = of.part;
-        for (Part p = from.parent; p != null && p.parent != null; p = p.parent) {
-            if (p.xRot != 0.0 || p.yRot != 0.0 || p.zRot != 0.0) throw new IllegalStateException("this tool cannot line a box inside a turned part");
-        }
+    static void steamFire(Model m) {
+        Box wall = boxOf(m.find("cab"), 16, 12, 1);
+        double[] corner = place(wall.part, wall.x, wall.y, wall.z);
+        double x = corner[0] + FIRE_COLUMN, h = 24.0 - corner[1] - FIRE_ROW, z = corner[2] - FIRE_OUT;
 
-        // which way that is for the box itself, if its part is turned
-        double[] zero = place(from, 0, 0, 0);
-        double[] move = new double[3];
-        for (int axis = 0; axis < 3; axis++) {
-            double[] one = place(from, axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0);
-            move[axis] = (one[0] - zero[0]) * x + (one[1] - zero[1]) * y + (one[2] - zero[2]) * z;
-        }
-
-        // a turned box gets a part of its own, turned the same way round the same spot
-        boolean turned = from.xRot != 0.0 || from.yRot != 0.0 || from.zRot != 0.0;
-        double[] at = pivot(from);
-        double[] base = pivot(glow);
-        Part holder = glow;
-        if (turned) {
-            holder = addPart(glow, "glow_" + from.name, at[0], 24.0 - at[1], at[2]);
-            holder.xRot = from.xRot;
-            holder.yRot = from.yRot;
-            holder.zRot = from.zRot;
-            holder.turnedBox = true;
-        }
-
-        Box b = new Box();
-        b.part = holder;
-        b.label = "lining";
-        b.x = of.x + move[0] + (turned ? 0.0 : at[0] - base[0]);
-        b.y = of.y + move[1] + (turned ? 0.0 : at[1] - base[1]);
-        b.z = of.z + move[2] + (turned ? 0.0 : at[2] - base[2]);
-        b.dx = of.dx;
-        b.dy = of.dy;
-        b.dz = of.dz;
-        b.inflate = of.inflate - LINING_SMALLER;
-        b.u = of.u;
-        b.v = of.v;
-        holder.boxes.add(b);
-        return b;
-    }
-
-    static void steamCabLights(Model m) {
         Part wholebody = m.find("wholebody");
-        double[] at = pivot(wholebody);
-        Part inside = addPart(wholebody, "inside", at[0], 24.0 - at[1], at[2]);
-        Part glow = addPart(wholebody, "glow", at[0], 24.0 - at[1], at[2]);
-        Part lamps = addPart(wholebody, "lights_inside", at[0], 24.0 - at[1], at[2]);
-
-        // the seat is what stands in the cab
-        moveTo(m.find("seat"), inside);
-
-        // how far a piece of lining is moved: until it stands LINING_OUT in front of its wall
-        double far = LINING_OUT + LINING_SMALLER;
-
-        // the front wall (toward the back, into the cab), the flat of the roof (down), and the
-        // beam across the top of each end (into the cab, and down)
-        Part cab = m.find("cab");
-        for (Box b : new ArrayList<>(cab.boxes)) {
-            double[] c = middle(b);
-            if (b.dx == 16 && b.dy == 12 && b.dz == 1) addLining(glow, b, 0, 0, -far);
-            else if (b.dx == 12 && b.dy == 1 && b.dz == 21) addLining(glow, b, 0, far, 0);
-            else if (b.dx == 14 && b.dy == 2 && b.dz == 1) addLining(glow, b, 0, far, c[2] > STEAM_CAB_MIDDLE ? -far : far);
-            else throw new IllegalStateException("the cab is not as expected");
+        Part firebox = addPart(wholebody, "firebox", 0.0, h, z);
+        for (int k = 0; k < FIRE_PICTURES; k++) {
+            Part picture = addPart(firebox, "fire" + k, 0.0, h, z);
+            Box b = addBox(picture, "fire", "fire", "fire" + k, x, h - FIREBOX.length, z, x + FIREBOX[0].length(), h, z);
+            b.over = wall;
         }
-        // the side walls: toward the middle of the cab
-        for (String name : List.of("cabside_r1", "cabside_r2")) {
-            Box b = boxOf(m.find(name), 16, 12, 1);
-            addLining(glow, b, -Math.signum(middle(b)[0]) * far, 0, 0);
-        }
-        // the two panels of the back wall: forward, into the cab
-        for (String name : List.of("cabrear_r1", "cabrear_r2")) {
-            addLining(glow, boxOf(m.find(name), 2, 12, 1), 0, 0, far);
-        }
-        // the four pillars: toward the middle of the cab, both ways
-        for (String name : List.of("roofpillar_r1", "roofpillar_r2", "roofpillar_r3", "roofpillar_r4")) {
-            Box b = boxOf(m.find(name), 2, 9, 1);
-            double[] c = middle(b);
-            addLining(glow, b, -Math.signum(c[0]) * far, 0, c[2] > STEAM_CAB_MIDDLE ? -far : far);
-        }
-        // the two slopes of the roof: straight away from their undersides
-        for (String name : List.of("cabroofside_r1", "cabroofside_r2")) {
-            Part slope = m.find(name);
-            double[] zero = place(slope, 0, 0, 0), down = place(slope, 0, 1, 0);
-            addLining(glow, boxOf(slope, 5, 1, 21), (down[0] - zero[0]) * far, (down[1] - zero[1]) * far, (down[2] - zero[2]) * far);
-        }
+    }
 
-        // the floor of the cab: that piece of the running board, between the walls
-        Box board = boxOf(m.find("body"), 16, 1, 48);
-        double[] corner = place(board.part, board.x, board.y, board.z);
-        double floorH = 24.0 - corner[1];
-        addCopy(glow, "lining", "cabfloor", board, -7.0 - corner[0], 0, -23.0 - corner[2],
-                -7.0, floorH - 1.0 + far, -23.0, 7.0, floorH + far, -8.0).inflate = -LINING_SMALLER;
+    // One pixel of a picture of the fire. (Its hot spots rise: what is at one height in one
+    // picture is a pixel higher in the next but one. After FIRE_PICTURES pictures everything is
+    // back where it began.)
+    static int firePixel(Model m, Box b, int column, int row) {
+        char c = FIREBOX[row].charAt(column);
+        if (c == '.') return CLEAR;
+        int picture = Integer.parseInt(b.uvKey.substring("fire".length()));
 
-        // the lamp: a flat fitting under the roof, a little ahead of the driver
-        double[] roofAt = middle(boxOf(cab, 12, 1, 21));
-        double ceiling = 24.0 - (roofAt[1] + 0.5);
-        addBox(lamps, "lamp", "cablamp", "cablamp", -2.0, ceiling - 1.0, STEAM_CAB_LAMP_Z - 1.0, 2.0, ceiling, STEAM_CAB_LAMP_Z + 1.0).inflate = -0.02;
-
-        // A check for whoever changes the above: run with -Dlining=1 to have every piece of
-        // what is inside the cab printed with where it ended up (h is above the track's foot).
-        if (System.getProperty("lining") != null) {
-            for (Part p : m.parts()) {
-                boolean ours = false;
-                for (Part q = p; q != null; q = q.parent) ours |= q == glow || q == lamps || q == inside;
-                if (!ours) continue;
-                for (Box b : p.boxes) {
-                    double[] lo = {1e9, 1e9, 1e9}, hi = {-1e9, -1e9, -1e9};
-                    for (int i = 0; i < 8; i++) {
-                        double[] w = place(p, b.x + ((i & 1) == 0 ? -b.inflate : b.dx + b.inflate),
-                                b.y + ((i & 2) == 0 ? -b.inflate : b.dy + b.inflate), b.z + ((i & 4) == 0 ? -b.inflate : b.dz + b.inflate));
-                        double[] s = {w[0], 24.0 - w[1], w[2]};
-                        for (int a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], s[a]); hi[a] = Math.max(hi[a], s[a]); }
-                    }
-                    System.out.printf(Locale.ROOT, "%-22s x %6.2f..%6.2f  h %6.2f..%6.2f  z %6.2f..%6.2f%n", p.name, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]);
-                }
+        if (c == 'o') {
+            // the iron: what is painted there, in the light of the fire
+            int[] painted = faceRect(b.over, Face.Z0);
+            int argb = m.texture.getRGB(painted[0] + FIRE_COLUMN + column, painted[1] + FIRE_ROW + row);
+            double flicker = 0.85 + 0.15 * Math.sin(2.0 * Math.PI * (2.0 * picture / FIRE_PICTURES + noise(column, 3) * 0.3));
+            double lit = (row == FIREBOX.length - 1 ? 0.55 : 0.42) * flicker;
+            int[] glow = {0xFF, 0x7A, 0x1E};
+            int out = 0;
+            for (int i = 0; i < 3; i++) {
+                double was = (argb >> (16 - 8 * i)) & 0xFF;
+                out = (out << 8) | (int) Math.max(0, Math.min(255, was * (1.0 - lit * 0.6) + glow[i] * lit * 0.8));
             }
+            return 0xFF000000 | out;
         }
+
+        // the fire: hottest at the bottom and in the middle
+        int up = FIREBOX.length - 2 - row;   // 0 for its lowest row
+        double fromMiddle = Math.abs(column - 3.5) / 2.5;
+        double heat = 1.12 - up * 0.17 - fromMiddle * fromMiddle * 0.22;
+        // two layers of hot spots, rising at different speeds
+        int slow = Math.floorMod(up * 2 - picture, FIRE_PICTURES), quick = Math.floorMod(up * 2 - picture * 2, FIRE_PICTURES);
+        heat += (noise(column * 5 + 1, slow / 2 + 40) - 0.5) * 0.55;
+        heat += (noise(column * 3 + 2, quick / 2 + 90) - 0.5) * 0.30;
+        if (up == 0) heat = Math.max(heat, 0.62);   // (the bed of coals never goes dark)
+
+        if (heat > 1.06) return 0xFFFFF3B4;
+        if (heat > 0.88) return 0xFFFFD34C;
+        if (heat > 0.70) return 0xFFFCA022;
+        if (heat > 0.52) return 0xFFE86612;
+        if (heat > 0.36) return 0xFFB2380C;
+        if (heat > 0.22) return 0xFF6E1D0A;
+        return 0xFF35110A;
     }
 
     // ------------------------------------------------------------------------------------
@@ -1839,9 +1858,33 @@ public class RollingStockBuilder {
         }
 
         // --- the bogies
+        int axles = addBogies(m, ORE_PIN, ORE_AXLES, FRAME, oldAxle);
+
+        StringBuilder numbers = new StringBuilder();
+        numbers.append("\tpublic static final int AXLE_COUNT = ").append(axles).append(";\n\n");
+        numbers.append(bogieNumbers("car", ORE_PIN, ORE_AXLES)).append("\n");
+        numbers.append("\t// how much lower the floor of the tub is than it was drawn in Blockbench, in blocks\n");
+        numbers.append("\tpublic static final double FLOOR_DROP = ").append(ORE_DEEPER / 16.0).append("d;\n");
+        return numbers.toString();
+    }
+
+    // ------------------------------------------------------------------------------------
+    // bogies
+    //
+    // The ore car and the tender ride on two bogies each, of one kind: two axles of small solid
+    // wheels in an iron side frame, with springs over the middle.
+    // ------------------------------------------------------------------------------------
+
+    // Adds a bogie at each end, `pinAt` from the middle of the car, with its axles `apart` from
+    // that on each side. `frame` is the drawing of its side frame, and `oldAxle` two axles drawn
+    // in Blockbench whose paint the new ones take, or null for axles painted here. Returns how
+    // many axles there are.
+    static int addBogies(Model m, double pinAt, double apart, String[] frame, Box[] oldAxle) {
+        Part root = m.root;
+        double long_ = frame[0].length() / 2.0;
         int axleNumber = 1, wheelNumber = 1, turned = 1;
         for (int end = 1; end >= -1; end -= 2) {
-            double pin = end * ORE_PIN, h = SMALL_AXLE_H;
+            double pin = end * pinAt, h = SMALL_AXLE_H;
             Part bogie = addPart(root, end > 0 ? "bogie_front" : "bogie_rear", 0.0, h, pin);
 
             // the beam across the middle that the car rests on
@@ -1849,17 +1892,18 @@ public class RollingStockBuilder {
 
             for (int side = -1; side <= 1; side += 2) {
                 // the side frame, outside the wheels, with the springs in the middle of it.
-                // (FRAME is drawn for exactly this place: its fourth row is the axles' height.)
-                addBox(bogie, "sideframe", "frame", "frame", side * 7.7, h - 2.5, pin - 8.0, side * 8.7, h + 3.5, pin + 8.0);
+                // (The frames are drawn for exactly this place: their fourth row is the axles' height.)
+                addBox(bogie, "sideframe", "frame", "frame", side * 7.7, h - 2.5, pin - long_, side * 8.7, h + 3.5, pin + long_);
                 // (a hair smaller than their box, so as not to lie in the bolster's sides)
                 addBox(bogie, "springs", "spring", "spring", side * 7.5, h - 0.5, pin - 1.0, side * 9.5, h + 2.5, pin + 1.0).inflate = -0.02;
             }
 
             for (int which = 1; which >= -1; which -= 2) {
-                double z = pin + which * ORE_AXLES;
+                double z = pin + which * apart;
                 String number = axleNumber == 1 ? "" : String.valueOf(axleNumber);
                 Part axle = addPart(bogie, "wheelandaxle" + number, 0.0, h, z);
-                addTwin(axle, "axle", oldAxle[axleNumber % 2], -8.0, h - 1.0, z - 1.0, 8.0, h + 1.0, z + 1.0);
+                if (oldAxle != null) addTwin(axle, "axle", oldAxle[axleNumber % 2], -8.0, h - 1.0, z - 1.0, 8.0, h + 1.0, z + 1.0);
+                else addBox(axle, "axle", "axle", "axle", -8.0, h - 1.0, z - 1.0, 8.0, h + 1.0, z + 1.0);
                 axleNumber++;
 
                 for (int side = -1; side <= 1; side += 2) {
@@ -1896,20 +1940,230 @@ public class RollingStockBuilder {
         root.children.remove(rear);
         root.children.add(0, front);
         root.children.add(1, rear);
+        return axleNumber - 1;
+    }
+
+    // the constants that say where those bogies are, for the class with the boxes
+    static String bogieNumbers(String what, double pin, double apart) {
+        return "\t// in blocks\n"
+                + "\tpublic static final double WHEEL_RADIUS = " + String.format(Locale.ROOT, "%.4f", SMALL_WHEEL / 16.0) + "d;\n\n"
+                + "\t// how far each bogie's pin is from the middle of the " + what + ", in blocks\n"
+                + "\tpublic static final double BOGIE_OFFSET = " + pin / 16.0 + "d;\n\n"
+                + "\t// where the axles are: this far from the middle of the " + what + " toward its front, in blocks\n"
+                + "\tpublic static final double[] AXLE_OFFSETS = {"
+                + (pin + apart) / 16.0 + "d, " + (pin - apart) / 16.0 + "d, "
+                + (-pin + apart) / 16.0 + "d, " + (-pin - apart) / 16.0 + "d};\n";
+    }
+
+    // ------------------------------------------------------------------------------------
+    // the tender
+    //
+    // It is not drawn in Blockbench: it is built here, out of the steam locomotive's own paint,
+    // so that the two are one engine to look at. Its sides are the locomotive's cab sides made
+    // longer - the same red, the same gold frame at the same height - and its running board,
+    // buffers and couplers are the locomotive's, at the same heights. Its wheels are the small
+    // ones that the locomotive has at the front.
+    //
+    // It is three quarters as long as the locomotive. The front half is the coal bunker: open
+    // at the top, with iron plates standing on its walls to hold more coal, and a chute at the
+    // front that points into the locomotive's cab. The rear half is closed, with an iron deck.
+    // The coal itself is not in here: the game draws as much of it as there is (see TenderModel,
+    // which reads the size of the bunker from the numbers at the end of this).
+    // ------------------------------------------------------------------------------------
+
+    static final double TENDER_HALF = 18.0;       // half its length
+    static final double TENDER_PIN = 10.5;        // each bogie turns this far from its middle
+    static final double TENDER_AXLES = 3.5;       // from a bogie's pin to each of its two axles
+    static final double TENDER_FLOOR = 15.0;      // the top of the running board, as on the locomotive
+    static final double TENDER_WALL = 27.0;       // the top of its painted sides, as on the cab
+    static final double TENDER_BRIM = 29.8;       // the top of the iron plates that stand on them
+    static final double BUNKER_BACK = 4.0;        // where the bunker ends, toward the back
+    static final double CHUTE_HALF = 3.0;         // the opening for the chute: half as wide as it is ...
+    static final double CHUTE_FOOT = 17.0;        // ... from what height ...
+    static final double CHUTE_TOP = 23.0;         // ... to what height (the closed chute is as tall)
+
+    static String tender(Model m) {
+        m.palette = STEAM_PALETTE;
+        Part root = m.root;
+        Model steam = m.paintedLike;
+        double half = TENDER_HALF, floor = TENDER_FLOOR, wall = TENDER_WALL;
+
+        Part body = addPart(root, "wholebody", 0.0, floor, 0.0);
+        Part underside = addPart(root, "underside", 0.0, 10.0, 0.0);
+
+        // --- the running board, and under it the frame: a deep iron beam along each side
+        addCopy(body, "base", "base", boxOf(steam.find("body"), 16, 1, 48), 0, 0, 24.0 - half,
+                -8.0, floor - 1.0, -half, 8.0, floor, half);
+        for (int side = -1; side <= 1; side += 2) {
+            addBox(underside, "sill", "tendersill", "tendersill" + side, side * 5.0, 11.0, -half + 1.0, side * 7.0, floor - 1.0, half - 1.0);
+        }
+        for (int end = -1; end <= 1; end += 2) {
+            // what each bogie turns under, and the box the coupler comes out of
+            addBox(underside, "pivot", "sill", "pivot", -5.0, 8.0, end * TENDER_PIN - 1.5, 5.0, floor - 1.0, end * TENDER_PIN + 1.5).inflate = -0.02;
+            addBox(underside, "draftbox", "draft", "draft", -3.0, 7.0, end * (half - 1.0), 3.0, floor - 1.0, end * (half - 4.0)).inflate = -0.02;
+        }
+
+        // --- the painted walls
+        for (int side = -1; side <= 1; side += 2) {
+            addBox(body, "side", "tenderside", "side" + side, side * 7.0, floor, -half, side * 8.0, wall, half);
+        }
+        addBox(body, "rear", "tenderrear", "rear", -7.0, floor, -half, 7.0, wall, -half + 1.0);
+        // the front wall, in three pieces round the opening for the chute
+        addBox(body, "front", "tenderfront", "frontleft", -7.0, floor, half - 1.0, -CHUTE_HALF, wall, half);
+        addBox(body, "front", "tenderfront", "frontright", CHUTE_HALF, floor, half - 1.0, 7.0, wall, half);
+        addBox(body, "front", "tenderfront", "fronttop", -CHUTE_HALF, CHUTE_TOP, half - 1.0, CHUTE_HALF, wall, half);
+        // (and the piece of it under the opening)
+        addBox(body, "front", "tenderfront", "frontfoot", -CHUTE_HALF, floor, half - 1.0, CHUTE_HALF, CHUTE_FOOT, half);
+
+        // --- the bunker's back wall, and the deck behind it, with the lid of the water tank
+        addBox(body, "bulkhead", "bunker", "bulkhead", -7.0, floor, BUNKER_BACK - 1.0, 7.0, wall - 1.0, BUNKER_BACK);
+        addBox(body, "deck", "deck", "deck", -7.0, wall - 1.0, -half + 1.0, 7.0, wall, BUNKER_BACK);
+        addBox(body, "hatch", "hatch", "hatch", -3.0, wall, -11.0, 3.0, wall + 1.0, -5.0);
+        addBox(body, "hatchlid", "hatchlid", "hatchlid", -2.0, wall + 1.0, -10.0, 2.0, wall + 2.0, -6.0).inflate = -0.2;
+
+        // --- the iron plates that stand on the bunker's walls. each is thinner than the wall
+        // it stands on and goes a little way down inside it, so nothing of the two is flush.
+        double low = wall - 1.0, high = TENDER_BRIM + 0.2;
+        for (int side = -1; side <= 1; side += 2) {
+            addBox(body, "coalplate", "coalplate", "coalplate", side * 7.45 - 0.5, low, 2.5, side * 7.45 + 0.5, high, 17.5).inflate = -0.2;
+            // The sloping end, down to the deck: three down for every four back. Its upper edge
+            // begins at the corner of the straight plate; the rest of it is inside the wall.
+            Part slope = addTurned(body, side < 0 ? "slope_r1" : "slope_r2", 0.0, TENDER_BRIM, 2.7, Math.toDegrees(Math.atan2(3.0, 4.0)));
+            addBox(slope, "coalslope", "coalplate", "coalslope", side * 7.45 - 0.5, TENDER_BRIM + 0.4 - 4.0, 2.7 + 0.4 - 6.0, side * 7.45 + 0.5, TENDER_BRIM + 0.4, 2.7 + 0.4).inflate = -0.4;
+        }
+        addBox(body, "coalplatefront", "coalplate", "coalplateend", -8.0, low, 17.0, 8.0, high, 18.0).inflate = -0.2;
+        addBox(body, "coalplateback", "coalplate", "coalplateend", -8.0, low, 3.0, 8.0, high, 4.0).inflate = -0.3;
+
+        // --- the chute: a trough that slopes out of the opening, down toward the cab. It is hung
+        // from the foot of the opening, and closes by folding up into it (see TenderModel): its
+        // floor is a plate as large as the opening, and fills it then. (The plate is a hair larger
+        // than that, so that no gap is left round it.)
+        double hingeH = CHUTE_FOOT + 0.4, hingeZ = half - 1.25;
+        Part chute = addTurned(body, "chute_r1", 0.0, hingeH, hingeZ, CHUTE_SLOPE);
+        addBox(chute, "chute", "chute", "chutefloor", -CHUTE_HALF, hingeH - 1.0, hingeZ - 0.4, CHUTE_HALF, hingeH, hingeZ - 0.4 + CHUTE_LONG).inflate = 0.05;
+        for (int side = -1; side <= 1; side += 2) {
+            addBox(chute, "chuteside", "chute", "chuteside", side * CHUTE_HALF, hingeH, hingeZ - 0.35, side * (CHUTE_HALF - 1.0), hingeH + 2.0, hingeZ - 0.35 + CHUTE_LONG).inflate = -0.1;
+        }
+
+        // --- the buffers and the plate that carries them: the locomotive's, at both ends. The
+        // ones at the back are the same boxes in a part turned half round.
+        for (int end = 1; end >= -1; end -= 2) {
+            Part buffers = addPart(root, end > 0 ? "buffersfront" : "buffersback", 0.0, 10.0, 0.0);
+            if (end < 0) buffers.yRot = Math.PI;
+            double back = half - 24.0;   // from where they are on the locomotive to where they go
+            int number = 0;
+            for (Part from : List.of(steam.find("body"), steam.find("buffer"))) {
+                for (Box old : from.boxes) {
+                    if (from.name.equals("body") && !old.label.equals("bumper")) continue;
+                    double[] corner = place(from, old.x, old.y, old.z);
+                    addCopy(buffers, old.label, "buffers" + (number++), old, 0, 0, 0,
+                            corner[0], 24.0 - corner[1] - old.dy, corner[2] + back, corner[0] + old.dx, 24.0 - corner[1], corner[2] + old.dz + back).inflate = old.inflate;
+                }
+            }
+            if (number != 6) throw new IllegalStateException("the locomotive's buffers are not as expected");
+        }
+
+        // --- the couplers every car has
+        for (String name : List.of("couplerfront", "couplerback")) addPart(root, name, 0.0, 10.0, 0.0);
+        addCouplers(m, half);
+
+        // --- the bogies: like the ore car's, a little shorter
+        int axles = addBogies(m, TENDER_PIN, TENDER_AXLES, TENDER_FRAME, null);
 
         StringBuilder numbers = new StringBuilder();
-        numbers.append("\tpublic static final int AXLE_COUNT = ").append(axleNumber - 1).append(";\n\n");
-        numbers.append("\t// in blocks\n");
-        numbers.append("\tpublic static final double WHEEL_RADIUS = ").append(String.format(Locale.ROOT, "%.4f", SMALL_WHEEL / 16.0)).append("d;\n\n");
-        numbers.append("\t// how far each bogie's pin is from the middle of the car, in blocks\n");
-        numbers.append("\tpublic static final double BOGIE_OFFSET = ").append(ORE_PIN / 16.0).append("d;\n\n");
-        numbers.append("\t// where the axles are: this far from the middle of the car toward its front, in blocks\n");
-        numbers.append("\tpublic static final double[] AXLE_OFFSETS = {")
-                .append((ORE_PIN + ORE_AXLES) / 16.0).append("d, ").append((ORE_PIN - ORE_AXLES) / 16.0).append("d, ")
-                .append((-ORE_PIN + ORE_AXLES) / 16.0).append("d, ").append((-ORE_PIN - ORE_AXLES) / 16.0).append("d};\n\n");
-        numbers.append("\t// how much lower the floor of the tub is than it was drawn in Blockbench, in blocks\n");
-        numbers.append("\tpublic static final double FLOOR_DROP = ").append(ORE_DEEPER / 16.0).append("d;\n");
+        numbers.append("\tpublic static final int AXLE_COUNT = ").append(axles).append(";\n\n");
+        numbers.append(bogieNumbers("tender", TENDER_PIN, TENDER_AXLES));
+        numbers.append("\n\t// The coal bunker, in pixels: half as wide as it is, from where to where along the tender\n");
+        numbers.append("\t// (toward its nose), and how high its floor and its brim are above the foot of the track.\n");
+        numbers.append("\tpublic static final float BUNKER_HALF_WIDTH = 7.0f;\n");
+        numbers.append("\tpublic static final float BUNKER_BACK = ").append(BUNKER_BACK).append("f;\n");
+        numbers.append("\tpublic static final float BUNKER_FRONT = ").append(half - 1.0).append("f;\n");
+        numbers.append("\tpublic static final float BUNKER_FLOOR = ").append(floor).append("f;\n");
+        numbers.append("\tpublic static final float BUNKER_BRIM = ").append(TENDER_BRIM).append("f;\n");
+        numbers.append("\n\t// The chute: half as wide inside as it is, how far its floor is above its hinge, and how\n");
+        numbers.append("\t// far it reaches from there.\n");
+        numbers.append("\tpublic static final float CHUTE_HALF_WIDTH = ").append(CHUTE_HALF - 0.9).append("f;\n");
+        numbers.append("\tpublic static final float CHUTE_FLOOR = 0.05f;\n");
+        numbers.append("\tpublic static final float CHUTE_LONG = ").append(CHUTE_LONG - 0.4).append("f;\n");
         return numbers.toString();
+    }
+
+    static final double CHUTE_SLOPE = -20.0;   // (degrees; less than nothing: down toward the front)
+    static final double CHUTE_LONG = 6.0;
+
+    // The side frame of a tender bogie: like the ore car's (see FRAME), two pixels shorter.
+    static final String[] TENDER_FRAME = {
+            "....hhhhhh....",
+            "..hhh#SS#hhh..",
+            "..JJJ#SS#JJJ..",
+            "..JJJ#SS#JJJ..",
+            "..JJJ####JJJ..",
+            "....dddddd....",
+    };
+
+    // The lettering in the gold frame on the tender's sides: the squiggles of the locomotive's
+    // cab, spread out over its length. One letter per pixel, two rows, 36 long.
+    static final String[] LETTERING = {
+            "......X.X...XX..X...XX....X.XX......",
+            "......XXX....XXX.....XX...XX.X......",
+    };
+
+    // One pixel of the tender's paint, taken from the cab's side on the locomotive: from its
+    // outer face, 16 by 12, with the gold frame and the lettering on it. (The frame is on its
+    // columns 1 and 13 and its rows 1 and 10; with the end of the cab's front wall beside it,
+    // there are two pixels of red outside the frame at each end.) `i` and `row` are the place on
+    // the tender's wall, `length` how long that wall is and `margin` how much red it has outside
+    // the frame. The red inside is picked from all over the cab's red, row by row, so that no
+    // pattern repeats.
+    static int cabPaint(Model m, int i, int row, int length, int margin, boolean lettered) {
+        Box cab = boxOf(m.paintedLike.find("cabside_r1"), 16, 12, 1);
+        int[] outside = faceRect(cab, Face.Z1);
+        int pick = (int) (noise(i * 7 + length, row * 13 + 5) * 10.999);   // 0 to 10
+
+        int column = 2 + pick;                                    // the red, or the frame along the top and the bottom
+        int down = row;
+        if (i < margin) column = 0;                               // the edges
+        else if (i >= length - margin) column = 14;
+        else if (i == margin) column = 1;                         // the frame at the ends
+        else if (i == length - margin - 1) column = 13;
+        else if (lettered && (row == 5 || row == 6) && LETTERING[row - 5].charAt(i) == 'X') {
+            int[][] gold = {{4, 5}, {6, 5}, {9, 5}, {4, 6}, {5, 6}, {7, 6}, {8, 6}, {10, 6}};
+            column = gold[pick % gold.length][0];
+            down = gold[pick % gold.length][1];
+        } else if (row == 5) down = 4;                            // (not the cab's own lettering)
+        else if (row == 6) down = 7;
+        return m.paintedLike.texture.getRGB(outside[0] + column, outside[1] + down);
+    }
+
+    // Paint with a rivet in it, where a row of them runs down (`here`): the head of one every
+    // three pixels, lighter than the paint around it, and its shadow under it.
+    static int riveted(int colour, boolean here, int row) {
+        if (!here || row % 3 == 0) return colour;
+        return shaded(colour, row % 3 == 1 ? 1.38 : 0.8);
+    }
+
+    static int shaded(int colour, double by) {
+        int r = (int) Math.min(255, ((colour >> 16) & 0xFF) * by);
+        int g = (int) Math.min(255, ((colour >> 8) & 0xFF) * by);
+        int b = (int) Math.min(255, (colour & 0xFF) * by);
+        return (colour & 0xFF000000) | (r << 16) | (g << 8) | b;
+    }
+
+    // The iron plates round the top of the coal: a bright worn rim along the upper edge, short
+    // plates side by side with a dark joint between each two, rivets along the foot of them, and
+    // stains all over. Three rows of them can be seen; the fourth is inside the wall.
+    static int coalPlate(Model m, Face face, int along, int row, int u, int v) {
+        if (face == Face.Y0) return tone(m, along % 5 == 2 ? 3 : (noise(u * 5 + 1, v * 3 + 2) < 0.3 ? 2 : 1), u, v);
+        boolean joint = along % 5 == 2;
+        if (row == 0) return tone(m, joint ? 2 : (noise(u * 11, v + 9) < 0.3 ? 1 : 0), u, v);
+        if (joint) return tone(m, 5, u, v);
+        if (row == 2 && along % 5 != 0) return tone(m, along % 5 == 3 || along % 5 == 1 ? 1 : 4, u, v);
+        return grit(m, 3, u, v);
+    }
+
+    // plain red, picked from all over the inside of the frame
+    static int cabRed(Model m, int u, int v) {
+        return cabPaint(m, 3 + (int) (noise(u, v) * 29.999), 2 + (int) (noise(v + 77, u) * 7.999), 36, 2, false);
     }
 
     // ------------------------------------------------------------------------------------
@@ -1979,15 +2233,15 @@ public class RollingStockBuilder {
     // whole gets exactly the new colour; lighter and darker ones come out lighter and darker
     // by the same share, so the shading painted in Blockbench is kept. `mask` says which
     // pixels are paint; null: the steam locomotive's reds (see isPaint).
-    static BufferedImage repaint(BufferedImage texture, int rgb) {
-        return repaint(texture, rgb, null);
-    }
-
-    static BufferedImage repaint(BufferedImage texture, int rgb, boolean[][] mask) {
+    //
+    // `like` is the texture that says how bright the paint is on the whole: usually the same
+    // one. (For the tender it is the locomotive's: a red pixel of the one then becomes exactly
+    // the same colour as that red pixel does on the other.)
+    static BufferedImage repaint(BufferedImage texture, int rgb, boolean[][] mask, BufferedImage like) {
         List<Integer> brightness = new ArrayList<>();
-        for (int y = 0; y < texture.getHeight(); y++) {
-            for (int x = 0; x < texture.getWidth(); x++) {
-                int argb = texture.getRGB(x, y);
+        for (int y = 0; y < like.getHeight(); y++) {
+            for (int x = 0; x < like.getWidth(); x++) {
+                int argb = like.getRGB(x, y);
                 // (how bright a pixel is: of a red its red, and of iron, which is gray, the same)
                 if (mask == null ? isPaint(argb) : mask[x][y] && (argb >>> 24) != 0) brightness.add((argb >> 16) & 255);
             }
@@ -2163,6 +2417,9 @@ public class RollingStockBuilder {
                 {"ore_car", "OreCarModel", "OreCar.bbmodel", "OreCarParts", "the ore car"},
         };
 
+        Model steamLocomotive = null;
+        Map<String, Object> steamProject = null;
+
         for (String[] vehicle : vehicles) {
             Model model = read(Files.readString(blockbench.resolve(vehicle[1] + ".java.txt")));
             model.id = vehicle[0];
@@ -2194,21 +2451,9 @@ public class RollingStockBuilder {
                     "png", out.resolve(vehicle[0] + "_preview.png").toFile());
 
             if (steam) {
-                // the same locomotive in each of the other colours, and a picture of them all
-                BufferedImage red = model.texture;
-                BufferedImage sheet = new BufferedImage(4 * 380, 4 * 280, BufferedImage.TYPE_INT_ARGB);
-                for (int i = 0; i < COLOURS.length; i++) {
-                    String name = (String) COLOURS[i][0];
-                    if (!name.equals(PLAIN_COLOUR)) {
-                        model.texture = repaint(red, (Integer) COLOURS[i][1]);
-                        ImageIO.write(model.texture, "png", textures.resolve(name + "_steam_locomotive_texture.png").toFile());
-                    }
-                    // (the front three-quarter view is the top left of the preview)
-                    sheet.getGraphics().drawImage(preview(model, 20.0, 9.0, 5.0, 19.0).getSubimage(0, 0, 760, 560),
-                            (i % 4) * 380, (i / 4) * 280, 380, 280, null);
-                    model.texture = red;
-                }
-                ImageIO.write(sheet, "png", out.resolve("steam_locomotive_colours.png").toFile());
+                writeColours(model, model.texture, textures, out);
+                steamLocomotive = model;
+                steamProject = project;
             } else {
                 // the same car with its tub in each of the other colours, and a picture of them all
                 BufferedImage iron = model.texture;
@@ -2217,10 +2462,10 @@ public class RollingStockBuilder {
                 for (int i = 0; i < COLOURS.length; i++) {
                     String name = (String) COLOURS[i][0];
                     if (!name.equals(ORE_PLAIN_COLOUR)) {
-                        model.texture = repaint(iron, (Integer) COLOURS[i][1], tub);
+                        model.texture = repaint(iron, (Integer) COLOURS[i][1], tub, iron);
                         ImageIO.write(model.texture, "png", textures.resolve(name + "_ore_car_texture.png").toFile());
                     }
-                    sheet.getGraphics().drawImage(preview(model, 15.0, 11.0, ORE_PIN, 30.0).getSubimage(0, 0, 760, 560),
+                    sheet.getGraphics().drawImage(preview(model, 15.0, 11.0, ORE_PIN, 30.0, true).getSubimage(0, 0, 760, 560),
                             (i % 4) * 380, (i / 4) * 280, 380, 280, null);
                     model.texture = iron;
                 }
@@ -2229,5 +2474,59 @@ public class RollingStockBuilder {
 
             System.out.println(vehicle[0] + ": " + before + " boxes from Blockbench, " + model.boxes().size() + " boxes in " + model.parts().size() + " parts now");
         }
+
+        // the tender, built out of the locomotive's paint
+        Model tender = new Model();
+        tender.id = "tender";
+        tender.textureWidth = 256;
+        tender.textureHeight = 256;
+        tender.texture = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
+        tender.paintedLike = steamLocomotive;
+        tender.free.add(new int[]{0, 0, 256, 256});
+        String numbers = tender(tender);
+        paintNewBoxes(tender);
+
+        String parts = partsJava(tender, "TenderParts", "the tender", "TenderModel", numbers);
+        checkJava(tender, parts);
+        Files.writeString(java.resolve("TenderParts.java"), parts);
+        ImageIO.write(tender.texture, "png", textures.resolve("tender_texture.png").toFile());
+
+        // (its Blockbench file is the locomotive's, with everything in it changed)
+        Map<String, Object> project = map(Json.copy(steamProject));
+        project.put("name", "TenderModel");
+        map(project.get("resolution")).put("width", (double) tender.textureWidth);
+        map(project.get("resolution")).put("height", (double) tender.textureHeight);
+        Map<String, Object> picture = map(list(project.get("textures")).get(0));
+        picture.put("name", "TenderTexture.png");
+        picture.put("relative_path", "TenderTexture.png");
+        picture.put("uuid", uuid(tender, "texture"));
+        for (String size : List.of("width", "uv_width")) picture.put(size, (double) tender.textureWidth);
+        for (String size : List.of("height", "uv_height")) picture.put(size, (double) tender.textureHeight);
+        Files.writeString(out.resolve("tender.bbmodel"), new BlockbenchWriter(tender, project).write());
+
+        Files.writeString(out.resolve("tender_faces.txt"), faces(tender));
+        ImageIO.write(preview(tender, 17.0, 11.0, TENDER_PIN, 30.0), "png", out.resolve("tender_preview.png").toFile());
+        writeColours(tender, steamLocomotive.texture, textures, out);
+        System.out.println("tender: " + tender.boxes().size() + " boxes in " + tender.parts().size() + " parts");
+    }
+
+    // The same vehicle in each of the other colours of the steam locomotive, and a picture of
+    // them all. `like` is the locomotive's own texture (see repaint).
+    static void writeColours(Model model, BufferedImage like, Path textures, Path out) throws Exception {
+        BufferedImage red = model.texture;
+        BufferedImage sheet = new BufferedImage(4 * 380, 4 * 280, BufferedImage.TYPE_INT_ARGB);
+        for (int i = 0; i < COLOURS.length; i++) {
+            String name = (String) COLOURS[i][0];
+            if (!name.equals(PLAIN_COLOUR)) {
+                model.texture = repaint(red, (Integer) COLOURS[i][1], null, like);
+                ImageIO.write(model.texture, "png", textures.resolve(name + "_" + model.id + "_texture.png").toFile());
+            }
+            // (the front three-quarter view is the top left of the preview)
+            boolean steam = model.id.equals("steam_locomotive");
+            sheet.getGraphics().drawImage((steam ? preview(model, 20.0, 9.0, 5.0, 19.0, true) : preview(model, 17.0, 11.0, TENDER_PIN, 30.0, true)).getSubimage(0, 0, 760, 560),
+                    (i % 4) * 380, (i / 4) * 280, 380, 280, null);
+            model.texture = red;
+        }
+        ImageIO.write(sheet, "png", out.resolve(model.id + "_colours.png").toFile());
     }
 }

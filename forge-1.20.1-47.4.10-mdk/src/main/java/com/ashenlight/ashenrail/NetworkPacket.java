@@ -1,17 +1,20 @@
 package com.ashenlight.ashenrail;
 
+import com.ashenlight.ashenrail.traincarvariants.SteamLocomotive;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.SimpleMenuProvider;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
+import net.minecraftforge.network.NetworkHooks;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public class NetworkPacket {
-    private static final String PROTOCOL_VERSION = "6";
+    private static final String PROTOCOL_VERSION = "7";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(AshenRail.MODID, "main"),
@@ -82,6 +85,13 @@ public class NetworkPacket {
                         // only the driver of a locomotive has a lever to move
                         if (player != null && player.getVehicle() instanceof TrainCar trainCar && trainCar.isDriver(player)) {
                             trainCar.setLever(trainCar.getLever() + message.steps);
+
+                            // A locomotive with no switch has nothing else to tell its driver why
+                            // the lever stays on neutral. (One with a switch says so at the switch.)
+                            if (message.steps > 0 && trainCar.getLever() == 0 && !trainCar.hasPowerSwitch()
+                                    && (trainCar.isDerailed() || !trainCar.hasPowerSupply())) {
+                                player.displayClientMessage(trainCar.getNoPowerMessage(), true);
+                            }
                         }
                     });
                     context.get().setPacketHandled(true);
@@ -137,12 +147,12 @@ public class NetworkPacket {
 
                         // only the driver of a locomotive has its switch in reach
                         if (player != null && player.getVehicle() instanceof TrainCar trainCar && trainCar.isDriver(player)) {
-                            if (trainCar.isDerailed()) {
-                                // (off the track, it has no power at all)
-                                player.displayClientMessage(Component.translatable("message.ashenrail.power.derailed"), true);
-                            } else if (!trainCar.isPowered() && !trainCar.hasPowerSupply()) {
-                                // nothing to switch it on with (an electric locomotive off live track)
-                                player.displayClientMessage(Component.translatable("message.ashenrail.power.none"), true);
+                            if (!trainCar.hasPowerSwitch()) {
+                                player.displayClientMessage(Component.translatable("message.ashenrail.power.no_switch"), true);
+                            } else if (trainCar.isDerailed() || (!trainCar.isPowered() && !trainCar.hasPowerSupply())) {
+                                // nothing to switch it on with (an electric locomotive off live
+                                // track), or off the track, where it has no power at all
+                                player.displayClientMessage(trainCar.getNoPowerMessage(), true);
                             } else {
                                 trainCar.switchPower(!trainCar.isPowered());
                             }
@@ -172,6 +182,41 @@ public class NetworkPacket {
                                 // thrown over: off if the lamps are lit, on if they are not
                                 trainCar.switchInteriorLights(trainCar.areInteriorLightsOn() ? LightMode.OFF : LightMode.ON);
                             }
+                        }
+                    });
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        // a few words in the middle of a player's screen: from the server to their game
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                NoticeMessage.class,
+                NoticeMessage::write,
+                NoticeMessage::read,
+                (message, context) -> {
+                    context.get().enqueueWork(() ->
+                            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> NoticeHud.receive(message)));
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                TrainMenuRequest.class,
+                (message, buffer) -> {
+
+                },
+                buffer -> new TrainMenuRequest(),
+                (message, context) -> {
+                    context.get().enqueueWork(() -> {
+                        ServerPlayer player = context.get().getSender();
+
+                        if (player != null && player.getVehicle() instanceof SteamLocomotive locomotive) {
+                            NetworkHooks.openScreen(player,
+                                    new SimpleMenuProvider((id, inventory, opener) -> new SteamLocomotiveMenu(id, inventory, locomotive),
+                                            Component.translatable("gui.ashenrail.steam_locomotive")),
+                                    buffer -> buffer.writeVarInt(locomotive.getId()));
                         }
                     });
                     context.get().setPacketHandled(true);

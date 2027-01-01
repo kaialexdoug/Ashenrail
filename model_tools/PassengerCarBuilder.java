@@ -404,11 +404,52 @@ public class PassengerCarBuilder {
         return solid(HAZARD[roll < 0.15 ? 2 : (roll > 0.85 ? 0 : 1)]);
     }
 
-    // one pixel of the paint
+    // ---- the paint: smooth, glossy sheet metal --------------------------------------------
+    //
+    // There is no grain in it. It is told to be metal by how it catches the light: it gets lighter
+    // evenly from its foot up, the sky is mirrored in it as one bright line along the whole train
+    // (at the same height on every car), and now and then there is a faint slanting sheen.
+
+    // the height of that line, and how light the paint is at each height from the foot of the
+    // walls (14) up, and how much white is in it there
+    static final double[] PAINT_LIGHT = {0.70, 0.86, 0.90, 0.95, 1.01, 1.07, 1.04, 1.00, 0.97};
+    static final double[] PAINT_GLOSS = {0.00, 0.00, 0.00, 0.01, 0.05, 0.16, 0.06, 0.02, 0.00};
+    static final int SHEEN_EVERY = 22;
+
+    // the paint in use, this light (1 is its own colour), with this much white mirrored in it
+    static int gloss(double light, double white) {
+        double[] share = {1.16, 1.07, 0.97, 0.87, 0.70};   // (as in paintShades)
+        int i = 0;
+        while (i < share.length - 2 && light < share[i + 1]) i++;
+        double t = Math.max(0.0, Math.min(1.0, (share[i] - light) / (share[i] - share[i + 1])));
+        int colour = 0;
+        for (int shift = 16; shift >= 0; shift -= 8) {
+            double value = ((PAINT[i] >> shift) & 255) * (1.0 - t) + ((PAINT[i + 1] >> shift) & 255) * t;
+            colour = (colour << 8) | (int) Math.round(value + (255.0 - value) * white);
+        }
+        return solid(colour);
+    }
+
+    // the sheen: a broad slanting streak and a thin one beside it
+    static double sheen(int a, int b) {
+        int at = Math.floorMod(a + b, SHEEN_EVERY);
+        return at < 3 ? 0.06 : (at == 4 ? 0.04 : 0.0);
+    }
+
+    // one pixel of a painted wall: `a` along it, `b` its height
     static int painted(int a, int b) {
-        if (b == (int) FLOOR_H) return shade(PAINT, 4, a, b, 3);       // the shadow along its foot
-        int level = noise(a / 2, b / 2, 4) > 0.5 ? 1 : 2;
-        return shade(PAINT, level, a, b, 5);
+        int row = b - 14;
+        if (row <= 0) return gloss(PAINT_LIGHT[0], 0.0);               // the shadow along its foot
+        double light = 0.96, white = 0.0;
+        if (row < PAINT_LIGHT.length) {
+            light = PAINT_LIGHT[row];
+            white = PAINT_GLOSS[row];
+        } else if (b >= 32) {
+            // (a wall that is painted up to the roof has a softer line under that as well)
+            light = b == 33 ? 1.04 : 1.00;
+            white = b == 33 ? 0.09 : 0.03;
+        }
+        return gloss(light, white + sheen(a, b));
     }
 
     // one pixel of the floor: boards laid along the car

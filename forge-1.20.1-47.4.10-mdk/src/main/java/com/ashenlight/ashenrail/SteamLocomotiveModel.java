@@ -1,5 +1,6 @@
 package com.ashenlight.ashenrail;
 
+import com.ashenlight.ashenrail.traincarvariants.SteamLocomotive;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.model.EntityModel;
@@ -36,15 +37,17 @@ public class SteamLocomotiveModel<T extends Entity> extends EntityModel<T> {
 	private final ModelPart wholebody;
 	private final ModelPart headlight;
 	private final ModelPart headlightbulb;
-	// what is inside the cab, which is drawn lit while its light is on (see InteriorLights)
-	private final ModelPart inside;
-	private final ModelPart glow;
-	private final ModelPart lightsInside;
+	// the pictures of the fire in the firebox, on the front wall of the cab. one of them is drawn
+	// at a time, over the dark arch that is painted there, while the fire is lit.
+	private final ModelPart firebox;
+	private final ModelPart[] firePictures = new ModelPart[SteamLocomotiveParts.FIRE_PICTURES];
+	// for how many ticks each is seen
+	private static final int FIRE_PICTURE_TICKS = 2;
 
-	// The headlight is lit while the locomotive is switched on. (The item is drawn with it lit.)
-	private boolean powered = true;
-	// (the item is drawn with the light in its cab off)
-	private boolean interiorLit = false;
+	// The headlight is lit while the fire is. (The item is drawn with it lit.)
+	private boolean headlightOn = true;
+	// which picture of the fire is seen, or -1 while it is out. (The item is drawn with it out.)
+	private int firePicture = -1;
 	// how dark it is drawn while it is off (1 = as bright as the rest of the locomotive)
 	private static final float UNLIT_LAMP = 0.4f;
 
@@ -62,9 +65,8 @@ public class SteamLocomotiveModel<T extends Entity> extends EntityModel<T> {
 		this.wholebody = root.getChild("wholebody");
 		this.headlight = this.wholebody.getChild("headlight");
 		this.headlightbulb = this.headlight.getChild("headlightbulb");
-		this.inside = this.wholebody.getChild("inside");
-		this.glow = this.wholebody.getChild("glow");
-		this.lightsInside = this.wholebody.getChild("lights_inside");
+		this.firebox = this.wholebody.getChild("firebox");
+		for (int i = 0; i < this.firePictures.length; i++) this.firePictures[i] = this.firebox.getChild("fire" + i);
 	}
 
 	@Override
@@ -106,8 +108,8 @@ public class SteamLocomotiveModel<T extends Entity> extends EntityModel<T> {
 		TrainCarRenderer.poseCoupler(this.couplerfront, trainCar, true, partialTicks);
 		TrainCarRenderer.poseCoupler(this.couplerback, trainCar, false, partialTicks);
 
-		this.powered = trainCar.isPowered();
-		this.interiorLit = trainCar.areInteriorLightsOn();
+		this.headlightOn = trainCar instanceof SteamLocomotive locomotive && locomotive.isFireLit();
+		this.firePicture = this.headlightOn ? trainCar.tickCount / FIRE_PICTURE_TICKS % this.firePictures.length : -1;
 	}
 
 	@Override
@@ -117,15 +119,21 @@ public class SteamLocomotiveModel<T extends Entity> extends EntityModel<T> {
 		underside.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
 
 		// Draw the body without the bulb (skipDraw only suppresses the bulb's own cubes), and
-		// without what is inside the cab.
+		// without the fire.
 		headlightbulb.skipDraw = true;
-		InteriorLights.hide(this.inside, this.glow, this.lightsInside);
+		firebox.visible = false;
 		wholebody.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
 		headlightbulb.skipDraw = false;
+		firebox.visible = true;
 
-		// the inside of the cab, lit or not
-		InteriorLights.draw(poseStack, vertexConsumer, this.wholebody, this.inside, this.glow, this.lightsInside, this.interiorLit,
-				packedLight, packedOverlay, red, green, blue, alpha);
+		// the fire, at full brightness: it glows in the dark
+		if (this.firePicture >= 0) {
+			poseStack.pushPose();
+			wholebody.translateAndRotate(poseStack);
+			firebox.translateAndRotate(poseStack);
+			this.firePictures[this.firePicture].render(poseStack, vertexConsumer, LightTexture.FULL_BRIGHT, packedOverlay, red, green, blue, alpha);
+			poseStack.popPose();
+		}
 
 		// Draw the bulb on its own, re-applying its ancestors' transforms: at full brightness
 		// while it is lit, so that it glows in the dark, and darker than it is painted while
@@ -133,7 +141,7 @@ public class SteamLocomotiveModel<T extends Entity> extends EntityModel<T> {
 		poseStack.pushPose();
 		wholebody.translateAndRotate(poseStack);
 		headlight.translateAndRotate(poseStack);
-		if (this.powered) {
+		if (this.headlightOn) {
 			headlightbulb.render(poseStack, vertexConsumer, LightTexture.FULL_BRIGHT, packedOverlay, red, green, blue, alpha);
 		} else {
 			headlightbulb.render(poseStack, vertexConsumer, packedLight, packedOverlay, red * UNLIT_LAMP, green * UNLIT_LAMP, blue * UNLIT_LAMP, alpha);

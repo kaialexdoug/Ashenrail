@@ -2,6 +2,7 @@ package com.ashenlight.ashenrail;
 
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import com.ashenlight.ashenrail.traincarvariants.SteamLocomotive;
 import com.ashenlight.ashenrail.xaero.XaeroMaps;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
@@ -66,7 +67,9 @@ public class ClientInputEvents {
             boolean menu = false;
             while (MENU_KEY.consumeClick()) menu = true;
             if (menu && mc.screen == null && mc.player != null && mc.player.getVehicle() instanceof TrainCar ridden) {
-                mc.setScreen(new TrainMenuScreen(ridden));
+                // (the steam locomotive's holds its fuel, and is for the server to open)
+                if (ridden instanceof SteamLocomotive) NetworkPacket.CHANNEL.sendToServer(new TrainMenuRequest());
+                else mc.setScreen(new TrainMenuScreen(ridden));
             }
 
             boolean driving = mc.player != null && mc.screen == null && !mc.isPaused()

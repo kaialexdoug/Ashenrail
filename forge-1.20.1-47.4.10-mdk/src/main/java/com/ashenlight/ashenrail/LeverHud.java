@@ -1,5 +1,6 @@
 package com.ashenlight.ashenrail;
 
+import com.ashenlight.ashenrail.traincarvariants.SteamLocomotive;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -17,8 +18,9 @@ import java.util.Locale;
 // it. Underneath is how fast the locomotive is going, with the unit chosen in the settings on
 // a line of its own so that the panel stays as narrow as the lever. Below the panel, outside
 // it, are two lights: one that is bright green while the reverser is set to go backward, and
-// under it one that is bright green while the locomotive is switched on - or, where that one
-// would be, "No Power" in red while the locomotive has nothing to run on where it stands.
+// under it one that is bright green while the locomotive is switched on (the steam locomotive has no
+// switch: its light says whether it is using fuel) - or, where that one would be, "No Power" in red
+// while the locomotive has nothing to run on where it stands.
 // Drawn with plain rectangles in the colours of Minecraft's own panels, so it needs no texture.
 public final class LeverHud {
 
@@ -134,17 +136,19 @@ public final class LeverHud {
         graphics.drawString(font, reversed, lightLeft + LIGHT + 3, lightTop, WRITING_OUTSIDE, true);
 
         // Under it, the same kind of light for the power switch: bright while the locomotive
-        // is switched on. A locomotive that has nothing to run on where it stands - an electric
-        // one that is not on live powered track - cannot be switched on at all: it has no light
-        // there, and says so in red instead.
+        // is switched on, or, on the steam locomotive, which has no switch, while it is using
+        // fuel. A locomotive that has nothing to run on where it stands - an electric one that
+        // is not on live powered track, a steam one with no fuel or water - cannot run at all:
+        // it has no light there, and says so in red instead.
         int powerTop = lightTop + LIGHT + BETWEEN;
         if (!car.isSupplied()) {
             graphics.drawString(font, I18n.get("hud.ashenrail.no_power"), lightLeft, powerTop, WRITING_WARNING, true);
             return;
         }
-        String powered = I18n.get("hud.ashenrail.powered");
+        boolean lit = car instanceof SteamLocomotive steam ? steam.isUsingFuel() : car.isPowered();
+        String label = I18n.get(car.hasPowerSwitch() ? "hud.ashenrail.powered" : "hud.ashenrail.using_fuel");
         graphics.fill(lightLeft, powerTop, lightLeft + LIGHT, powerTop + LIGHT, OUTLINE);
-        graphics.fill(lightLeft + 1, powerTop + 1, lightLeft + LIGHT - 1, powerTop + LIGHT - 1, car.isPowered() ? POWER_LIT : POWER_DARK);
-        graphics.drawString(font, powered, lightLeft + LIGHT + 3, powerTop, WRITING_OUTSIDE, true);
+        graphics.fill(lightLeft + 1, powerTop + 1, lightLeft + LIGHT - 1, powerTop + LIGHT - 1, lit ? POWER_LIT : POWER_DARK);
+        graphics.drawString(font, label, lightLeft + LIGHT + 3, powerTop, WRITING_OUTSIDE, true);
     }
 }

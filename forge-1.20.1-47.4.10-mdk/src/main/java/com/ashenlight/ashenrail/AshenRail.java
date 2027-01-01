@@ -8,6 +8,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.DyeColor;
@@ -16,6 +17,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
@@ -49,6 +51,7 @@ public class AshenRail
     // deferred register for sounds
     public static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, MODID);
     public static final DeferredRegister<ParticleType<?>> PARTICLES = DeferredRegister.create(ForgeRegistries.PARTICLE_TYPES, MODID);
+    public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(ForgeRegistries.MENU_TYPES, MODID);
     public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MODID);
 
     // blocks
@@ -83,6 +86,8 @@ public class AshenRail
     // (and the iron passenger car: "iron_passenger_car" is the red one)
     public static final Map<DyeColor, RegistryObject<Item>> IRON_PASSENGER_CAR_ITEMS = inEveryColor("iron_passenger_car", ModEntities.IRON_PASSENGER_CAR, DyeColor.RED);
     public static final RegistryObject<Item> IRON_PASSENGER_CAR_ITEM = IRON_PASSENGER_CAR_ITEMS.get(DyeColor.RED);
+    // (and the steam locomotive's tender: "tender" is the red one, as the locomotive's plain one is)
+    public static final Map<DyeColor, RegistryObject<Item>> TENDER_ITEMS = inEveryColor("tender", ModEntities.TENDER, DyeColor.RED);
     // the railroad pole, for uncoupling cars (see RailroadPoleItem)
     public static final RegistryObject<Item> RAILROAD_POLE = ITEMS.register("railroad_pole",
             () -> new RailroadPoleItem(new Item.Properties().stacksTo(1)));
@@ -118,6 +123,11 @@ public class AshenRail
     // the little exhaust of the diesel locomotive (the same particle, thinner and shorter-lived)
     public static final RegistryObject<SimpleParticleType> DIESEL_EXHAUST = PARTICLES.register("diesel_exhaust", () -> new SimpleParticleType(false));
 
+    // menus
+    // the train menu of the steam locomotive, which holds its fuel
+    public static final RegistryObject<MenuType<SteamLocomotiveMenu>> STEAM_LOCOMOTIVE_MENU = MENUS.register("steam_locomotive",
+            () -> IForgeMenuType.create(SteamLocomotiveMenu::new));
+
     // the mod's own tab in the creative inventory, after the combat tab
     public static final RegistryObject<CreativeModeTab> ASHENRAIL_TAB = CREATIVE_MODE_TABS.register("ashenrail_tab", () -> CreativeModeTab.builder()
             .withTabsBefore(CreativeModeTabs.COMBAT)
@@ -125,6 +135,7 @@ public class AshenRail
             .icon(() -> STEAM_LOCOMOTIVE_ITEM.get().getDefaultInstance())
             .displayItems((parameters, output) -> {
                 for (DyeColor color : DyeColor.values()) output.accept(STEAM_LOCOMOTIVE_ITEMS.get(color).get());
+                for (DyeColor color : DyeColor.values()) output.accept(TENDER_ITEMS.get(color).get());
                 for (DyeColor color : DyeColor.values()) output.accept(ELECTRIC_LOCOMOTIVE_ITEMS.get(color).get());
                 for (DyeColor color : DyeColor.values()) output.accept(DIESEL_LOCOMOTIVE_ITEMS.get(color).get());
                 for (DyeColor color : DyeColor.values()) output.accept(ORE_CAR_ITEMS.get(color).get());
@@ -184,6 +195,7 @@ public class AshenRail
         BLOCK_ENTITIES.register(modEventBus);
         SOUNDS.register(modEventBus);
         PARTICLES.register(modEventBus);
+        MENUS.register(modEventBus);
         CREATIVE_MODE_TABS.register(modEventBus);
 
         ENTITIES.register(modEventBus);

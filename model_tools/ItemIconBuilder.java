@@ -10,8 +10,8 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-// Draws the inventory icons of the vehicles that were modelled in Blockbench (the steam
-// locomotive and the ore car): the vehicle seen from the side, one texture pixel per icon pixel,
+// Draws the inventory icons of the vehicles that RollingStockBuilder makes (the steam
+// locomotive, the ore car and the tender): the vehicle seen from the side, one texture pixel per icon pixel,
 // on a see-through background. It reads the boxes straight out of the class that holds them
 // (SteamLocomotiveParts, OreCarParts: Blockbench's export as model_tools/RollingStockBuilder.java
 // leaves it) and colours them from the entity texture, so the icon always matches the vehicle.
@@ -37,6 +37,7 @@ public class ItemIconBuilder {
     static final String[][] VEHICLES = {
             {"SteamLocomotiveParts", "steam_locomotive_texture", "steam_locomotive"},
             {"OreCarParts", "ore_car_texture", "ore_car"},
+            {"TenderParts", "tender_texture", "tender"},
     };
 
     // ------------------------------------------------------------------------------------

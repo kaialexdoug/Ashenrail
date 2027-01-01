@@ -9,8 +9,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 
-// How the ore car moves. The boxes themselves are in OreCarParts, which is written by
-// model_tools/RollingStockBuilder.java from the model drawn in Blockbench.
+// How the ore car moves, and the tender, which has the same bogies (see TenderModel). The boxes
+// themselves are in OreCarParts, which is written by model_tools/RollingStockBuilder.java from the
+// model drawn in Blockbench.
 public class OreCarModel<T extends Entity> extends EntityModel<T> {
 	// This layer location should be baked with EntityRendererProvider.Context in the entity renderer and passed into this model's constructor
 	public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(new ResourceLocation("modid", "orecar"), "main");
@@ -20,7 +21,7 @@ public class OreCarModel<T extends Entity> extends EntityModel<T> {
 	private final ModelPart bogieFront;
 	private final ModelPart bogieRear;
 	private final ModelPart[] axles = new ModelPart[OreCarParts.AXLE_COUNT];
-	private final ModelPart wholebody;
+	protected final ModelPart wholebody;
 	private final ModelPart underside;
 	private final ModelPart couplerfront;
 	private final ModelPart couplerback;

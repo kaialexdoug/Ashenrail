@@ -501,5 +501,35 @@
         "attenuation_distance": 48
       }
     ]
+  },
+  "firebox": {
+    "subtitle": "subtitles.block.blastfurnace.fire_crackle",
+    "sounds": [
+      {
+        "name": "minecraft:block/blastfurnace/blastfurnace1",
+        "stream": true,
+        "attenuation_distance": 24
+      },
+      {
+        "name": "minecraft:block/blastfurnace/blastfurnace2",
+        "stream": true,
+        "attenuation_distance": 24
+      },
+      {
+        "name": "minecraft:block/blastfurnace/blastfurnace3",
+        "stream": true,
+        "attenuation_distance": 24
+      },
+      {
+        "name": "minecraft:block/blastfurnace/blastfurnace4",
+        "stream": true,
+        "attenuation_distance": 24
+      },
+      {
+        "name": "minecraft:block/blastfurnace/blastfurnace5",
+        "stream": true,
+        "attenuation_distance": 24
+      }
+    ]
   }
 }

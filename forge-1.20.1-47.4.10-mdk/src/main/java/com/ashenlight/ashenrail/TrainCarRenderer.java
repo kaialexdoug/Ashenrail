@@ -1,6 +1,6 @@
 package com.ashenlight.ashenrail;
 
-import com.ashenlight.ashenrail.traincarvariants.OreCar;
+import com.ashenlight.ashenrail.traincarvariants.Tender;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -20,6 +20,7 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
     private final SteamLocomotiveTest steamLocomotiveTest;
     private final SteamLocomotiveModel steamLocomotiveModel;
     private final OreCarModel oreCarModel;
+    private final TenderModel tenderModel;
     private final ElectricLocomotiveModel electricLocomotiveModel;
     private final DieselLocomotiveModel dieselLocomotiveModel;
     private final IronPassengerCarModel ironPassengerCarModel;
@@ -32,6 +33,7 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
         this.steamLocomotiveTest = new SteamLocomotiveTest(context.bakeLayer(SteamLocomotiveTest.LAYER_LOCATION));
         this.steamLocomotiveModel = new SteamLocomotiveModel(context.bakeLayer(SteamLocomotiveModel.LAYER_LOCATION));
         this.oreCarModel = new OreCarModel(context.bakeLayer(OreCarModel.LAYER_LOCATION));
+        this.tenderModel = new TenderModel(context.bakeLayer(TenderModel.LAYER_LOCATION));
         this.electricLocomotiveModel = new ElectricLocomotiveModel(context.bakeLayer(ElectricLocomotiveModel.LAYER_LOCATION));
         this.dieselLocomotiveModel = new DieselLocomotiveModel(context.bakeLayer(DieselLocomotiveModel.LAYER_LOCATION));
         this.ironPassengerCarModel = new IronPassengerCarModel(context.bakeLayer(IronPassengerCarModel.LAYER_LOCATION));
@@ -49,6 +51,7 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
         return switch (trainCar.getModelId()) {
             case "steam_locomotive" -> this.steamLocomotiveModel;
             case "ore_car" -> this.oreCarModel;
+            case "tender" -> this.tenderModel;
             case "electric_locomotive" -> this.electricLocomotiveModel;
             case "diesel_locomotive" -> this.dieselLocomotiveModel;
             case "iron_passenger_car" -> this.ironPassengerCarModel;
@@ -115,6 +118,11 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
         VertexConsumer vertexConsumer = buffer.getBuffer(model.renderType(getTextureLocation(trainCar)));
 
         model.renderToBuffer(poseStack, vertexConsumer, packedLight, OverlayTexture.NO_OVERLAY, 1.0f, 1.0f, 1.0f, 1.0f);
+
+        // the coal in a tender (it has another texture, so it is drawn after the tender is done)
+        if (trainCar instanceof Tender tender && tender.getCoalLayer() > 0) {
+            this.tenderModel.renderCoal(poseStack, buffer, packedLight, OverlayTexture.NO_OVERLAY, tender.getCoalLayer());
+        }
 
         poseStack.popPose();
 
