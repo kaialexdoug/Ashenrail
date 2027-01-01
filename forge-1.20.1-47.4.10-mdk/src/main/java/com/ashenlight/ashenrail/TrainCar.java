@@ -369,13 +369,16 @@ public class TrainCar extends Entity {
     }
 
     // A click with the railroad pole picks the car out instead of getting on it: two cars
-    // picked one after the other are uncoupled from each other (see RailroadPoleItem).
-    // Returns null when the click is not that.
+    // picked one after the other are uncoupled from each other. Crouching, the click turns the
+    // car around (see RailroadPoleItem). Returns null when the click is not that.
     private InteractionResult pole(Player player, InteractionHand hand) {
         ItemStack held = player.getItemInHand(hand);
         if (!(held.getItem() instanceof RailroadPoleItem)) return null;
 
-        if (!this.level().isClientSide) RailroadPoleItem.click(held, player, this);
+        if (!this.level().isClientSide) {
+            if (player.isSecondaryUseActive()) RailroadPoleItem.turn(player, this);
+            else RailroadPoleItem.click(held, player, this);
+        }
         return InteractionResult.sidedSuccess(this.level().isClientSide);
     }
 
@@ -930,7 +933,19 @@ public class TrainCar extends Entity {
 
             // turn the rider with the car, the way a boat does, so going round a curve does
             // not leave them looking out of the side window
-            if (Math.abs(this.yawChange) < 45.0f) {
+            if (this.turnedAround) {
+                // (all at once, as the car is: they are not seen to fly round through it)
+                passenger.setYRot(passenger.getYRot() + this.yawChange);
+                passenger.setYHeadRot(passenger.getYHeadRot() + this.yawChange);
+                passenger.setOldPosAndRot();
+                passenger.xo = passenger.xOld = passenger.getX() - (this.getX() - this.xo);
+                passenger.zo = passenger.zOld = passenger.getZ() - (this.getZ() - this.zo);
+                if (passenger instanceof LivingEntity living) {
+                    living.yHeadRotO = living.yHeadRot;
+                    living.yBodyRot += this.yawChange;
+                    living.yBodyRotO = living.yBodyRot;
+                }
+            } else if (Math.abs(this.yawChange) < 45.0f) {
                 passenger.setYRot(passenger.getYRot() + this.yawChange);
                 passenger.setYHeadRot(passenger.getYHeadRot() + this.yawChange);
             }
@@ -939,6 +954,8 @@ public class TrainCar extends Entity {
 
     // how far the car turned during its last tick, in degrees
     private float yawChange = 0.0f;
+    // true if that was because it was turned around where it was (see turnAround)
+    private boolean turnedAround = false;
 
     // ---- leaning in curves ----------------------------------------------------------------
     //
@@ -1296,6 +1313,60 @@ public class TrainCar extends Entity {
         return true;
     }
 
+    // ---- being turned around --------------------------------------------------------------
+    //
+    // A click with the railroad pole turns a car around where it is, if whoever clicks is
+    // crouching: its nose then points the way its tail did (see RailroadPoleItem). A car's
+    // couplers reach as far in front of its middle as behind it, so nothing has to move for
+    // that. In a train it stays coupled to the cars on both sides of it, to each by its other
+    // coupler, and a car that is rolling rolls on the same way over the ground. Whoever rides
+    // it is turned with it.
+
+    // server: false if the car cannot be turned around, because it has derailed
+    public boolean turnAround() {
+        if (this.currentEdge == null || this.isDerailed()) return false;
+
+        this.facingNodeB = !this.facingNodeB;
+
+        // what was at its nose is at its tail now
+        TrainCar atNose = this.frontCoupledCar;
+        this.setFrontCoupledCar(this.rearCoupledCar);
+        this.setRearCoupledCar(atNose);
+
+        boolean noseReleased = this.frontReleased;
+        this.frontReleased = this.rearReleased;
+        this.rearReleased = noseReleased;
+
+        if (this.isAlone()) {
+            // (a car on its own is the front of its own train, whichever way it points: here
+            // it is the train that turns, and so goes the other way)
+            this.ownRoute.drive(this.steer, !this.ownRoute.headsTowardFront());
+        } else {
+            this.facingTrainFront = !this.facingTrainFront;
+        }
+
+        // (its speed is in its own terms)
+        if (this.speed != 0.0d) this.speed = -this.speed;
+
+        // (clients are told which way it points in the same update as what it is coupled to)
+        this.entityData.set(FACING_NODE_B, this.facingNodeB);
+        this.measureBogies();
+        return true;
+    }
+
+    // While the button is held down the game clicks again every few ticks. That is still the
+    // one click: this is how many ticks there have to be without any before the next counts.
+    private static final int TURN_CLICKS_APART = 10;
+    private long lastTurnClick = -TURN_CLICKS_APART;
+
+    // server: whether a click that is to turn the car around is a new one
+    public boolean isNewTurnClick() {
+        long now = this.level().getGameTime();
+        boolean isNew = now - this.lastTurnClick >= TURN_CLICKS_APART;
+        this.lastTurnClick = now;
+        return isNew;
+    }
+
     // ---- derailing ------------------------------------------------------------------------
     //
     // A car comes off the track when its train runs into another car faster than couplers
@@ -1381,9 +1452,15 @@ public class TrainCar extends Entity {
     public TrainCar getCoupledCar(boolean front) {
         if (!this.level().isClientSide) return front ? this.frontCoupledCar : this.rearCoupledCar;
 
-        int id = this.entityData.get(front ? FRONT_COUPLED : REAR_COUPLED);
+        int id = front ? this.frontCoupledId : this.rearCoupledId;
         return id >= 0 && this.level().getEntity(id) instanceof TrainCar car ? car : null;
     }
+
+    // client: the ids of those cars. They are taken over once a tick, together with the way the
+    // car points, so that a car that is turned around is never drawn with its couplers swapped
+    // and itself not turned yet.
+    private int frontCoupledId = -1;
+    private int rearCoupledId = -1;
 
     // where the pin of one of this car's couplers is, part of the way through a tick
     private Vec3 couplerPin(boolean front, float partialTicks) {
@@ -2211,6 +2288,7 @@ public class TrainCar extends Entity {
         super.tick();
 
         float yawBefore = this.getYRot();
+        boolean wasOnEdge = this.onEdge();
 
         if (!this.level().isClientSide) {
             // SERVER SIDE
@@ -2312,6 +2390,8 @@ public class TrainCar extends Entity {
             this.prevDistanceAlongEdge = this.distanceAlongEdge;
             this.distanceAlongEdge = this.entityData.get(DISTANCE_ALONG_EDGE);
             this.facingNodeB = this.entityData.get(FACING_NODE_B);
+            this.frontCoupledId = this.entityData.get(FRONT_COUPLED);
+            this.rearCoupledId = this.entityData.get(REAR_COUPLED);
             this.prevWheelRotation = this.wheelRotation;
             this.wheelRotation = this.entityData.get(WHEEL_ROTATION);
             this.speed = this.entityData.get(SPEED);
@@ -2331,6 +2411,16 @@ public class TrainCar extends Entity {
         }
 
         this.yawChange = this.getYRot() - yawBefore;
+
+        // No track turns a car this far in a tick: it was turned around (see turnAround). It is
+        // drawn that way from now on, and not seen to swing round.
+        this.turnedAround = wasOnEdge && Math.abs(this.yawChange) > 90.0f;
+        if (this.turnedAround) {
+            this.yRotO = this.getYRot();
+            this.prevBogieTurn[0] = this.bogieTurn[0];
+            this.prevBogieTurn[1] = this.bogieTurn[1];
+        }
+
         if (this.level().isClientSide) updateLean();
 
         if (!this.turnedRiders.isEmpty()) {

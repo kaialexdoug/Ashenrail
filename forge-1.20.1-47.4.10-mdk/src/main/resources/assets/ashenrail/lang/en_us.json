@@ -171,6 +171,8 @@
   "message.ashenrail.pole.cleared": "Car selection cleared",
   "message.ashenrail.pole.decoupled": "Cars decoupled",
   "message.ashenrail.pole.not_coupled": "Those cars are not coupled",
+  "message.ashenrail.pole.turned": "Car turned around",
+  "message.ashenrail.pole.derailed": "A derailed car cannot be turned around",
   "message.ashenrail.car.no_room": "No room for a car here",
   "key.categories.ashenrail": "AshenRail",
   "message.ashenrail.power.none": "No power here - an electric locomotive needs live powered train track under it",

@@ -21,13 +21,16 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.List;
 
-// The railroad pole: a wooden pole with an iron hook, for uncoupling cars from the ground.
+// The railroad pole: a wooden pole with an iron hook, for uncoupling cars from the ground, and
+// for turning them around.
 //
 //   - right-click a car: it is picked out (a blue outline), and the player does not get on
 //   - right-click a second car: if the two are coupled to each other, that one coupling is let
 //     go (the outlines turn green for a moment); if they are not, nothing happens (they turn
 //     red for a moment)
 //   - right-click the picked car again: it is no longer picked
+//   - crouch and right-click a car: it is turned around where it is, and faces the other way.
+//     It stays coupled (see "being turned around" in TrainCar). What is picked stays picked.
 //
 // Which car is picked is kept on the pole itself, like the track item's selected track, and
 // only while the pole is in hand. Cars that were uncoupled stay apart for as long as they
@@ -158,6 +161,18 @@ public class RailroadPoleItem extends Item {
                     SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.NEUTRAL, 0.6f, 0.8f);
         }
         tell(player, done ? "decoupled" : "not_coupled");
+    }
+
+    // server: a car was right-clicked with the pole by someone who is crouching (see TrainCar.pole)
+    public static void turn(Player player, TrainCar car) {
+        if (!car.isNewTurnClick()) return;
+
+        boolean done = car.turnAround();
+        if (done) {
+            car.level().playSound(null, car.getX(), car.getY() + 0.6d, car.getZ(),
+                    SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.NEUTRAL, 0.6f, 0.7f);
+        }
+        tell(player, done ? "turned" : "derailed");
     }
 
     // what is kept on the pole changes while it is held: that is not a different pole, and
