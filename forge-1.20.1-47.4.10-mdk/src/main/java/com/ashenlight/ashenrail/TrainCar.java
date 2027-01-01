@@ -2105,7 +2105,7 @@ public class TrainCar extends Entity {
                 : every < 76 ? TRACK_CLACK_SOUND : TRACK_CLACK_SLOW_SOUND).get();
         // (fainter while the car is slow)
         float volume = (float) Math.min(1.0d, this.getAbsSpeed() / 0.2d);
-        this.level().playLocalSound(this.getX(), this.getY(), this.getZ(), clacks, SoundSource.NEUTRAL, volume, 1.0f, false);
+        RollingSound.clack(this, clacks, volume);
     }
 
     // node system integration

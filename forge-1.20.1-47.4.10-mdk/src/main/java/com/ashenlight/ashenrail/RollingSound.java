@@ -3,6 +3,7 @@ package com.ashenlight.ashenrail;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
+import net.minecraft.client.resources.sounds.EntityBoundSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
@@ -96,6 +97,13 @@ public final class RollingSound extends AbstractTickableSoundInstance {
             mc.getSoundManager().play(sound);
         }
         for (RollingSound sound : left) sound.train = List.of();
+    }
+
+    // A car's clacks over a joint in the rails (see TrainCar.playTrackClack). They go along with the car:
+    // whoever rides in the train would leave them behind otherwise, and not hear the last of them.
+    static void clack(TrainCar car, SoundEvent clacks, float volume) {
+        Minecraft.getInstance().getSoundManager().play(
+                new EntityBoundSoundInstance(clacks, SoundSource.NEUTRAL, volume, 1.0f, car, car.level().getRandom().nextLong()));
     }
 
     // the cars that are coupled together with this one, as far as they are in sight
