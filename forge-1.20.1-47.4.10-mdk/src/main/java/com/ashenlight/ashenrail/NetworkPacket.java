@@ -14,7 +14,7 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public class NetworkPacket {
-    private static final String PROTOCOL_VERSION = "7";
+    private static final String PROTOCOL_VERSION = "8";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(AshenRail.MODID, "main"),
@@ -217,6 +217,24 @@ public class NetworkPacket {
                                     new SimpleMenuProvider((id, inventory, opener) -> new SteamLocomotiveMenu(id, inventory, locomotive),
                                             Component.translatable("gui.ashenrail.steam_locomotive")),
                                     buffer -> buffer.writeVarInt(locomotive.getId()));
+                        }
+                    });
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                DecoupleRequest.class,
+                (message, buffer) -> buffer.writeBoolean(message.nose),
+                buffer -> new DecoupleRequest(buffer.readBoolean()),
+                (message, context) -> {
+                    context.get().enqueueWork(() -> {
+                        ServerPlayer player = context.get().getSender();
+
+                        // anyone riding a car can uncouple it
+                        if (player != null && player.getVehicle() instanceof TrainCar trainCar && trainCar.decoupleEnd(message.nose)) {
+                            player.displayClientMessage(Component.translatable("message.ashenrail.pole.decoupled"), true);
                         }
                     });
                     context.get().setPacketHandled(true);

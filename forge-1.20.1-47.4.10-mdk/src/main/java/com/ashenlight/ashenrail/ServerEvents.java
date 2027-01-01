@@ -39,15 +39,37 @@ public class ServerEvents {
     }
 
     // Whoever rides a steam locomotive and uses a bucket of water fills its boiler with it, instead
-    // of pouring it out over the track, and whoever uses coal puts it into the tender behind.
+    // of pouring it out over the track, and whoever uses coal puts it into the tender behind. The
+    // same goes for a bucket of oil in a diesel locomotive.
     // (On both sides, as a click on the locomotive or the tender is.)
     @SubscribeEvent
     public static void onItemUsed(PlayerInteractEvent.RightClickItem event) {
-        if (!(event.getEntity().getVehicle() instanceof SteamLocomotive locomotive)) return;
+        if (!(event.getEntity().getVehicle() instanceof TrainCar car) || !car.isLocomotive()) return;
 
-        InteractionResult filled = locomotive.fill(event.getEntity(), event.getHand());
-        Tender tender = locomotive.getTenderBehind();
-        if (filled == null && tender != null && Tender.isCoal(event.getItemStack())) filled = tender.fill(event.getEntity(), event.getHand());
+        InteractionResult filled = car.fill(event.getEntity(), event.getHand());
+        if (filled == null && car instanceof SteamLocomotive locomotive) {
+            Tender tender = locomotive.getTenderBehind();
+            if (tender != null && Tender.isCoal(event.getItemStack())) filled = tender.fill(event.getEntity(), event.getHand());
+        }
+        if (filled == null) return;
+        event.setCancellationResult(filled);
+        event.setCanceled(true);
+    }
+
+    // And it is still their own locomotive that is filled if the game takes it for a click on a car:
+    // in a cab their eyes are inside the box that the game gives the locomotive, and on a diagonal
+    // track often inside that of the next car as well, wherever they look. (Nor does a click with the
+    // bucket move them to a seat in the next car. But one on a next car without seats, like a tender,
+    // is for that car.)
+    @SubscribeEvent
+    public static void onCarClicked(PlayerInteractEvent.EntityInteractSpecific event) {
+        if (!(event.getEntity().getVehicle() instanceof TrainCar car) || !car.isLocomotive()) return;
+        if (!(event.getTarget() instanceof TrainCar clicked)) return;
+        boolean meansOwn = clicked == car || clicked.getBoundingBox().contains(event.getEntity().getEyePosition())
+                || (car.isCoupledTo(clicked) && clicked.getSeatCount() > 0);
+        if (!meansOwn) return;
+
+        InteractionResult filled = car.fill(event.getEntity(), event.getHand());
         if (filled == null) return;
         event.setCancellationResult(filled);
         event.setCanceled(true);

@@ -154,12 +154,7 @@ public class RailroadPoleItem extends Item {
         tag.putBoolean(SHOWN_DONE, done);
         tag.putLong(SHOWN_UNTIL, level.getGameTime() + SHOWN_FOR);
 
-        if (done) {
-            // the pin lifting out of the knuckles
-            Vec3 between = first.position().add(car.position()).scale(0.5d);
-            level.playSound(null, between.x, between.y + 0.6d, between.z,
-                    SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.NEUTRAL, 0.6f, 0.8f);
-        }
+        if (done) first.playDecoupling(car);
         tell(player, done ? "decoupled" : "not_coupled");
     }
 

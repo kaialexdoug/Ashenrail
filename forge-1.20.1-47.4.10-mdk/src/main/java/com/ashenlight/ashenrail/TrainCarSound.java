@@ -45,7 +45,7 @@ public class TrainCarSound extends AbstractTickableSoundInstance {
         float maxPitch = 1.5f;
         float movement = (float) this.trainCar.getAbsSpeed();
 
-        this.pitch = 1.0f + (movement / (float) TrainCar.MAX_SPEED) * (maxPitch - 1.0f);
+        this.pitch = 1.0f + Math.min(1.0f, movement / (float) TrainCar.BRISK_SPEED) * (maxPitch - 1.0f);
     }
 
     @Override

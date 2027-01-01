@@ -112,6 +112,11 @@ public class ElectricLocomotive extends TrainCar {
         return true;
     }
 
+    @Override
+    public double getTopSpeed() {
+        return 60.0d * KMH;
+    }
+
     // It can only be switched on while it stands on powered train track that is live - under
     // its middle or under either bogie - and it is switched off the moment it has none of
     // that under it: run off the powered track, or the redstone gone from it.

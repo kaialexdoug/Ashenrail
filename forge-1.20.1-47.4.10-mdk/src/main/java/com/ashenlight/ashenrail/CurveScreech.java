@@ -23,7 +23,8 @@ import java.util.Map;
 // somewhat tight, and a sharp, high one that joins in when the curve is very tight. Both work
 // the same way, each with a radius of its own from the settings (see ClientConfig):
 //
-//   - The setting is the radius the screech begins at for a car going at top speed. A slower
+//   - The setting is the radius the screech begins at for a car going at a brisk speed
+//     (TrainCar.BRISK_SPEED) or faster. A slower
 //     car needs a tighter curve, so going faster brings the screech on in gentler curves.
 //   - From there it gets louder the tighter the curve is and the faster the car goes.
 //
@@ -53,7 +54,7 @@ public final class CurveScreech {
 
     // A slow car needs a tighter curve to screech than a fast one. The radius it begins at
     // goes from this share of the setting, for a car that is barely moving, up to the whole
-    // of it at top speed.
+    // of it at a brisk speed.
     private static final double SLOW_SHARE = 0.4d;
 
     // A screech is at its loudest in a curve this many times tighter than the one it begins
@@ -133,14 +134,14 @@ public final class CurveScreech {
     }
 
     // How much of its full loudness (0 to 1) a screech has for a car going at `speed` blocks
-    // per tick round a curve of `radius` blocks. `radiusAtTopSpeed` is the screech's setting:
-    // the radius it begins at for a car going as fast as cars go.
-    static float loudness(double radius, double speed, double radiusAtTopSpeed) {
-        if (radiusAtTopSpeed <= 0.0d || Double.isInfinite(radius)) return 0.0f;
+    // per tick round a curve of `radius` blocks. `fastRadius` is the screech's setting: the
+    // radius it begins at for a car going at a brisk speed or faster.
+    static float loudness(double radius, double speed, double fastRadius) {
+        if (fastRadius <= 0.0d || Double.isInfinite(radius)) return 0.0f;
 
         // the radius it begins at for this car: the faster, the gentler the curve may be
-        double ofTopSpeed = Math.min(1.0d, speed / TrainCar.MAX_SPEED);
-        double begins = radiusAtTopSpeed * (SLOW_SHARE + (1.0d - SLOW_SHARE) * ofTopSpeed);
+        double brisk = Math.min(1.0d, speed / TrainCar.BRISK_SPEED);
+        double begins = fastRadius * (SLOW_SHARE + (1.0d - SLOW_SHARE) * brisk);
 
         // how many times tighter than that the curve is
         double strain = begins / radius;

@@ -1313,6 +1313,28 @@ public class TrainCar extends Entity {
         return true;
     }
 
+    // whether another car is coupled right to this one. Known on clients too.
+    public boolean isCoupledTo(TrainCar other) {
+        return other != null && (this.getCoupledCar(true) == other || this.getCoupledCar(false) == other);
+    }
+
+    // server: lets go of the car that is coupled at this car's nose, or at its tail, with the
+    // sound of it (for the train menu: see DecoupleButton). False if there is none.
+    public boolean decoupleEnd(boolean nose) {
+        TrainCar other = nose ? this.frontCoupledCar : this.rearCoupledCar;
+        if (!this.decoupleFrom(other)) return false;
+
+        this.playDecoupling(other);
+        return true;
+    }
+
+    // server: the pin lifting out of the knuckles between this car and another
+    public void playDecoupling(TrainCar other) {
+        Vec3 between = this.position().add(other.position()).scale(0.5d);
+        this.level().playSound(null, between.x, between.y + 0.6d, between.z,
+                SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.NEUTRAL, 0.6f, 0.8f);
+    }
+
     // ---- being turned around --------------------------------------------------------------
     //
     // A click with the railroad pole turns a car around where it is, if whoever clicks is
@@ -2110,7 +2132,14 @@ public class TrainCar extends Entity {
     // way that is along the edge underneath changes from edge to edge, so nothing here looks
     // at the edge's direction - the cursor takes care of that.
 
-    public static final double MAX_SPEED = 0.4f;
+    // one kilometer per hour, in blocks per tick (a block is a meter, and there are 20 ticks in a second)
+    public static final double KMH = 1.0d / 3.6d / 20.0d;
+    // the fastest that anything goes on the tracks. (How fast a locomotive can pull a train is
+    // its own: see getTopSpeed.)
+    public static final double MAX_SPEED = 60.0d * KMH;
+    // The speed that the sounds and the sparks of the wheels are measured by, whatever pulls the
+    // car: a car that goes this fast (29 km/h), or faster, makes as much of them as there is.
+    public static final double BRISK_SPEED = 0.4d;
     public double speed = 0.0d;
 
     // ---- the driving lever ----------------------------------------------------------------
@@ -2129,7 +2158,7 @@ public class TrainCar extends Entity {
     public static final double POWER_ACCELERATION = 0.004d;
     public static final double BRAKE_DECELERATION = 0.008d;
     // what a train loses while it rolls with the power off: a little always, and a little more
-    // the faster it goes. from top speed it rolls for about 40 seconds.
+    // the faster it goes. from 30 km/h it rolls for about 40 seconds.
     public static final double ROLLING_RESISTANCE = 0.0003d;
     public static final double AIR_RESISTANCE = 0.001d;
     // power fades out over the last part of the way to top speed (this share of it), so the
@@ -2175,6 +2204,19 @@ public class TrainCar extends Entity {
         return this.effort > 0.0d ? this.effort * (this.isReversed() ? -1.0d : 1.0d) : 0.0d;
     }
 
+    // The fastest this locomotive can pull a train, in blocks per tick. (Where several pull
+    // together, the train goes as fast as the fastest of them pulls it.)
+    public double getTopSpeed() {
+        return MAX_SPEED;
+    }
+
+    // the same as getPower at a speed, in its own terms: nothing when it already goes faster that
+    // way than this locomotive can pull (a faster one is pulling it along, or was)
+    public double getPowerAt(double speed) {
+        double power = this.getPower();
+        return speed * Math.signum(power) > this.getTopSpeed() ? 0.0d : power;
+    }
+
     // how hard the locomotive's lever is braking: 0 to 1
     public double getBrake() {
         return this.effort < 0.0d ? -this.effort : 0.0d;
@@ -2196,13 +2238,14 @@ public class TrainCar extends Entity {
     }
 
     // What a speed becomes one tick later. `power` is how hard the train is being pulled, -1 to
-    // 1 (its sign is the way it is pulled), and `brake` how hard it is being braked, 0 to 1.
-    // Used for a lone locomotive and for a whole train alike.
-    public static double nextSpeed(double speed, double power, double brake) {
+    // 1 (its sign is the way it is pulled), `brake` how hard it is being braked, 0 to 1, and
+    // `topSpeed` the fastest that what pulls it can go. Used for a lone locomotive and for a whole
+    // train alike.
+    public static double nextSpeed(double speed, double power, double brake, double topSpeed) {
         if (power != 0.0d) {
             // how fast it already goes the way it is being pulled
             double along = speed * Math.signum(power);
-            double headroom = Mth.clamp((MAX_SPEED - along) / (MAX_SPEED * TOP_SPEED_EASE), 0.0d, 1.0d);
+            double headroom = Mth.clamp((topSpeed - along) / (topSpeed * TOP_SPEED_EASE), 0.0d, 1.0d);
             speed += power * POWER_ACCELERATION * headroom;
         }
 
@@ -2314,7 +2357,7 @@ public class TrainCar extends Entity {
                 } else if (this.isAlone()) {
                     if (this.isLocomotive()) {
                         this.easeEffort();
-                        this.speed = nextSpeed(this.speed, this.getPower(), this.getBrake());
+                        this.speed = nextSpeed(this.speed, this.getPowerAt(this.speed), this.getBrake(), this.getTopSpeed());
                         this.setBraking(this.getBrake());
                     } else {
                         // (the friction is taken off twice a tick, as it always was)

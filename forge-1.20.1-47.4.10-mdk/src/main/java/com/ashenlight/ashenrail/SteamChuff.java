@@ -91,7 +91,7 @@ public final class SteamChuff {
                 state.count = 0;
                 continue;
             }
-            if (state.since < gap(speed)) continue;
+            if (state.since < gap(speed / locomotive.getTopSpeed())) continue;
             state.since = 0;
 
             // the puff of smoke this huff blows out (also with the engine sounds turned off)
@@ -110,9 +110,9 @@ public final class SteamChuff {
         huffing.values().removeIf(state -> state.lastSeenTick != tickCounter);
     }
 
-    // the ticks from one huff to the next at a speed (blocks per tick)
-    private static int gap(double speed) {
-        double fast = Math.min(1.0d, speed / TrainCar.MAX_SPEED);
+    // the ticks from one huff to the next at a speed (as a share of its top speed)
+    private static int gap(double share) {
+        double fast = Math.min(1.0d, share);
         return (int) Math.min(SLOWEST, Math.round(FASTEST / Math.pow(fast, GAP_CURVE)));
     }
 }

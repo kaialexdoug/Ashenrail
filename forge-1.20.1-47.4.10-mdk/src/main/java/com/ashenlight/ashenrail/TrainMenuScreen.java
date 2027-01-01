@@ -12,8 +12,9 @@ import java.util.List;
 // The train menu, opened with its key (G) by someone riding a train. It has the switches (see
 // MenuSwitch): the power switch, if they are in a locomotive; the light switch of the car they are
 // riding, if that car has lights inside; and one for the lights of every car of the train at once.
-// And there is a button to close the menu. It looks like the game's own menus, and the game goes
-// on behind it.
+// Under them are the two buttons that let go of the cars in front and at the back (see
+// DecoupleButton), and one to close the menu. It looks like the game's own menus, and the game
+// goes on behind it.
 //
 // (The steam locomotive's menu is another one, because there is fuel to put into it: see
 // SteamLocomotiveScreen.)
@@ -26,11 +27,14 @@ public class TrainMenuScreen extends Screen {
     // the car the menu was opened in
     private final TrainCar car;
     private final List<MenuSwitch> switches = new ArrayList<>();
+    private final DecoupleButton front, back;
     private int top;
 
     public TrainMenuScreen(TrainCar car) {
         super(Component.translatable("gui.ashenrail.train_menu"));
         this.car = car;
+        this.front = new DecoupleButton(car, true);
+        this.back = new DecoupleButton(car, false);
     }
 
     @Override
@@ -40,13 +44,16 @@ public class TrainMenuScreen extends Screen {
         if (this.car.hasInteriorLights()) this.switches.add(new MenuSwitch.Lights(this.car, THIS_CAR, false));
         this.switches.add(new MenuSwitch.Lights(this.car, ALL_CARS, true));
 
-        // the title, the switches and the button to close, about the middle of the screen
-        this.top = this.height / 2 - 28 - this.switches.size() * ROW_STEP / 2;
+        // the title, the switches and the other buttons, about the middle of the screen
+        this.top = this.height / 2 - 28 - (this.switches.size() + 1) * ROW_STEP / 2;
         int y = this.top + 20;
         for (MenuSwitch menuSwitch : this.switches) {
-            this.addRenderableWidget(menuSwitch.makeButton(this.width / 2 - 100, y, 200));
+            this.addRenderableWidget(menuSwitch.makeButton(this.width / 2 - 100, y, 200, 20));
             y += ROW_STEP;
         }
+        this.addRenderableWidget(this.front.makeButton(this.width / 2 - 100, y, 98, 20));
+        this.addRenderableWidget(this.back.makeButton(this.width / 2 + 2, y, 98, 20));
+        y += ROW_STEP;
 
         this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> this.onClose())
                 .bounds(this.width / 2 - 100, y + 8, 200, 20)
@@ -68,6 +75,8 @@ public class TrainMenuScreen extends Screen {
         this.renderBackground(graphics);
         graphics.drawCenteredString(this.font, this.title, this.width / 2, this.top, 0xFFFFFF);
         for (MenuSwitch menuSwitch : this.switches) menuSwitch.refresh();
+        this.front.refresh();
+        this.back.refresh();
         super.render(graphics, mouseX, mouseY, partialTicks);
     }
 

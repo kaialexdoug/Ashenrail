@@ -121,7 +121,7 @@ public final class EngineSounds {
             // work while its lever is on power (above 0) or on the brake (below 0).
             // (a locomotive that is switched off is silent, even while its brakes are on)
             int working = car.isPowered() ? Integer.signum(car.getLever()) : 0;
-            mix.tick(car.getAbsSpeed(), TrainCar.MAX_SPEED, TrainCar.TYPICAL_ACCELERATION, working);
+            mix.tick(car.getAbsSpeed(), car.getTopSpeed(), TrainCar.TYPICAL_ACCELERATION, working);
 
             Vec3 at = car.position();
             Map<String, LoopSound> wanted = new HashMap<>();

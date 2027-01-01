@@ -186,11 +186,16 @@ public class TrainAssembly {
         List<TrainCar> locomotives = this.getLocomotives();
         double power = 0.0d;
         double brake = 0.0d;
+        double topSpeed = 0.0d;
 
         for (TrainCar locomotive : locomotives) {
             locomotive.easeEffort();
-            // a locomotive coupled in backwards pushes the train the other way
-            power += locomotive.getPower() * locomotive.getTrainFacing();
+            // A locomotive coupled in backwards pushes the train the other way. Each pulls until
+            // the train goes as fast as it can go itself, and the fastest of them goes on alone.
+            double facing = locomotive.getTrainFacing();
+            double pull = locomotive.getPowerAt(this.assemblySpeed * facing) * facing;
+            power += pull;
+            if (pull != 0.0d) topSpeed = Math.max(topSpeed, locomotive.getTopSpeed());
             // the brakes are on as hard as the hardest-braking locomotive asks for
             brake = Math.max(brake, locomotive.getBrake());
         }
@@ -201,7 +206,7 @@ public class TrainAssembly {
         } else {
             // locomotives pulling together pull no harder than one at full power
             power = Mth.clamp(power, -1.0d, 1.0d);
-            this.assemblySpeed = TrainCar.nextSpeed(this.assemblySpeed, power, brake);
+            this.assemblySpeed = TrainCar.nextSpeed(this.assemblySpeed, power, brake, topSpeed);
         }
 
         for (TrainCar car : this.cars) {

@@ -337,6 +337,11 @@ public class SteamLocomotive extends TrainCar {
         return true;
     }
 
+    @Override
+    public double getTopSpeed() {
+        return 30.0d * KMH;
+    }
+
     // its horn is a steam whistle
     @Override
     public SoundEvent getHornSound() {

@@ -49,8 +49,8 @@ abstract class MenuSwitch {
     protected abstract boolean isActive(int setting);
     protected abstract Component explanation(int setting);
 
-    Button makeButton(int x, int y, int width) {
-        this.button = Button.builder(this.name, pressed -> this.press()).bounds(x, y, width, 20).build();
+    Button makeButton(int x, int y, int width, int height) {
+        this.button = Button.builder(this.name, pressed -> this.press()).bounds(x, y, width, height).build();
         this.shown = null;
         this.explained = null;
         this.refresh();

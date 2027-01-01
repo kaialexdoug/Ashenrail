@@ -42,7 +42,7 @@ public final class ClientConfig {
     }
 
     public static final ForgeConfigSpec.DoubleValue DULL_RADIUS = BUILDER
-            .comment("The dull screech. A car going at top speed starts it on curves tighter than this",
+            .comment("The dull screech. A car going 29 km/h or faster starts it on curves tighter than this",
                     "radius, in blocks. A slower car needs a tighter curve: at a crawl, one of less than",
                     "half this radius. The tighter the curve and the faster the car, the louder it is.",
                     "Bigger: gentler curves screech too. 0: never.")
@@ -50,7 +50,7 @@ public final class ClientConfig {
 
     public static final ForgeConfigSpec.DoubleValue SHARP_RADIUS = BUILDER
             .comment("The sharp, high screech, which joins the dull one on very tight curves. It works",
-                    "the same way: this is the radius, in blocks, it starts at for a car going at top speed.",
+                    "the same way: this is the radius, in blocks, it starts at for a car going 29 km/h or faster.",
                     "0: never on curves. (It is also the sound of braking as hard as the brakes go.)")
             .defineInRange("sharpRadius", 8.0, 0.0, 64.0);
 

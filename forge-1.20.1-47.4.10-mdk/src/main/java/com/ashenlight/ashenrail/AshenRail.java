@@ -9,17 +9,28 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.FlowingFluid;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fluids.FluidType;
+import net.minecraftforge.fluids.ForgeFlowingFluid;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
@@ -46,6 +57,8 @@ public class AshenRail
     // what the mod adds to the game, by kind
     public static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, MODID);
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, MODID);
+    public static final DeferredRegister<Fluid> FLUIDS = DeferredRegister.create(ForgeRegistries.FLUIDS, MODID);
+    public static final DeferredRegister<FluidType> FLUID_TYPES = DeferredRegister.create(ForgeRegistries.Keys.FLUID_TYPES, MODID);
     // deferred register for block entities
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, MODID);
     // deferred register for sounds
@@ -63,6 +76,22 @@ public class AshenRail
     // the invisible blocks that sit under a curved piece of track. it has no item: curves are
     // made by linking two tracks with the track item.
     public static final RegistryObject<Block> TRACK_FILLER = BLOCKS.register("track_filler", TrackFillerBlock::new);
+
+    // liquids
+    // Oil, which the diesel locomotive runs on: a source of it, and what flows from one. It spreads
+    // as far as water does, at half the speed. (Water takes a step every 5 ticks, lava every 30.) No
+    // new sources of it form.
+    public static final RegistryObject<FluidType> OIL_TYPE = FLUID_TYPES.register("oil", OilFluidType::new);
+    public static final RegistryObject<FlowingFluid> OIL = FLUIDS.register("oil", () -> new ForgeFlowingFluid.Source(oilProperties()));
+    public static final RegistryObject<FlowingFluid> FLOWING_OIL = FLUIDS.register("flowing_oil", () -> new ForgeFlowingFluid.Flowing(oilProperties()));
+    public static final RegistryObject<LiquidBlock> OIL_BLOCK = BLOCKS.register("oil", () -> new OilBlock(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.COLOR_BLACK).replaceable().noCollission().strength(100.0f)
+            .pushReaction(PushReaction.DESTROY).noLootTable().liquid().sound(SoundType.EMPTY)));
+
+    private static ForgeFlowingFluid.Properties oilProperties() {
+        return new ForgeFlowingFluid.Properties(OIL_TYPE, OIL, FLOWING_OIL)
+                .block(OIL_BLOCK).bucket(OIL_BUCKET).tickRate(10).slopeFindDistance(3).explosionResistance(100.0f);
+    }
 
     // block entities
     public static final RegistryObject<BlockEntityType<TrackCurveBlockEntity>> TRACK_CURVE_BLOCK_ENTITY = BLOCK_ENTITIES.register("track_curve",
@@ -91,6 +120,8 @@ public class AshenRail
     // the railroad pole, for uncoupling cars (see RailroadPoleItem)
     public static final RegistryObject<Item> RAILROAD_POLE = ITEMS.register("railroad_pole",
             () -> new RailroadPoleItem(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> OIL_BUCKET = ITEMS.register("oil_bucket",
+            () -> new BucketItem(OIL, new Item.Properties().craftRemainder(Items.BUCKET).stacksTo(1)));
     public static final Map<TrackMaterial, RegistryObject<Item>> TRAIN_TRACK_ITEMS = itemsOf(TRAIN_TRACKS, false);
     public static final Map<TrackMaterial, RegistryObject<Item>> POWERED_TRAIN_TRACK_ITEMS = itemsOf(POWERED_TRAIN_TRACKS, true);
 
@@ -141,6 +172,7 @@ public class AshenRail
                 for (DyeColor color : DyeColor.values()) output.accept(ORE_CAR_ITEMS.get(color).get());
                 for (DyeColor color : DyeColor.values()) output.accept(IRON_PASSENGER_CAR_ITEMS.get(color).get());
                 output.accept(RAILROAD_POLE.get());
+                output.accept(OIL_BUCKET.get());
                 for (TrackMaterial material : TrackMaterial.values()) output.accept(TRAIN_TRACK_ITEMS.get(material).get());
                 for (TrackMaterial material : TrackMaterial.values()) output.accept(POWERED_TRAIN_TRACK_ITEMS.get(material).get());
             }).build());
@@ -192,6 +224,8 @@ public class AshenRail
 
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);
+        FLUID_TYPES.register(modEventBus);
+        FLUIDS.register(modEventBus);
         BLOCK_ENTITIES.register(modEventBus);
         SOUNDS.register(modEventBus);
         PARTICLES.register(modEventBus);

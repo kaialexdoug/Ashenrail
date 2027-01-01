@@ -27,7 +27,7 @@ public final class WheelSparks {
     // cars slower than this throw none, and cars this fast or faster throw the most
     // (blocks per tick)
     private static final double SLOWEST = 0.04d;
-    private static final double FASTEST = TrainCar.MAX_SPEED * 0.6d;
+    private static final double FASTEST = TrainCar.BRISK_SPEED * 0.6d;
     // even a slow car throws this share of them
     private static final double SLOW_SHARE = 0.25d;
     // a curve that is only just tight enough gives this share, and one of half that radius all of them

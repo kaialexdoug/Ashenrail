@@ -3,12 +3,25 @@ package com.ashenlight.ashenrail.traincarvariants;
 import com.ashenlight.ashenrail.AshenRail;
 import com.ashenlight.ashenrail.DieselLocomotiveParts;
 import com.ashenlight.ashenrail.EngineSet;
+import com.ashenlight.ashenrail.NoticeMessage;
 import com.ashenlight.ashenrail.TrainCar;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
@@ -18,11 +31,98 @@ import static com.ashenlight.ashenrail.AshenRail.DIESEL_LOCOMOTIVE_ITEMS;
 
 // A diesel locomotive: a cab at the front, the engine under a long hood behind it, and two
 // bogies. Its engine idles while it is switched on and revs while it pulls, its fans turn, and
-// a little exhaust comes out of its roof under power.
+// a little exhaust comes out of its roof under power. It runs on oil.
 public class DieselLocomotive extends TrainCar {
+    // the oil in the tank, in units
+    private static final EntityDataAccessor<Integer> OIL = SynchedEntityData.defineId(DieselLocomotive.class, EntityDataSerializers.INT);
+
     public DieselLocomotive(EntityType<?> type, Level level) {
         super(type, level);
     }
+
+    @Override
+    protected void defineSynchedData() {
+        super.defineSynchedData();
+        this.entityData.define(OIL, 0);
+    }
+
+    // ---- the oil ---------------------------------------------------------------------------
+    //
+    // Its tank holds as much as the steam locomotive's boiler: six buckets, 20 units each. The engine
+    // uses a unit for every 90 seconds that the lever is on power, P1 to P5, and nothing while it
+    // idles, as the steam locomotive does. Without oil it cannot be switched on, and it is switched
+    // off when the last of it is used up.
+
+    public static final int UNITS_IN_BUCKET = 20;
+    public static final int MAX_OIL = 6 * UNITS_IN_BUCKET;
+    // how many ticks of pulling use up a unit of oil
+    private static final int TICKS_PER_OIL = 90 * 20;
+
+    private static final Component TANK_FULL = Component.translatable("message.ashenrail.oil_tank.full");
+
+    // server: how many ticks the engine has pulled since the last unit of oil was used up
+    private int pulledOnOil = 0;
+
+    public int getOil() {
+        return this.entityData.get(OIL);
+    }
+
+    public void setOil(int units) {
+        this.entityData.set(OIL, Mth.clamp(units, 0, MAX_OIL));
+    }
+
+    @Override
+    public boolean hasPowerSupply() {
+        return this.getOil() > 0;
+    }
+
+    @Override
+    public Component getNoPowerMessage() {
+        return this.isDerailed() ? super.getNoPowerMessage() : Component.translatable("message.ashenrail.power.no_oil");
+    }
+
+    // server, every tick
+    private void useOil() {
+        if (!this.isPowered() || this.getLever() <= 0 || this.isDerailed()) return;
+        if (++this.pulledOnOil >= TICKS_PER_OIL) {
+            this.pulledOnOil = 0;
+            this.setOil(this.getOil() - 1);
+        }
+    }
+
+    // A click with a bucket of oil empties it into the tank, as long as there is any room. (Its
+    // driver does it from their seat, wherever they look: see ServerEvents.)
+    @Override
+    public InteractionResult fill(Player player, InteractionHand hand) {
+        if (!player.getItemInHand(hand).is(AshenRail.OIL_BUCKET.get())) return null;
+
+        if (this.getOil() >= MAX_OIL) {
+            NoticeMessage.show(player, TANK_FULL);
+            return InteractionResult.CONSUME;
+        }
+        if (!this.level().isClientSide) {
+            this.setOil(this.getOil() + UNITS_IN_BUCKET);
+            if (!player.getAbilities().instabuild) player.setItemInHand(hand, new ItemStack(Items.BUCKET));
+            this.level().playSound(null, this.getX(), this.getY() + 1.5d, this.getZ(), SoundEvents.BUCKET_EMPTY, SoundSource.NEUTRAL, 1.0f, 1.0f);
+        }
+        return InteractionResult.sidedSuccess(this.level().isClientSide);
+    }
+
+    @Override
+    protected void addAdditionalSaveData(CompoundTag compoundTag) {
+        super.addAdditionalSaveData(compoundTag);
+        compoundTag.putInt("Oil", this.getOil());
+        compoundTag.putInt("PulledOnOil", this.pulledOnOil);
+    }
+
+    @Override
+    protected void readAdditionalSaveData(CompoundTag compoundTag) {
+        super.readAdditionalSaveData(compoundTag);
+        this.setOil(compoundTag.getInt("Oil"));
+        this.pulledOnOil = compoundTag.getInt("PulledOnOil");
+    }
+
+    // ---- what it is ------------------------------------------------------------------------
 
     // its nose, the band along its sides and its rear end are painted. red is the colour its
     // plain names belong to.
@@ -93,6 +193,11 @@ public class DieselLocomotive extends TrainCar {
     @Override
     public boolean isLocomotive() {
         return true;
+    }
+
+    @Override
+    public double getTopSpeed() {
+        return 50.0d * KMH;
     }
 
     // ---- sounds (played on the client: see EngineSounds and HornSounds) ---------------------
@@ -179,7 +284,18 @@ public class DieselLocomotive extends TrainCar {
 
     @Override
     public void tick() {
+        // (before the car looks whether it has what it needs: see hasPowerSupply)
+        if (!this.level().isClientSide) this.useOil();
+
         super.tick();
+
+        if (!this.level().isClientSide && this.isPowered() && !this.isSupplied()) {
+            // the oil has run out
+            this.switchPower(false);
+            for (Entity rider : this.getPassengers()) {
+                if (rider instanceof Player player && this.isDriver(rider)) player.displayClientMessage(this.getNoPowerMessage(), true);
+            }
+        }
 
         if (this.level().isClientSide) {
             boolean pulling = this.entityData.get(THROTTLE) > 0;

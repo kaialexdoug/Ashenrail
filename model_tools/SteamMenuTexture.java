@@ -2,41 +2,53 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import javax.imageio.ImageIO;
 
-// Paints the panel of the steam locomotive's train menu, in the plain gray style of the game's own
-// panels:  java model_tools/SteamMenuTexture.java   (from the top folder of the project)
+// Paints the panels of the steam and the diesel locomotive's train menus, in the plain gray style of the
+// game's own panels:  java model_tools/SteamMenuTexture.java   (from the top folder of the project)
 //
-// The picture is 256 by 256. The panel is its top left 176 by 222: places for the fuel and for the
+// The diesel locomotive's is only the panel (176 by 116) and the tank: see DieselLocomotiveScreen.
+//
+// The steam locomotive's picture is 256 by 256. The panel is its top left 176 by 222: places for the fuel and for the
 // player's things, an arrow, the back of the boiler's tank, and a flame that is out. To the right of it are
 // the pieces that SteamLocomotiveScreen lays over it: the tank's rim with its measuring lines, the
 // flame alight, and the faint piece of coal. The numbers here are the same as in that class and in
 // SteamLocomotiveMenu.
 public class SteamMenuTexture {
-    static final String OUT = "forge-1.20.1-47.4.10-mdk/src/main/resources/assets/ashenrail/textures/gui/steam_locomotive.png";
+    static final String OUT = "forge-1.20.1-47.4.10-mdk/src/main/resources/assets/ashenrail/textures/gui/";
 
-    static final int WIDTH = 176, HEIGHT = 222;
+    static final int WIDTH = 176, HEIGHT = 222, DIESEL_HEIGHT = 116;
     static final int BLACK = 0xFF000000, FACE = 0xFFC6C6C6, LIGHT = 0xFFFFFFFF, DARK = 0xFF555555, SLOT = 0xFF8B8B8B, SLOT_DARK = 0xFF373737;
 
     static final int FUEL_X = 18, FUEL_Y = 94, INVENTORY_X = 8, INVENTORY_Y = 140, HOTBAR_Y = 198;
-    static final int TANK_X = 112, TANK_Y = 7, TANK_WIDTH = 56, TANK_HEIGHT = 70, TANK_U = 176, TANK_V = 0;
+    static final int TANK_X = 112, TANK_Y = 7, DIESEL_TANK_Y = 28, TANK_WIDTH = 56, TANK_HEIGHT = 70, TANK_U = 176, TANK_V = 0;
     static final int FLAME_X = 120, FLAME_Y = 82, FLAME_SIZE = 40, FLAME_U = 176, FLAME_V = 80;
     static final int HINT_U = 176, HINT_V = 128;
 
-    static final BufferedImage image = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
+    static BufferedImage image;
 
     public static void main(String[] args) throws Exception {
-        panel();
+        image = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
+        panel(HEIGHT);
         slot(FUEL_X, FUEL_Y, 26);
         for (int column = 0; column < 9; column++) {
             for (int row = 0; row < 3; row++) slot(INVENTORY_X + column * 18, INVENTORY_Y + row * 18, 18);
             slot(INVENTORY_X + column * 18, HOTBAR_Y, 18);
         }
         arrow(60, 94);
-        tank();
+        tank(TANK_Y, 0xFF2B2F36, 0xFF31353D);
         flame(FLAME_X, FLAME_Y, false);
         flame(FLAME_U, FLAME_V, true);
         coalHint();
+        save("steam_locomotive.png");
 
-        File file = new File(OUT);
+        // (black oil is to be seen in this tank: its back is lighter)
+        image = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
+        panel(DIESEL_HEIGHT);
+        tank(DIESEL_TANK_Y, 0xFF70767F, 0xFF7B818A);
+        save("diesel_locomotive.png");
+    }
+
+    static void save(String name) throws Exception {
+        File file = new File(OUT + name);
         file.getParentFile().mkdirs();
         ImageIO.write(image, "png", file);
         System.out.println("wrote " + file);
@@ -48,18 +60,18 @@ public class SteamMenuTexture {
 
     // the panel itself: a black outline with its corners off, light at the top left, dark at the
     // bottom right
-    static void panel() {
-        fill(2, 0, WIDTH - 2, HEIGHT, BLACK);
-        fill(0, 2, WIDTH, HEIGHT - 2, BLACK);
-        fill(1, 1, WIDTH - 1, HEIGHT - 1, BLACK);
+    static void panel(int height) {
+        fill(2, 0, WIDTH - 2, height, BLACK);
+        fill(0, 2, WIDTH, height - 2, BLACK);
+        fill(1, 1, WIDTH - 1, height - 1, BLACK);
         fill(2, 1, WIDTH - 3, 3, LIGHT);
-        fill(1, 2, 3, HEIGHT - 3, LIGHT);
-        fill(3, HEIGHT - 3, WIDTH - 2, HEIGHT - 1, DARK);
-        fill(WIDTH - 3, 3, WIDTH - 1, HEIGHT - 2, DARK);
-        fill(3, 3, WIDTH - 3, HEIGHT - 3, FACE);
+        fill(1, 2, 3, height - 3, LIGHT);
+        fill(3, height - 3, WIDTH - 2, height - 1, DARK);
+        fill(WIDTH - 3, 3, WIDTH - 1, height - 2, DARK);
+        fill(3, 3, WIDTH - 3, height - 3, FACE);
         image.setRGB(3, 3, LIGHT);
-        image.setRGB(WIDTH - 4, HEIGHT - 4, DARK);
-        image.setRGB(2, HEIGHT - 3, FACE);
+        image.setRGB(WIDTH - 4, height - 4, DARK);
+        image.setRGB(2, height - 3, FACE);
         image.setRGB(WIDTH - 3, 2, FACE);
     }
 
@@ -91,9 +103,9 @@ public class SteamMenuTexture {
         return fromEnd < ROUND.length ? ROUND[fromEnd] : 0;
     }
 
-    // The tank. Its back is on the panel; its rim, with everything outside of its glass, is a
-    // piece of its own, which goes over the water and cuts its corners round.
-    static void tank() {
+    // The tank. Its back is on the panel, in two shades; its rim, with everything outside of its glass,
+    // is a piece of its own, which goes over the liquid and cuts its corners round.
+    static void tank(int y0, int backLeft, int backRight) {
         for (int row = 0; row < TANK_HEIGHT; row++) {
             for (int column = 0; column < TANK_WIDTH; column++) {
                 int fromSide = Math.min(column, TANK_WIDTH - 1 - column);
@@ -106,7 +118,7 @@ public class SteamMenuTexture {
                 boolean sunny = column + row * TANK_WIDTH / TANK_HEIGHT < TANK_WIDTH;
                 int rim = depth == 0 ? SLOT_DARK : depth == 1 ? (sunny ? 0xFFB5B5B5 : 0xFF7A7A7A) : depth == 2 ? 0xFF8B8B8B : depth == 3 ? SLOT_DARK : 0;
                 if (rim != 0) image.setRGB(TANK_U + column, TANK_V + row, rim);
-                else image.setRGB(TANK_X + column, TANK_Y + row, column < TANK_WIDTH / 2 ? 0xFF2B2F36 : 0xFF31353D);
+                else image.setRGB(TANK_X + column, y0 + row, column < TANK_WIDTH / 2 ? backLeft : backRight);
             }
         }
         // The lines, from the left: a long one at the bottom, the middle and the top (0, 3 and 6
