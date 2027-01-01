@@ -313,13 +313,15 @@ public class OverlapCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        // java model_tools/OverlapCheck.java why
-        WHY = args.length > 0 && args[0].equals("why");
+        // java model_tools/OverlapCheck.java [why] [the vehicles to look at, if not all of them]
+        List<String> asked = new ArrayList<>(List.of(args));
+        WHY = asked.remove("why");
         Path home = Path.of(".").toAbsolutePath().normalize();
         Path out = home.resolve("model_tools/out");
         Path textures = home.resolve(MOD).resolve("src/main/resources/assets/ashenrail/textures/entity");
 
-        for (String vehicle : new String[]{"steam_locomotive", "ore_car", "tender", "electric_locomotive", "diesel_locomotive", "iron_passenger_car"}) {
+        for (String vehicle : new String[]{"steam_locomotive", "ore_car", "tender", "electric_locomotive", "diesel_locomotive", "iron_passenger_car", "box_car", "tank_car"}) {
+            if (!asked.isEmpty() && !asked.contains(vehicle)) continue;
             Path faces = out.resolve(vehicle + "_faces.txt");
             if (!Files.exists(faces)) {
                 System.out.println(vehicle + ": run the model tools first (there is no " + faces + ")");

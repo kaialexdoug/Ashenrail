@@ -1,10 +1,12 @@
 package com.ashenlight.ashenrail;
 
+import com.ashenlight.ashenrail.traincarvariants.BoxCar;
 import com.ashenlight.ashenrail.traincarvariants.DieselLocomotive;
 import com.ashenlight.ashenrail.traincarvariants.ElectricLocomotive;
 import com.ashenlight.ashenrail.traincarvariants.IronPassengerCar;
 import com.ashenlight.ashenrail.traincarvariants.OreCar;
 import com.ashenlight.ashenrail.traincarvariants.SteamLocomotive;
+import com.ashenlight.ashenrail.traincarvariants.TankCar;
 import com.ashenlight.ashenrail.traincarvariants.Tender;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -39,5 +41,13 @@ public class ModEntities {
     public static final RegistryObject<EntityType<IronPassengerCar>> IRON_PASSENGER_CAR = ENTITIES.register("iron_passenger_car", () -> EntityType.Builder.<IronPassengerCar>of(IronPassengerCar::new, MobCategory.MISC)
             .sized(1.5f, 1.5f)
             .build("iron_passenger_car"));
+
+    public static final RegistryObject<EntityType<BoxCar>> BOX_CAR = ENTITIES.register("box_car", () -> EntityType.Builder.<BoxCar>of(BoxCar::new, MobCategory.MISC)
+            .sized(1.5f, 1.5f)
+            .build("box_car"));
+
+    public static final RegistryObject<EntityType<TankCar>> TANK_CAR = ENTITIES.register("tank_car", () -> EntityType.Builder.<TankCar>of(TankCar::new, MobCategory.MISC)
+            .sized(1.5f, 1.5f)
+            .build("tank_car"));
 }
 

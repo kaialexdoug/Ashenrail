@@ -117,6 +117,9 @@ public class AshenRail
     public static final RegistryObject<Item> IRON_PASSENGER_CAR_ITEM = IRON_PASSENGER_CAR_ITEMS.get(DyeColor.RED);
     // (and the steam locomotive's tender: "tender" is the red one, as the locomotive's plain one is)
     public static final Map<DyeColor, RegistryObject<Item>> TENDER_ITEMS = inEveryColor("tender", ModEntities.TENDER, DyeColor.RED);
+    // (and the other freight cars: "box_car" is the red one, and "tank_car" the black one)
+    public static final Map<DyeColor, RegistryObject<Item>> BOX_CAR_ITEMS = inEveryColor("box_car", ModEntities.BOX_CAR, DyeColor.RED);
+    public static final Map<DyeColor, RegistryObject<Item>> TANK_CAR_ITEMS = inEveryColor("tank_car", ModEntities.TANK_CAR, DyeColor.BLACK);
     // the railroad pole, for uncoupling cars (see RailroadPoleItem)
     public static final RegistryObject<Item> RAILROAD_POLE = ITEMS.register("railroad_pole",
             () -> new RailroadPoleItem(new Item.Properties().stacksTo(1)));
@@ -170,6 +173,8 @@ public class AshenRail
                 for (DyeColor color : DyeColor.values()) output.accept(ELECTRIC_LOCOMOTIVE_ITEMS.get(color).get());
                 for (DyeColor color : DyeColor.values()) output.accept(DIESEL_LOCOMOTIVE_ITEMS.get(color).get());
                 for (DyeColor color : DyeColor.values()) output.accept(ORE_CAR_ITEMS.get(color).get());
+                for (DyeColor color : DyeColor.values()) output.accept(BOX_CAR_ITEMS.get(color).get());
+                for (DyeColor color : DyeColor.values()) output.accept(TANK_CAR_ITEMS.get(color).get());
                 for (DyeColor color : DyeColor.values()) output.accept(IRON_PASSENGER_CAR_ITEMS.get(color).get());
                 output.accept(RAILROAD_POLE.get());
                 output.accept(OIL_BUCKET.get());

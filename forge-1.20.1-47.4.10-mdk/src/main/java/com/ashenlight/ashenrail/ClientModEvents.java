@@ -66,13 +66,14 @@ public class ClientModEvents {
         event.register(MENU_KEY);
     }
 
-    // the driving lever on the left of the screen, the steering arrows above the hotbar, and the
-    // red words in the middle
+    // the driving lever on the left of the screen, the steering arrows above the hotbar, the red
+    // words in the middle, and what is in the car that is looked at
     @SubscribeEvent
     public static void registerOverlays(RegisterGuiOverlaysEvent event) {
         event.registerAboveAll("driving_lever", LeverHud.OVERLAY);
         event.registerAboveAll("steering_arrows", SteerHud.OVERLAY);
         event.registerAboveAll("notice", NoticeHud.OVERLAY);
+        event.registerAboveAll("cargo", CargoHud.OVERLAY);
     }
 
     // rain and snow stop on the roofs of cars
@@ -93,6 +94,8 @@ public class ClientModEvents {
     @SubscribeEvent
     public static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
         event.registerReloadListener((ResourceManagerReloadListener) manager -> TrainCarItemRenderer.forgetModels());
+        // ... and so do the heaps in ore cars, of pictures
+        event.registerReloadListener((ResourceManagerReloadListener) manager -> CargoPile.forgetLooks());
     }
 
     // what the steam locomotive's menu looks like, and the settings screen, which the Config
@@ -122,6 +125,8 @@ public class ClientModEvents {
         event.registerLayerDefinition(ElectricLocomotiveModel.LAYER_LOCATION, ElectricLocomotiveParts::createBodyLayer);
         event.registerLayerDefinition(DieselLocomotiveModel.LAYER_LOCATION, DieselLocomotiveParts::createBodyLayer);
         event.registerLayerDefinition(IronPassengerCarModel.LAYER_LOCATION, IronPassengerCarParts::createBodyLayer);
+        event.registerLayerDefinition(FreightCarModel.BOX_CAR, BoxCarParts::createBodyLayer);
+        event.registerLayerDefinition(FreightCarModel.TANK_CAR, TankCarParts::createBodyLayer);
     }
 
     @SubscribeEvent
@@ -132,6 +137,8 @@ public class ClientModEvents {
         event.registerEntityRenderer(ModEntities.ELECTRIC_LOCOMOTIVE.get(), TrainCarRenderer::new);
         event.registerEntityRenderer(ModEntities.DIESEL_LOCOMOTIVE.get(), TrainCarRenderer::new);
         event.registerEntityRenderer(ModEntities.IRON_PASSENGER_CAR.get(), TrainCarRenderer::new);
+        event.registerEntityRenderer(ModEntities.BOX_CAR.get(), TrainCarRenderer::new);
+        event.registerEntityRenderer(ModEntities.TANK_CAR.get(), TrainCarRenderer::new);
 
         // curved track
         event.registerBlockEntityRenderer(AshenRail.TRACK_CURVE_BLOCK_ENTITY.get(), TrackCurveRenderer::new);

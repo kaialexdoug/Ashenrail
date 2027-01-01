@@ -1,5 +1,6 @@
 package com.ashenlight.ashenrail;
 
+import com.ashenlight.ashenrail.traincarvariants.OreCar;
 import com.ashenlight.ashenrail.traincarvariants.Tender;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -24,6 +25,8 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
     private final ElectricLocomotiveModel electricLocomotiveModel;
     private final DieselLocomotiveModel dieselLocomotiveModel;
     private final IronPassengerCarModel ironPassengerCarModel;
+    private final FreightCarModel boxCarModel;
+    private final FreightCarModel tankCarModel;
 
     public TrainCarRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -37,6 +40,8 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
         this.electricLocomotiveModel = new ElectricLocomotiveModel(context.bakeLayer(ElectricLocomotiveModel.LAYER_LOCATION));
         this.dieselLocomotiveModel = new DieselLocomotiveModel(context.bakeLayer(DieselLocomotiveModel.LAYER_LOCATION));
         this.ironPassengerCarModel = new IronPassengerCarModel(context.bakeLayer(IronPassengerCarModel.LAYER_LOCATION));
+        this.boxCarModel = new FreightCarModel(context.bakeLayer(FreightCarModel.BOX_CAR));
+        this.tankCarModel = new FreightCarModel(context.bakeLayer(FreightCarModel.TANK_CAR));
     }
 
     @Override
@@ -55,6 +60,8 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
             case "electric_locomotive" -> this.electricLocomotiveModel;
             case "diesel_locomotive" -> this.dieselLocomotiveModel;
             case "iron_passenger_car" -> this.ironPassengerCarModel;
+            case "box_car" -> this.boxCarModel;
+            case "tank_car" -> this.tankCarModel;
             default -> this.steamLocomotiveModel;
         };
     }
@@ -122,6 +129,11 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
         // the coal in a tender (it has another texture, so it is drawn after the tender is done)
         if (trainCar instanceof Tender tender && tender.getCoalLayer() > 0) {
             this.tenderModel.renderCoal(poseStack, buffer, packedLight, OverlayTexture.NO_OVERLAY, tender.getCoalLayer());
+        }
+
+        // and what is in an ore car, in the same way
+        if (trainCar instanceof OreCar oreCar && oreCar.getCargoLayer() > 0) {
+            this.oreCarModel.renderCargo(oreCar, poseStack, buffer, packedLight, OverlayTexture.NO_OVERLAY);
         }
 
         poseStack.popPose();

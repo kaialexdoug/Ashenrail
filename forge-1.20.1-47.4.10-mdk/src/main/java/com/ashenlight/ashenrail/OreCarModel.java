@@ -1,17 +1,19 @@
 package com.ashenlight.ashenrail;
 
+import com.ashenlight.ashenrail.traincarvariants.OreCar;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 
-// How the ore car moves, and the tender, which has the same bogies (see TenderModel). The boxes
-// themselves are in OreCarParts, which is written by model_tools/RollingStockBuilder.java from the
-// model drawn in Blockbench.
+// How the ore car moves, and the tender, which has the same bogies (see TenderModel), and what is in
+// the ore car. The boxes themselves are in OreCarParts, which is written by
+// model_tools/RollingStockBuilder.java from the model drawn in Blockbench.
 public class OreCarModel<T extends Entity> extends EntityModel<T> {
 	// This layer location should be baked with EntityRendererProvider.Context in the entity renderer and passed into this model's constructor
 	public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(new ResourceLocation("modid", "orecar"), "main");
@@ -77,5 +79,40 @@ public class OreCarModel<T extends Entity> extends EntityModel<T> {
 		underside.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
 		couplerfront.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
 		couplerback.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
+	}
+
+	// ---- the cargo -------------------------------------------------------------------------
+
+	// The inside of the tub, in pixels: how high its floor is above the foot of the track, how high
+	// up its walls begin to slope outward, how steeply they do, and half of its width (at the
+	// bottom) and of its length. (The cargo reaches a little into the walls.)
+	private static final float TUB_FLOOR = 11.0f, TUB_SLOPES_FROM = 15.0f, TUB_SLOPE = 0.0875f;
+	private static final float TUB_HALF_WIDTH = 7.05f, TUB_HALF_LENGTH = 19.05f;
+
+	// How high above the floor the cargo reaches: the lowest layer, and how much higher each one
+	// after it is. The twelfth is a little under the brim, which is 16 above the floor, and the heap
+	// on it a little over it.
+	private static final float LOWEST_LAYER = 1.2f, LAYER_STEP = 1.2f;
+
+	// it is heaped up in the middle, in steps of a pixel: {from x, from z, to x, to z}
+	private static final float[][] HEAP = {
+			{-5.0f, -16.0f, 5.0f, 15.0f},
+			{-3.0f, -10.0f, 4.0f, 11.0f},
+	};
+
+	// Draws what is in the tub, where the tub is now: after renderToBuffer, with the pose that was
+	// called with.
+	public void renderCargo(OreCar car, PoseStack poseStack, MultiBufferSource buffers, int packedLight, int packedOverlay) {
+		float height = LOWEST_LAYER + (car.getCargoLayer() - 1) * LAYER_STEP;
+		float sloped = Math.max(0.0f, TUB_FLOOR + height - TUB_SLOPES_FROM) * TUB_SLOPE;
+
+		poseStack.pushPose();
+		this.wholebody.translateAndRotate(poseStack);
+		// (the body's own numbers count down from its pivot, which is 24 above the foot of the
+		// track when the model's are 0)
+		float floor = 24.0f - this.wholebody.getInitialPose().y - TUB_FLOOR;
+		CargoPile.draw(car.getCargo(), poseStack, buffers, packedLight, packedOverlay, floor, height,
+				TUB_HALF_WIDTH + sloped, TUB_HALF_LENGTH, HEAP);
+		poseStack.popPose();
 	}
 }
