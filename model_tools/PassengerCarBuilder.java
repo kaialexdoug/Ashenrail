@@ -397,7 +397,7 @@ public class PassengerCarBuilder {
     static final int[] GRIME = {0x686060, 0x5A5152, 0x4A4142, 0x3E3637, 0x342D2D, 0x292424};
     static final int[] OAK = {0xC8A265, 0xB8945F, 0xA6844F, 0x8F7040, 0x6E5530};    // piston top
     static final int[] STEEL = {0xDDE1E4, 0xCCD1D5, 0xBCC2C7, 0xA5ABB1, 0x868C93};   // smooth steel sheet
-    static final int FLOOR = 0x5F6367;                                            // smooth flooring
+    static final int FLOOR = 0x414549;                                            // smooth flooring
     static final int[] LAMP = {0xFFFBE0, 0xFFE98A, 0xF2C04E, 0xB98A2E};
     static final int[] TAIL = {0xFF4332, 0xE5382A, 0xC42B1F};   // a tail lamp's glass (top, bottom), and its sides
     static final int REDSTONE = 0xB3261A;
@@ -562,7 +562,7 @@ public class PassengerCarBuilder {
         double cloud = (soft(ix / 5.0, iz / 7.0, 14) - 0.5) * 14.0 + (soft(ix / 2.0, iz / 2.5, 15) - 0.5) * 7.0;
         double fleck = noise(ix, iz, 16) > 0.93 ? 6.0 : (noise(ix, iz, 17) > 0.95 ? -6.0 : 0.0);
         boolean edge = ix < -10 || ix > 9 || iz < -29 || iz > 28;
-        return lighter(FLOOR, (int) Math.round(cloud + fleck) - (edge ? 26 : 0));
+        return lighter(FLOOR, (int) Math.round(cloud + fleck) - (edge ? 16 : 0));
     }
 
     // noise without hard edges: the four corners of the square that a spot is in, blended
