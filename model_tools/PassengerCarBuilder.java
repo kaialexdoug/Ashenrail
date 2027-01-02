@@ -331,12 +331,6 @@ public class PassengerCarBuilder {
             for (double lamp : LAMP_Z) {
                 box(lamps, "ceilinglamp", "ceilinglamp", -2.0, WALL_TOP - 1.0, lamp - 1.0, 2.0, WALL_TOP, lamp + 1.0).inflate = -0.02;
             }
-            // and the carriage lamps at its corners, which shine when the others do
-            // (a hair away from the wall, or their backs and the wall would flicker)
-            for (int corner = 0; corner < 4; corner++) {
-                boolean right = (corner & 1) == 0, rear = corner > 1;
-                box(lamps, "lantern", "lantern", right ? 10.0 : -12.0, 27.0, rear ? 30.05 : -31.05, right ? 12.0 : -10.0, 30.0, rear ? 31.05 : -30.05);
-            }
         }
 
         for (int end = -1; end <= 1; end += 2) {
@@ -766,12 +760,12 @@ public class PassengerCarBuilder {
     // the wood that is being painted, or null for the iron car
     static Wood WOOD = null;
     // what paintWooden paints
-    static final List<String> WOODEN = List.of("eaves", "arch1", "arch2", "clere", "crest", "valance", "valance_end", "lantern",
+    static final List<String> WOODEN = List.of("eaves", "arch1", "arch2", "clere", "crest", "valance", "valance_end",
             "seatpost", "seat", "seatback", "ceilinglamp");
 
     static final int[] BRASS = {0xE8C560, 0xC79C38, 0x8F6C22};
     static final int[] PAPER = {0xF7F1DE, 0xE6DDC4, 0xBFB08C};
-    static final int[] GLOW = {0xFFE9A8, 0xF2BE58};
+    static final int GLOW = 0xF2BE58;
 
     // one pixel of wood, about this light, with a fine grain that runs along it
     static int grainOf(int level, int along, int across, int seed) {
@@ -1006,7 +1000,7 @@ public class PassengerCarBuilder {
                 if (top) return woodenRoof(Math.abs(x) >= 4.0 || Math.abs(z) >= 24.0 ? 0 : 1, ix, iz);
                 if (ih == 40) return trim(1, along, ih);
                 // little panes, with a post between each two
-                return Math.floorMod(along, 4) == 0 || !side && Math.abs(x) >= 4.0 ? trim(2, along, ih) : solid(GLOW[1]);
+                return Math.floorMod(along, 4) == 0 || !side && Math.abs(x) >= 4.0 ? trim(2, along, ih) : solid(GLOW);
             }
             case "crest":
                 return !side || WOOD.crest == null || !pattern(WOOD.crest, 41 - ih, mirrored) ? CLEAR : trim(ih == 39 ? 1 : 0, mirrored, ih);
@@ -1014,11 +1008,6 @@ public class PassengerCarBuilder {
                 return !side || !pattern(WOOD.valance, 35 - ih, mirrored) ? CLEAR : trim(ih == 35 ? 1 : 0, mirrored, ih);
             case "valance_end":
                 return side || top || under || !pattern(WOOD.valance, 35 - ih, mirrored) ? CLEAR : trim(ih == 35 ? 1 : 0, mirrored, ih);
-            case "lantern": {
-                if (top || under || ih == 29) return solid(BRASS[2]);
-                if (ih == 27) return solid(BRASS[1]);
-                return solid(GLOW[0]);
-            }
 
             case "seatpost":
                 return top || under ? CLEAR : grainOf(5, ih, along, 46);
@@ -1091,21 +1080,21 @@ public class PassengerCarBuilder {
                 return plate(ix, 13 - ih, 5, 34);                                // like the sill
             }
 
+            // (the roof is painted as the electric and the diesel locomotive's are)
             case "roof": {
-                if (top) return sheet(3, ix, iz);
+                if (top) return calm(DARK, Math.abs(x) >= BODY_X - 1.0 || Math.abs(z) >= BODY_END - 1.0 ? 0 : 1, ix, iz, 18);
                 // (its underside is the ceiling; the lights on it are boxes of their own)
                 if (face == Face.UP) return ceiling(ix, iz);
-                // a gutter along its foot, and the sheet that bends over above it
-                return ih == 36 ? solid(STEEL[4]) : sheet(2, side ? iz : ix, ih);
+                return calm(DARK, ih == 37 ? 0 : 2, side ? iz : ix, ih, 22);
             }
 
             case "raised": {
                 // (its underside lies on the roof)
                 if (face == Face.UP) return CLEAR;
-                if (!top) return sheet(2, side ? iz : ix, ih);
-                // smooth sheets, with a seam over every post between the windows
-                if (Math.floorMod(iz, 14) == 0) return solid(STEEL[4]);
-                return sheet(3, ix, iz);
+                if (!top) return calm(DARK, 2, side ? iz : ix, ih, 27);
+                if (Math.abs(x) >= RAISED_X - 1.0 || Math.abs(z) >= RAISED_END - 1.0) return calm(DARK, 0, ix, iz, 18);
+                if (Math.floorMod(iz, 8) == 4) return calm(DARK, 2, ix, iz, 19);     // ribs
+                return calm(DARK, 1, ix, iz, 20);
             }
 
             case "cooler": {

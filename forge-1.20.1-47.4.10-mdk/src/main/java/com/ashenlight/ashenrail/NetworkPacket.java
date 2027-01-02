@@ -221,7 +221,7 @@ public class NetworkPacket {
                             NetworkHooks.openScreen(player,
                                     new SimpleMenuProvider((id, inventory, opener) -> trainCar instanceof SteamLocomotive locomotive
                                             ? new SteamLocomotiveMenu(id, inventory, locomotive) : new TrainMenu(id, inventory, trainCar),
-                                            trainCar.getTrainName().isEmpty() ? trainCar.getType().getDescription() : Component.literal(trainCar.getTrainName())),
+                                            trainCar.getTrainName().isEmpty() ? trainCar.getName() : Component.literal(trainCar.getTrainName())),
                                     buffer -> buffer.writeVarInt(trainCar.getId()));
                         }
                     });

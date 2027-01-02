@@ -23,6 +23,7 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
     private final OreCarModel oreCarModel;
     private final TenderModel tenderModel;
     private final ElectricLocomotiveModel electricLocomotiveModel;
+    private final ElectricLocomotiveModel singleCabElectricLocomotiveModel;
     private final DieselLocomotiveModel dieselLocomotiveModel;
     private final PassengerCarModel ironPassengerCarModel;
     private final PassengerCarModel woodenPassengerCarModel;
@@ -39,6 +40,7 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
         this.oreCarModel = new OreCarModel(context.bakeLayer(OreCarModel.LAYER_LOCATION));
         this.tenderModel = new TenderModel(context.bakeLayer(TenderModel.LAYER_LOCATION));
         this.electricLocomotiveModel = new ElectricLocomotiveModel(context.bakeLayer(ElectricLocomotiveModel.LAYER_LOCATION));
+        this.singleCabElectricLocomotiveModel = new ElectricLocomotiveModel(context.bakeLayer(ElectricLocomotiveModel.SINGLE_CAB));
         this.dieselLocomotiveModel = new DieselLocomotiveModel(context.bakeLayer(DieselLocomotiveModel.LAYER_LOCATION));
         this.ironPassengerCarModel = new PassengerCarModel(context.bakeLayer(PassengerCarModel.IRON));
         this.woodenPassengerCarModel = new PassengerCarModel(context.bakeLayer(PassengerCarModel.WOODEN));
@@ -60,6 +62,7 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
             case "ore_car" -> this.oreCarModel;
             case "tender" -> this.tenderModel;
             case "electric_locomotive" -> this.electricLocomotiveModel;
+            case "single_cab_electric_locomotive" -> this.singleCabElectricLocomotiveModel;
             case "diesel_locomotive" -> this.dieselLocomotiveModel;
             case "iron_passenger_car" -> this.ironPassengerCarModel;
             case "wooden_passenger_car" -> this.woodenPassengerCarModel;

@@ -61,6 +61,15 @@ public final class TankLiquid {
     // this liquid, but there is not enough of it left to fill it.)
     public record Drawn(int units, ItemStack full) {}
 
+    // (only one of the two is not empty)
+    public FluidStack getFluid() {
+        return this.fluid;
+    }
+
+    public ItemStack getFull() {
+        return this.full;
+    }
+
     public boolean isNone() {
         return this.fluid.isEmpty() && this.full.isEmpty();
     }

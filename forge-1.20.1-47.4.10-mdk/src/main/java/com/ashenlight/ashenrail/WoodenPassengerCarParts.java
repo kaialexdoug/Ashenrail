@@ -228,19 +228,19 @@ public class WoodenPassengerCarParts {
 				.texOffs(0, 210).addBox(-5.0F, -41.0F, -25.0F, 10.0F, 2.0F, 50.0F, new CubeDeformation(0.0F))
 				.texOffs(318, 148).addBox(0.0F, -42.0F, -28.0F, 0.0F, 3.0F, 56.0F, new CubeDeformation(0.0F))
 				.texOffs(0, 83).addBox(-12.5F, -36.0F, -31.0F, 0.0F, 2.0F, 62.0F, new CubeDeformation(0.0F))
-				.texOffs(143, 263).addBox(-12.0F, -36.0F, -31.5F, 24.0F, 2.0F, 0.0F, new CubeDeformation(0.0F))
+				.texOffs(136, 263).addBox(-12.0F, -36.0F, -31.5F, 24.0F, 2.0F, 0.0F, new CubeDeformation(0.0F))
 				.texOffs(0, 83).addBox(12.5F, -36.0F, -31.0F, 0.0F, 2.0F, 62.0F, new CubeDeformation(0.0F))
-				.texOffs(143, 263).addBox(-12.0F, -36.0F, 31.5F, 24.0F, 2.0F, 0.0F, new CubeDeformation(0.0F))
+				.texOffs(136, 263).addBox(-12.0F, -36.0F, 31.5F, 24.0F, 2.0F, 0.0F, new CubeDeformation(0.0F))
 				.texOffs(412, 210).addBox(-12.0F, -14.0F, -31.0F, 24.0F, 5.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(192, 263).addBox(-7.5F, -12.5F, -32.0F, 1.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(53, 263).addBox(-8.5F, -13.5F, -33.0F, 3.0F, 3.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(192, 263).addBox(6.5F, -12.5F, -32.0F, 1.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(53, 263).addBox(5.5F, -13.5F, -33.0F, 3.0F, 3.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(185, 263).addBox(-7.5F, -12.5F, -32.0F, 1.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(46, 263).addBox(-8.5F, -13.5F, -33.0F, 3.0F, 3.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(185, 263).addBox(6.5F, -12.5F, -32.0F, 1.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(46, 263).addBox(5.5F, -13.5F, -33.0F, 3.0F, 3.0F, 1.0F, new CubeDeformation(0.0F))
 				.texOffs(412, 210).addBox(-12.0F, -14.0F, 30.0F, 24.0F, 5.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(192, 263).addBox(-7.5F, -12.5F, 31.0F, 1.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(53, 263).addBox(-8.5F, -13.5F, 32.0F, 3.0F, 3.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(192, 263).addBox(6.5F, -12.5F, 31.0F, 1.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(53, 263).addBox(5.5F, -13.5F, 32.0F, 3.0F, 3.0F, 1.0F, new CubeDeformation(0.0F)),
+				.texOffs(185, 263).addBox(-7.5F, -12.5F, 31.0F, 1.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(46, 263).addBox(-8.5F, -13.5F, 32.0F, 3.0F, 3.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(185, 263).addBox(6.5F, -12.5F, 31.0F, 1.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(46, 263).addBox(5.5F, -13.5F, 32.0F, 3.0F, 3.0F, 1.0F, new CubeDeformation(0.0F)),
 				PartPose.offset(0.0F, 24.0F, 0.0F));
 
 		PartDefinition inside = wholebody.addOrReplaceChild("inside", CubeListBuilder.create()
@@ -264,30 +264,26 @@ public class WoodenPassengerCarParts {
 				PartPose.offset(0.0F, 0.0F, 0.0F));
 
 		PartDefinition lights_inside = wholebody.addOrReplaceChild("lights_inside", CubeListBuilder.create()
-				.texOffs(88, 263).addBox(-2.0F, -36.0F, 24.0F, 4.0F, 1.0F, 2.0F, new CubeDeformation(-0.02F))
-				.texOffs(88, 263).addBox(-2.0F, -36.0F, 10.0F, 4.0F, 1.0F, 2.0F, new CubeDeformation(-0.02F))
-				.texOffs(88, 263).addBox(-2.0F, -36.0F, -4.0F, 4.0F, 1.0F, 2.0F, new CubeDeformation(-0.02F))
-				.texOffs(88, 263).addBox(-2.0F, -36.0F, -18.0F, 4.0F, 1.0F, 2.0F, new CubeDeformation(-0.02F))
-				.texOffs(46, 263).addBox(10.0F, -30.0F, -31.05F, 2.0F, 3.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(46, 263).addBox(-12.0F, -30.0F, -31.05F, 2.0F, 3.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(46, 263).addBox(10.0F, -30.0F, 30.05F, 2.0F, 3.0F, 1.0F, new CubeDeformation(0.0F))
-				.texOffs(46, 263).addBox(-12.0F, -30.0F, 30.05F, 2.0F, 3.0F, 1.0F, new CubeDeformation(0.0F)),
+				.texOffs(81, 263).addBox(-2.0F, -36.0F, 24.0F, 4.0F, 1.0F, 2.0F, new CubeDeformation(-0.02F))
+				.texOffs(81, 263).addBox(-2.0F, -36.0F, 10.0F, 4.0F, 1.0F, 2.0F, new CubeDeformation(-0.02F))
+				.texOffs(81, 263).addBox(-2.0F, -36.0F, -4.0F, 4.0F, 1.0F, 2.0F, new CubeDeformation(-0.02F))
+				.texOffs(81, 263).addBox(-2.0F, -36.0F, -18.0F, 4.0F, 1.0F, 2.0F, new CubeDeformation(-0.02F)),
 				PartPose.offset(0.0F, 0.0F, 0.0F));
 
 		PartDefinition couplerback = partdefinition.addOrReplaceChild("couplerback", CubeListBuilder.create()
-				.texOffs(101, 263).addBox(-1.0F, -0.5F, 0.0F, 2.0F, 1.0F, 2.0F, new CubeDeformation(0.0F))
-				.texOffs(62, 263).addBox(-2.0F, -1.0F, -2.0F, 4.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
-				.texOffs(110, 263).addBox(1.0F, -1.0F, -3.0F, 1.0F, 2.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(94, 263).addBox(-1.0F, -0.5F, 0.0F, 2.0F, 1.0F, 2.0F, new CubeDeformation(0.0F))
+				.texOffs(55, 263).addBox(-2.0F, -1.0F, -2.0F, 4.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
+				.texOffs(103, 263).addBox(1.0F, -1.0F, -3.0F, 1.0F, 2.0F, 1.0F, new CubeDeformation(0.0F))
 				.texOffs(480, 210).addBox(-2.0F, -1.0F, -5.0F, 1.0F, 2.0F, 3.0F, new CubeDeformation(0.0F))
-				.texOffs(115, 263).addBox(-1.0F, -1.0F, -5.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(0.0F)),
+				.texOffs(108, 263).addBox(-1.0F, -1.0F, -5.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(0.0F)),
 				PartPose.offset(0.0F, 15.0F, -32.0F));
 
 		PartDefinition couplerfront = partdefinition.addOrReplaceChild("couplerfront", CubeListBuilder.create()
-				.texOffs(122, 263).addBox(-1.0F, -0.5F, -2.0F, 2.0F, 1.0F, 2.0F, new CubeDeformation(0.0F))
-				.texOffs(75, 263).addBox(-2.0F, -1.0F, 0.0F, 4.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
-				.texOffs(131, 263).addBox(-2.0F, -1.0F, 2.0F, 1.0F, 2.0F, 1.0F, new CubeDeformation(0.0F))
+				.texOffs(115, 263).addBox(-1.0F, -0.5F, -2.0F, 2.0F, 1.0F, 2.0F, new CubeDeformation(0.0F))
+				.texOffs(68, 263).addBox(-2.0F, -1.0F, 0.0F, 4.0F, 2.0F, 2.0F, new CubeDeformation(0.0F))
+				.texOffs(124, 263).addBox(-2.0F, -1.0F, 2.0F, 1.0F, 2.0F, 1.0F, new CubeDeformation(0.0F))
 				.texOffs(489, 210).addBox(1.0F, -1.0F, 2.0F, 1.0F, 2.0F, 3.0F, new CubeDeformation(0.0F))
-				.texOffs(136, 263).addBox(-1.0F, -1.0F, 4.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(0.0F)),
+				.texOffs(129, 263).addBox(-1.0F, -1.0F, 4.0F, 2.0F, 2.0F, 1.0F, new CubeDeformation(0.0F)),
 				PartPose.offset(0.0F, 15.0F, 32.0F));
 
 		return LayerDefinition.create(meshdefinition, 512, 320);

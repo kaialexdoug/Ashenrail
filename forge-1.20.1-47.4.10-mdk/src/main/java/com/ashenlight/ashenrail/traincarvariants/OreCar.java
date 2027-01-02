@@ -2,6 +2,7 @@ package com.ashenlight.ashenrail.traincarvariants;
 
 import com.ashenlight.ashenrail.Cargo;
 import com.ashenlight.ashenrail.CargoClicks;
+import com.ashenlight.ashenrail.CargoSpill;
 import com.ashenlight.ashenrail.NoticeMessage;
 import com.ashenlight.ashenrail.OreCarModel;
 import com.ashenlight.ashenrail.OreCarParts;
@@ -105,7 +106,7 @@ public class OreCar extends TrainCar implements Cargo {
     // empty one would do both)
     @Override
     public InteractionResult fill(Player player, InteractionHand hand) {
-        if (hand != InteractionHand.MAIN_HAND) return null;
+        if (hand != InteractionHand.MAIN_HAND || this.isDerailed()) return null;
         ItemStack held = player.getItemInHand(hand);
         return held.isEmpty() ? this.takeOut(player) : this.putIn(player, held);
     }
@@ -208,6 +209,9 @@ public class OreCar extends TrainCar implements Cargo {
     @Override
     public void tick() {
         super.tick();
+        // what is in one that derails falls out
+        if (!this.level().isClientSide && this.isAddedToWorld() && this.isDerailed() && this.getCargoAmount() > 0) CargoSpill.ore(this);
+
         // (somebody could, once, and may have been sitting in it when the world was saved)
         if (!this.level().isClientSide && this.isVehicle()) this.ejectPassengers();
     }

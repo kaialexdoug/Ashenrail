@@ -208,6 +208,50 @@ public class ElectricLocoBuilder {
     static final double SCREEN_TOP_Z = BODY_END - (WALL_TOP - SCREEN_H) * SCREEN_SLOPE;   // 24
     static final double ROOF_END = SCREEN_TOP_Z + 1.0;
 
+    // ---- the single cab locomotive ----
+    //
+    // The same locomotive with a cab at the front only. Its machine room goes on to the other end,
+    // which is a flat wall, straight up to the roof, with a door in the middle of it to get in by
+    // from the next car. On the roof above the door there are two headlights, for backing up, and
+    // low on the wall two red lamps.
+    static boolean SINGLE = false;
+    // its roof stands out a pixel beyond that wall, and the walkway on it goes on toward it
+    static final double REAR_ROOF = BODY_END + 1.0;
+    static final double REAR_MONITOR = 24.0;
+    // the door is this far to each side of the middle, and this high
+    static final double DOOR_X = 4.5, DOOR_TOP = 34.0;
+    // the middle of each of the two headlights
+    static final double REAR_LAMP_X = 4.0;
+
+    static String name() {
+        return SINGLE ? "single_cab_electric_locomotive" : "electric_locomotive";
+    }
+
+    static void buildRear(Part body) {
+        // the door, as far out of the wall as the steel band, which it parts
+        box(body, "reardoor", "reardoor", -DOOR_X, 14.0, -BODY_END - 0.5, DOOR_X, DOOR_TOP, -BODY_END + 0.5);
+        Part lights = part("lights_rear", body, 0.0, 0.0, 0.0);
+        Part tail = part("tail_rear", body, 0.0, 0.0, 0.0);
+
+        for (int side = -1; side <= 1; side += 2) {
+            sideBox(body, "strip", side, DOOR_X, 21.0, -BODY_END - 0.5, 11.5, 24.0, -BODY_END + 0.5);
+
+            // a handrail to each side of it, on two stays
+            sideBox(body, "handrail", side, 5.0, 17.0, -BODY_END - 2.0, 6.0, 32.0, -BODY_END - 1.0);
+            for (double h = 18.0; h <= 30.0; h += 12.0) {
+                box(body, "handrail", "handrail_stay", side > 0 ? 5.0 : -6.0, h, -BODY_END - 1.0, side > 0 ? 6.0 : -5.0, h + 1.0, -BODY_END).inflate = -0.02;
+            }
+
+            // a headlight, like the front one, and its bulb
+            sideBox(body, "rearhousing", side, REAR_LAMP_X - 2.0, 36.0, -REAR_ROOF - 1.0, REAR_LAMP_X + 2.0, 40.0, -REAR_ROOF + 3.0);
+            double x = side * REAR_LAMP_X;
+            box(lights, "bulb", "bulb", x - 1.0, 37.0, -REAR_ROOF - 1.5, x + 1.0, 39.0, -REAR_ROOF - 0.5);
+
+            // and a red lamp, twice as wide as the ones at the front
+            box(tail, "tail", "tail_wide", side > 0 ? 7.0 : -9.0, 16.0, -BODY_END - 1.0, side > 0 ? 9.0 : -7.0, 18.0, -BODY_END).inflate = -0.02;
+        }
+    }
+
     static void build() {
         // --- the bogies. each is its own part so it can follow the track by itself, and each
         // axle inside it is a part so it can spin.
@@ -272,8 +316,8 @@ public class ElectricLocoBuilder {
         Part body = part("wholebody", null, 0.0, 0.0, 0.0);
         box(body, "chassis", "chassis", -11.0, 11.0, -30.0, 11.0, 14.0, 30.0);    // its top is the cab floor
         box(body, "body", "body", -11.0, 14.0, -BODY_END, 11.0, WALL_TOP, BODY_END);   // a hollow shell
-        box(body, "roof", "roof", -10.0, WALL_TOP, -ROOF_END, 10.0, 38.0, ROOF_END);
-        box(body, "monitor", "monitor", -5.0, 38.0, -16.0, 5.0, 40.0, 16.0);
+        box(body, "roof", "roof", -10.0, WALL_TOP, SINGLE ? -REAR_ROOF : -ROOF_END, 10.0, 38.0, ROOF_END);
+        box(body, "monitor", "monitor", -5.0, 38.0, SINGLE ? -REAR_MONITOR : -16.0, 5.0, 40.0, 16.0);
 
         // the machine room fills the middle of the shell. only its two end walls are ever seen:
         // they are the back walls of the cabs.
@@ -299,7 +343,7 @@ public class ElectricLocoBuilder {
         for (int end = -1; end <= 1; end += 2) {
             String which = end > 0 ? "front" : "rear";
 
-            box(body, "strip", "strip_end", -11.5, 21.0, end > 0 ? 28.5 : -29.5, 11.5, 24.0, end > 0 ? 29.5 : -28.5);
+            if (!SINGLE || end > 0) box(body, "strip", "strip_end", -11.5, 21.0, end > 0 ? 28.5 : -29.5, 11.5, 24.0, end > 0 ? 29.5 : -28.5);
 
             // buffer beam, two buffers and a coupler. A buffer is a short stalk with a plate
             // on the end of it, the same size as the steam locomotive's, under a marker lamp.
@@ -320,6 +364,12 @@ public class ElectricLocoBuilder {
             // that its sides do not lie in the sides of the beam and of the coupler.)
             box(underframe, "pocket", "pocket", -3.0, 7.0, end > 0 ? 30.0 : -32.0, 3.0, 10.0, end > 0 ? 32.0 : -30.0).inflate = -0.02;
             addCoupler(end, 32.0);
+
+            // (a single cab locomotive has none at the rear: see buildRear)
+            if (SINGLE && end < 0) {
+                buildRear(body);
+                continue;
+            }
 
             // inside the cab: a driving desk under the windscreen, and a stool to sit on
             box(inside, "desk", "desk", -9.0, 21.0, end > 0 ? 26.0 : -29.0, 9.0, 23.0, end > 0 ? 29.0 : -26.0).inflate = -0.02;
@@ -602,6 +652,8 @@ public class ElectricLocoBuilder {
         boolean top = face == Face.DOWN;
         // whether the face looks toward the middle of the car, across it
         boolean inward = (face == Face.EAST && x < 0.0) || (face == Face.WEST && x > 0.0);
+        // whether it is on the rear half of a locomotive with one cab
+        boolean cabless = SINGLE && z < 0.0;
 
         switch (material) {
             case "body": {
@@ -609,14 +661,14 @@ public class ElectricLocoBuilder {
                 // lie exactly on the chassis and its ceiling exactly under the roof, so those
                 // are left see-through and the chassis and the roof show instead. (Its top ends
                 // where the roof does: beyond that there are the windscreens.)
-                if (top) return (Math.abs(x) < 10.0 || Math.abs(z) >= ROOF_END) ? CLEAR : shade(IRON, 3, ix, iz, 1);
+                if (top) return (Math.abs(x) < 10.0 || Math.abs(z) >= ROOF_END && !cabless) ? CLEAR : shade(IRON, 3, ix, iz, 1);
                 if (face == Face.UP) return CLEAR;
 
                 // Above the steel band the end walls are left out, because the windscreens
                 // stand there, leaning back. The side walls end at the windscreens: every pixel
                 // of them that would stand out in front of one is left out. (The steps this
                 // makes are hidden in the thickness of the windscreen's frame.)
-                if (h >= SCREEN_H) {
+                if (h >= SCREEN_H && !cabless) {
                     if (end) return CLEAR;
                     int outer = iz >= 0 ? iz + 1 : -iz;   // how far from the middle the pixel reaches
                     if (outer > BODY_END - (ih + 1 - SCREEN_H) * SCREEN_SLOPE) return CLEAR;
@@ -632,7 +684,7 @@ public class ElectricLocoBuilder {
 
                 // upper half: iron panels with the windows cut out
                 // cab side windows, one at each end, between the machine room and the windscreen
-                if (side) {
+                if (side && !cabless) {
                     if (between(away, 15.0, 22.0) && between(h, 26.0, 35.0)) return CLEAR;
                     if (between(away, 14.0, 23.0) && between(h, 25.0, 36.0)) return shade(DARK, 2, ia, ih, 6);
                 }
@@ -643,8 +695,15 @@ public class ElectricLocoBuilder {
                         return solid(ih % 2 == 0 ? DARK[3] : IRON[3]);
                     }
                     if (between(away, 2.0, 12.0) && between(h, 25.0, 35.0)) return calm(IRON, 3, ia, ih, 7);
+                    // (and where there is no cab, once more)
+                    if (cabless && between(away, 17.0, 25.0) && between(h, 26.0, 34.0)) return solid(ih % 2 == 0 ? DARK[3] : IRON[3]);
+                    if (cabless && between(away, 16.0, 26.0) && between(h, 25.0, 35.0)) return calm(IRON, 3, ia, ih, 7);
                     // the seam where the cab joins the machine room
-                    if (ia == 12 || ia == -13) return solid(IRON[4]);
+                    if (ia == 12 || ia == -13 && !cabless) return solid(IRON[4]);
+                } else if (cabless) {
+                    // the rear wall: a grille to each side of the door
+                    if (between(away, 7.0, 9.0) && between(h, 26.0, 33.0)) return solid(ih % 2 == 0 ? DARK[3] : IRON[3]);
+                    if (between(away, 6.0, 10.0) && between(h, 25.0, 34.0)) return calm(IRON, 3, ia, ih, 7);
                 }
 
                 if (ih == 35) return calm(IRON, 0, ia, ih, 8);           // bright lip under the roof
@@ -801,7 +860,7 @@ public class ElectricLocoBuilder {
 
             case "roof": {
                 if (top) {
-                    if (Math.abs(x) >= 9.0 || Math.abs(z) >= ROOF_END - 1.0) return calm(DARK, 0, ix, iz, 18);
+                    if (Math.abs(x) >= 9.0 || Math.abs(z) >= (cabless ? REAR_ROOF : ROOF_END) - 1.0) return calm(DARK, 0, ix, iz, 18);
                     if (Math.floorMod(iz, 8) == 4) return calm(DARK, 2, ix, iz, 19);    // ribs
                     return calm(DARK, 1, ix, iz, 20);
                 }
@@ -812,7 +871,7 @@ public class ElectricLocoBuilder {
             case "monitor": {
                 if (top) {
                     // an iron walkway along the roof: riveted sheets with a seam between them
-                    if (Math.abs(x) >= 4.0 || Math.abs(z) >= 15.0) return calm(IRON, 4, ix, iz, 23);
+                    if (Math.abs(x) >= 4.0 || Math.abs(z) >= (cabless ? REAR_MONITOR : 16.0) - 1.0) return calm(IRON, 4, ix, iz, 23);
                     if (Math.floorMod(iz, 8) == 0) return solid(DARK[1]);
                     if ((ix == -4 || ix == 3) && Math.floorMod(iz, 8) == 4) return solid(IRON[0]);
                     return calm(IRON, 2, ix, iz, 24);
@@ -910,6 +969,40 @@ public class ElectricLocoBuilder {
                     return rim ? shade(DARK, 1, ix, ih, 40) : solid(LAMP[3]);
                 }
                 return shade(DARK, top ? 1 : 2, side ? iz : ix, top ? iz : ih, 41);
+            }
+
+            case "rearhousing": {
+                // (the same: what of its underside is under the roof is left out)
+                if (face == Face.UP && z > -REAR_ROOF) return CLEAR;
+                int across = ix - (int) Math.signum(x) * (int) REAR_LAMP_X;
+                if (end) return across < -1 || across > 0 || h < 37.0 || h >= 39.0 ? shade(DARK, 1, ix, ih, 40) : solid(LAMP[3]);
+                return shade(DARK, top ? 1 : 2, side ? iz : ix, top ? iz : ih, 41);
+            }
+
+            case "handrail":
+                return solid(IRON[top || end && ih % 5 != 0 ? 0 : 1]);
+
+            case "reardoor": {
+                if (!end) return solid(DARK[3]);
+                // (from its middle: it is nine pixels wide)
+                int from = (int) Math.round(x);
+                int away = Math.abs(from);
+                if (away == 4 || ih == 33) return solid(DARK[3]);                      // the frame
+                if (ih == 14) return solid(DARK[4]);                                   // the sill
+                if (away <= 2 && between(h, 25.0, 31.0)) {
+                    // a window, dark, with a glint across it
+                    if (away == 2 || ih == 25 || ih == 30) return solid(DARK[2]);
+                    return solid(from + ih == 28 ? IRON[3] : DARK[4]);
+                }
+                if (from == 3 && between(h, 21.0, 23.0)) return solid(IRON[0]);        // handle
+                if (from == -3 && (ih == 18 || ih == 29)) return solid(DARK[1]);       // hinges
+                if (away <= 2 && between(h, 16.0, 23.0)) {
+                    // a panel pressed into it
+                    if (ih == 22 || from == -2) return solid(IRON[4]);
+                    if (ih == 16 || from == 2) return solid(IRON[1]);
+                    return calm(IRON, 3, from, ih, 51);
+                }
+                return calm(IRON, 2, from, ih, 52);
             }
 
             case "bulb":
@@ -1101,12 +1194,12 @@ public class ElectricLocoBuilder {
         out.append("import net.minecraft.client.model.geom.builders.LayerDefinition;\n");
         out.append("import net.minecraft.client.model.geom.builders.MeshDefinition;\n");
         out.append("import net.minecraft.client.model.geom.builders.PartDefinition;\n\n");
-        out.append("// The boxes that make up the electric locomotive.\n");
+        out.append("// The boxes that make up the electric locomotive").append(SINGLE ? " with one cab" : "").append(".\n");
         out.append("//\n");
         out.append("// THIS FILE IS WRITTEN BY model_tools/ElectricLocoBuilder.java - change the shape there and\n");
         out.append("// run it again, because anything edited here is overwritten. How the model moves and\n");
         out.append("// glows is in ElectricLocomotiveModel.java, which the tool never touches.\n");
-        out.append("public class ElectricLocomotiveParts {\n");
+        out.append("public class ").append(SINGLE ? "SingleCabElectricLocomotiveParts" : "ElectricLocomotiveParts").append(" {\n");
         out.append("\tpublic static final int AXLE_COUNT = ").append(AXLE_COUNT).append(";\n\n");
         out.append("\t// in blocks\n");
         out.append("\tpublic static final double WHEEL_RADIUS = ").append(String.format(Locale.ROOT, "%.4f", WHEEL_RADIUS / 16.0)).append("d;\n\n");
@@ -1331,7 +1424,7 @@ public class ElectricLocoBuilder {
     // ------------------------------------------------------------------------------------
 
     static String id(String name) {
-        return UUID.nameUUIDFromBytes(("ashenrail-electric-" + name).getBytes(StandardCharsets.UTF_8)).toString();
+        return UUID.nameUUIDFromBytes(("ashenrail-electric-" + (SINGLE ? "single-" : "") + name).getBytes(StandardCharsets.UTF_8)).toString();
     }
 
     static String list(double... values) {
@@ -1373,7 +1466,7 @@ public class ElectricLocoBuilder {
         StringBuilder out = new StringBuilder();
         out.append("{\n");
         out.append("\t\"meta\": {\"format_version\": \"4.10\", \"model_format\": \"modded_entity\", \"box_uv\": true},\n");
-        out.append("\t\"name\": \"ElectricLocomotiveModel\",\n");
+        out.append("\t\"name\": \"").append(SINGLE ? "SingleCab" : "").append("ElectricLocomotiveModel\",\n");
         out.append("\t\"model_identifier\": \"\",\n");
         out.append("\t\"modded_entity_entity_class\": \"\",\n");
         out.append("\t\"modded_entity_version\": \"1.17\",\n");
@@ -1418,7 +1511,7 @@ public class ElectricLocoBuilder {
         }
         out.append("\t],\n");
 
-        out.append("\t\"textures\": [{\"path\": \"\", \"name\": \"electric_locomotive_texture.png\", \"folder\": \"\", \"namespace\": \"\", ")
+        out.append("\t\"textures\": [{\"path\": \"\", \"name\": \"" + name() + "_texture.png\", \"folder\": \"\", \"namespace\": \"\", ")
                 .append("\"id\": \"0\", \"width\": ").append(TEX_W).append(", \"height\": ").append(TEX_H)
                 .append(", \"uv_width\": ").append(TEX_W).append(", \"uv_height\": ").append(TEX_H)
                 .append(", \"particle\": false, \"layers_enabled\": false, \"render_mode\": \"default\", \"render_sides\": \"auto\", ")
@@ -1557,13 +1650,24 @@ public class ElectricLocoBuilder {
             throw new IllegalStateException("run this from the AshenRail folder (could not find " + mod + ")");
         }
 
+        for (boolean single : new boolean[]{false, true}) {
+            SINGLE = single;
+            write(home, mod);
+        }
+    }
+
+    // makes one of the two, with everything that is written of it
+    static void write(Path home, Path mod) throws Exception {
+        ROOTS.clear();
+        PARTS.clear();
+        BOXES.clear();
         build();
         layOut();
         BufferedImage texture = paintTexture();
 
-        Path java = mod.resolve("src/main/java/com/ashenlight/ashenrail/ElectricLocomotiveParts.java");
-        Path entityTexture = mod.resolve("src/main/resources/assets/ashenrail/textures/entity/electric_locomotive_texture.png");
-        Path itemTexture = mod.resolve("src/main/resources/assets/ashenrail/textures/item/electric_locomotive.png");
+        Path java = mod.resolve("src/main/java/com/ashenlight/ashenrail/" + (SINGLE ? "SingleCab" : "") + "ElectricLocomotiveParts.java");
+        Path entityTexture = mod.resolve("src/main/resources/assets/ashenrail/textures/entity/" + name() + "_texture.png");
+        Path itemTexture = mod.resolve("src/main/resources/assets/ashenrail/textures/item/" + name() + ".png");
         Path out = home.resolve("model_tools/out");
 
         Files.createDirectories(itemTexture.getParent());
@@ -1572,9 +1676,9 @@ public class ElectricLocoBuilder {
         Files.writeString(java, partsJava());
         ImageIO.write(texture, "png", entityTexture.toFile());
         ImageIO.write(icon(texture), "png", itemTexture.toFile());
-        ImageIO.write(preview(texture), "png", new File(out.toFile(), "electric_locomotive_preview.png"));
-        Files.writeString(out.resolve("electric_locomotive.bbmodel"), blockbench(texture));
-        Files.writeString(out.resolve("electric_locomotive_faces.txt"), faces());
+        ImageIO.write(preview(texture), "png", new File(out.toFile(), name() + "_preview.png"));
+        Files.writeString(out.resolve(name() + ".bbmodel"), blockbench(texture));
+        Files.writeString(out.resolve(name() + "_faces.txt"), faces());
 
         // the same locomotive in each of the other colours, and a picture of them all
         BufferedImage sheet = new BufferedImage(4 * 380, 4 * 260, BufferedImage.TYPE_INT_ARGB);
@@ -1584,19 +1688,19 @@ public class ElectricLocoBuilder {
             if (!name.equals(PLAIN_COLOUR)) {
                 PAINT = paintShades((Integer) COLOURS[i][1]);
                 painted = paintTexture();
-                ImageIO.write(painted, "png", entityTexture.resolveSibling(name + "_electric_locomotive_texture.png").toFile());
+                ImageIO.write(painted, "png", entityTexture.resolveSibling(name + "_" + name() + "_texture.png").toFile());
             }
             // (the front three-quarter view is the top left of the preview)
             sheet.getGraphics().drawImage(preview(painted).getSubimage(40, 30, 760, 520), (i % 4) * 380, (i / 4) * 260, 380, 260, null);
         }
         PAINT = paintShades(0x474F52);
-        ImageIO.write(sheet, "png", new File(out.toFile(), "electric_locomotive_colours.png"));
+        ImageIO.write(sheet, "png", new File(out.toFile(), name() + "_colours.png"));
 
         System.out.println(BOXES.size() + " boxes in " + PARTS.size() + " parts");
         System.out.println("wrote " + java);
         System.out.println("wrote " + entityTexture);
         System.out.println("wrote " + itemTexture);
-        System.out.println("wrote " + out.resolve("electric_locomotive_preview.png"));
-        System.out.println("wrote " + out.resolve("electric_locomotive.bbmodel"));
+        System.out.println("wrote " + out.resolve(name() + "_preview.png"));
+        System.out.println("wrote " + out.resolve(name() + ".bbmodel"));
     }
 }

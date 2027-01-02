@@ -101,8 +101,9 @@ public class SteamLocomotive extends TrainCar {
         this.entityData.set(WATER, Mth.clamp(units, 0, MAX_WATER));
     }
 
+    // (in a wreck it is out, and the headlight with it)
     public boolean isFireLit() {
-        return this.getFireLeft() > 0;
+        return this.getFireLeft() > 0 && !this.isDerailed();
     }
 
     @Override

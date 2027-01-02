@@ -2,6 +2,7 @@ package com.ashenlight.ashenrail.traincarvariants;
 
 import com.ashenlight.ashenrail.Cargo;
 import com.ashenlight.ashenrail.CargoClicks;
+import com.ashenlight.ashenrail.CargoSpill;
 import com.ashenlight.ashenrail.NoticeMessage;
 import com.ashenlight.ashenrail.RiderSight;
 import com.ashenlight.ashenrail.TankCarParts;
@@ -98,7 +99,8 @@ public class TankCar extends TrainCar implements Cargo {
     @Override
     public InteractionResult fill(Player player, InteractionHand hand) {
         ItemStack held = player.getItemInHand(hand);
-        if (held.isEmpty()) return null;
+        // (there is a hole in a wreck)
+        if (held.isEmpty() || this.isDerailed()) return null;
 
         TankLiquid.Poured poured = TankLiquid.pour(held);
         if (poured != null) return this.pourIn(player, hand, held, poured);
@@ -108,6 +110,13 @@ public class TankCar extends TrainCar implements Cargo {
 
         // (something in the other hand is not meant for it)
         return hand == InteractionHand.OFF_HAND ? null : this.refuse(player, INVALID);
+    }
+
+    // one that has derailed leaks, where it comes to rest
+    @Override
+    public void tick() {
+        super.tick();
+        if (!this.level().isClientSide && this.isAddedToWorld() && this.isDerailed() && this.getCargoAmount() > 0 && this.isAtRest()) CargoSpill.tank(this);
     }
 
     private InteractionResult refuse(Player player, Component why) {

@@ -17,7 +17,9 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 // Trains coming off the track. Server only.
 //
@@ -152,8 +154,11 @@ public final class TrainCrash {
     private static void wreck(List<TrainCar> cars, List<TrainCar> harmful, Vec3 where, double speed) {
         // (a car that is off the track already cannot come off it again)
         List<TrainCar> wrecked = new ArrayList<>();
+        // (who was in which car: it throws them out)
+        Map<Entity, TrainCar> riders = new HashMap<>();
         for (TrainCar car : cars) {
             if (car.isDerailed() || car.isRemoved()) continue;
+            for (Entity rider : car.getPassengers()) riders.put(rider, car);
             car.derail();
             wrecked.add(car);
         }
@@ -180,8 +185,7 @@ public final class TrainCrash {
 
             double nearest = DAMAGE_REACH;
             for (TrainCar car : wrecked) {
-                // (whoever is riding it is in it, wherever their seat is)
-                nearest = Math.min(nearest, living.getRootVehicle() == car ? 0.0d : CarCollision.distance(car, living));
+                nearest = Math.min(nearest, riders.get(living) == car ? 0.0d : CarCollision.distance(car, living));
             }
 
             float damage = (float) (most * (1.0d - nearest / DAMAGE_REACH));

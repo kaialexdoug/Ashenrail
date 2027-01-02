@@ -4,7 +4,11 @@ import com.ashenlight.ashenrail.AshenRail;
 import com.ashenlight.ashenrail.ElectricLocomotiveParts;
 import com.ashenlight.ashenrail.EngineSet;
 import com.ashenlight.ashenrail.TrainCar;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -17,13 +21,59 @@ import net.minecraft.world.phys.Vec3;
 import java.util.List;
 
 import static com.ashenlight.ashenrail.AshenRail.ELECTRIC_LOCOMOTIVE_ITEMS;
+import static com.ashenlight.ashenrail.AshenRail.SINGLE_CAB_ELECTRIC_LOCOMOTIVE_ITEMS;
 
 // A boxcab electric locomotive: a cab at each end with the machine room between them, two
 // bogies, and a motor hum instead of smoke. It takes its power from the third rail of powered
 // train track.
+//
+// There is one with a single cab as well: in place of the other cab its machine room goes on to a flat
+// rear wall with a door in it. In everything else the two are alike.
 public class ElectricLocomotive extends TrainCar {
+    private static final EntityDataAccessor<Boolean> SINGLE_CAB = SynchedEntityData.defineId(ElectricLocomotive.class, EntityDataSerializers.BOOLEAN);
+    private static final int COLORS = DyeColor.values().length;
+
     public ElectricLocomotive(EntityType<?> type, Level level) {
         super(type, level);
+    }
+
+    @Override
+    protected void defineSynchedData() {
+        super.defineSynchedData();
+        this.entityData.define(SINGLE_CAB, false);
+    }
+
+    @Override
+    protected void addAdditionalSaveData(CompoundTag compoundTag) {
+        super.addAdditionalSaveData(compoundTag);
+        compoundTag.putBoolean("SingleCab", this.hasSingleCab());
+    }
+
+    @Override
+    protected void readAdditionalSaveData(CompoundTag compoundTag) {
+        super.readAdditionalSaveData(compoundTag);
+        this.entityData.set(SINGLE_CAB, compoundTag.getBoolean("SingleCab"));
+    }
+
+    public boolean hasSingleCab() {
+        return this.entityData.get(SINGLE_CAB);
+    }
+
+    // (see TrainBlueprint: first all the colours with two cabs, then those with one)
+    @Override
+    public int getVariant() {
+        return super.getVariant() + (this.hasSingleCab() ? COLORS : 0);
+    }
+
+    @Override
+    public void setVariant(int variant) {
+        super.setVariant(variant % COLORS);
+        this.entityData.set(SINGLE_CAB, variant >= COLORS);
+    }
+
+    @Override
+    protected Component getTypeName() {
+        return this.hasSingleCab() ? Component.translatable("entity.ashenrail.single_cab_electric_locomotive") : super.getTypeName();
     }
 
     // the lower half of its body is painted. gray is the colour its plain names belong to.
@@ -34,20 +84,20 @@ public class ElectricLocomotive extends TrainCar {
 
     @Override
     public String getTextureId() {
-        return coloredId("electric_locomotive", this.getColor(), this.getPlainColor());
+        return coloredId(this.getModelId(), this.getColor(), this.getPlainColor());
     }
 
     @Override
     public String getModelId() {
-        return "electric_locomotive";
+        return this.hasSingleCab() ? "single_cab_electric_locomotive" : "electric_locomotive";
     }
 
     // A seat in each cab: number 0 in the front one, number 1 in the rear one, where the
     // driver looks out of the other windscreen. Right-clicking an end of the locomotive puts
-    // you in the cab at that end.
+    // you in the cab at that end. (With a single cab there is only number 0.)
     @Override
     public int getSeatCount() {
-        return 2;
+        return this.hasSingleCab() ? 1 : 2;
     }
 
     @Override
@@ -101,7 +151,7 @@ public class ElectricLocomotive extends TrainCar {
         return COVERS;
     }
 
-    // there is a lamp on the ceiling of its cab
+    // there is a lamp on the ceiling of each cab
     @Override
     public boolean hasInteriorLights() {
         return true;
@@ -161,7 +211,7 @@ public class ElectricLocomotive extends TrainCar {
 
     @Override
     public void dropCarItem() {
-        ItemStack stackToDrop = new ItemStack(ELECTRIC_LOCOMOTIVE_ITEMS.get(this.getColor()).get());
+        ItemStack stackToDrop = new ItemStack((this.hasSingleCab() ? SINGLE_CAB_ELECTRIC_LOCOMOTIVE_ITEMS : ELECTRIC_LOCOMOTIVE_ITEMS).get(this.getColor()).get());
         this.spawnAtLocation(stackToDrop);
     }
 }

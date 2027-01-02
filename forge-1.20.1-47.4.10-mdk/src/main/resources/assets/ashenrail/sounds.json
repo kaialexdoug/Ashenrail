@@ -40,6 +40,31 @@
       "ashenrail:track_roll"
     ]
   },
+  "oil_flow": {
+    "subtitle": "subtitles.ashenrail.oil_flow",
+    "sounds": [
+      {
+        "name": "ashenrail:oil_flow/flow_1",
+        "volume": 0.14
+      },
+      {
+        "name": "ashenrail:oil_flow/flow_2",
+        "volume": 0.14
+      },
+      {
+        "name": "ashenrail:oil_flow/flow_3",
+        "volume": 0.14
+      },
+      {
+        "name": "ashenrail:oil_flow/flow_4",
+        "volume": 0.14
+      },
+      {
+        "name": "ashenrail:oil_flow/flow_5",
+        "volume": 0.14
+      }
+    ]
+  },
   "car_break": {
     "subtitle": "subtitles.ashenrail.car_break",
     "sounds": [

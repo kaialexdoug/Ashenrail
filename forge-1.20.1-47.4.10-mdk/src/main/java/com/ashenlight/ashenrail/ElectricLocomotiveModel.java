@@ -10,10 +10,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 
-// How the electric locomotive moves and glows. The boxes themselves are in
-// ElectricLocomotiveParts, which is written by model_tools/ElectricLocoBuilder.java.
+// How the electric locomotive moves and glows, with two cabs or with one. The boxes themselves are in
+// ElectricLocomotiveParts and SingleCabElectricLocomotiveParts, which are written by
+// model_tools/ElectricLocoBuilder.java. (The parts of both have the same names.)
 public class ElectricLocomotiveModel<T extends Entity> extends EntityModel<T> {
 	public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(new ResourceLocation(AshenRail.MODID, "electric_locomotive"), "main");
+	public static final ModelLayerLocation SINGLE_CAB = new ModelLayerLocation(new ResourceLocation(AshenRail.MODID, "single_cab_electric_locomotive"), "main");
 
 	public static final double WHEEL_RADIUS = ElectricLocomotiveParts.WHEEL_RADIUS;
 
@@ -27,7 +29,8 @@ public class ElectricLocomotiveModel<T extends Entity> extends EntityModel<T> {
 	private final ModelPart couplerfront;
 	private final ModelPart couplerback;
 	private final ModelPart wholebody;
-	// the white lamps of each end: the headlight's bulb and the two marker lamps
+	// the white lamps of each end: the headlight's bulb and the two marker lamps (and at the rear of
+	// one with a single cab, two headlights)
 	private final ModelPart lightsFront;
 	private final ModelPart lightsRear;
 	// the two small red tail lamps of each end

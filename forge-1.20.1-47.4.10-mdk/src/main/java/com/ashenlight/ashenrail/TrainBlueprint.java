@@ -19,13 +19,14 @@ import java.util.List;
 // a wooden one the planks of its wood.
 //
 // The colour is the one that has no name of its own in the files (see TrainCar.coloredId). A car without one
-// comes in every wood instead (see CarWood): which colour or wood it is, is the variant of a car.
+// comes in every wood instead (see CarWood): which colour or wood it is, is the variant of a car. A car can
+// come in more than one form as well, each of them in every colour: the electric locomotive has one cab, or two.
 public enum TrainBlueprint {
     STEAM_LOCOMOTIVE("steam_locomotive", ModEntities.STEAM_LOCOMOTIVE, DyeColor.RED,
             of(30, Items.IRON_INGOT), of(8, Items.COPPER_INGOT), of(1, Items.FURNACE), of(1, Items.CAULDRON)),
     TENDER("tender", ModEntities.TENDER, DyeColor.RED,
             of(16, Items.IRON_INGOT), of(1, Items.CHEST), of(1, Items.CAULDRON)),
-    ELECTRIC_LOCOMOTIVE("electric_locomotive", ModEntities.ELECTRIC_LOCOMOTIVE, DyeColor.GRAY,
+    ELECTRIC_LOCOMOTIVE("electric_locomotive", ModEntities.ELECTRIC_LOCOMOTIVE, DyeColor.GRAY, List.of("dual_cab", "single_cab"),
             of(30, Items.IRON_INGOT), of(16, Items.COPPER_INGOT), of(12, Items.REDSTONE), of(6, Items.GLASS_PANE), of(2, Items.REDSTONE_LAMP)),
     DIESEL_LOCOMOTIVE("diesel_locomotive", ModEntities.DIESEL_LOCOMOTIVE, DyeColor.RED,
             of(34, Items.IRON_INGOT), of(4, Items.PISTON), of(8, Items.REDSTONE), of(6, Items.GLASS_PANE), of(1, Items.CAULDRON)),
@@ -48,50 +49,88 @@ public enum TrainBlueprint {
 
     private static final int PLANKS = 32;
     // no car comes in more variants than this
-    public static final int MOST_VARIANTS = 16;
+    public static final int MOST_VARIANTS = 64;
 
     private final String id;
     private final RegistryObject<? extends EntityType<? extends TrainCar>> type;
     private final DyeColor plain;
+    // (the first is the one whose name is not in its files' names. Most cars have only one form, without a name.)
+    private final List<String> forms;
     private final List<Material> materials;
     // how long the car is, in blocks (0: nobody has asked yet)
     private double length = 0.0d;
 
     TrainBlueprint(String id, RegistryObject<? extends EntityType<? extends TrainCar>> type, DyeColor plain, Material... materials) {
+        this(id, type, plain, List.of(""), materials);
+    }
+
+    TrainBlueprint(String id, RegistryObject<? extends EntityType<? extends TrainCar>> type, DyeColor plain, List<String> forms, Material... materials) {
         this.id = id;
         this.type = type;
         this.plain = plain;
+        this.forms = forms;
         this.materials = List.of(materials);
     }
 
-    public Component getName() {
-        return this.type.get().getDescription();
+    public Component getName(int variant) {
+        return Component.translatable("entity." + AshenRail.MODID + "." + this.formId(this.formOf(variant)));
     }
 
     // ---- its variants ---------------------------------------------------------------------------
     //
-    // (their numbers are those of TrainCar.getVariant)
+    // (Their numbers are those of TrainCar.getVariant: all the colours of the first form, then those of the
+    // next one.)
 
     public boolean isWooden() {
         return this.plain == null;
     }
 
     public int variants() {
+        return this.forms() * this.looks();
+    }
+
+    public int forms() {
+        return this.forms.size();
+    }
+
+    // how many colours or woods there are
+    public int looks() {
         return this.isWooden() ? CarWood.values().length : DyeColor.values().length;
     }
 
-    public Component variantName(int variant) {
-        return this.isWooden() ? CarWood.byNumber(variant).getName() : Component.translatable("color.minecraft." + DyeColor.byId(variant).getName());
+    public int variant(int form, int look) {
+        return form * this.looks() + look;
+    }
+
+    public int formOf(int variant) {
+        return Math.min(variant / this.looks(), this.forms() - 1);
+    }
+
+    private DyeColor colorOf(int variant) {
+        return DyeColor.byId(variant % this.looks());
+    }
+
+    public Component formName(int form) {
+        return Component.translatable("gui.ashenrail.assembler.form." + this.forms.get(form));
+    }
+
+    private String formId(int form) {
+        return form == 0 ? this.id : this.forms.get(form) + "_" + this.id;
+    }
+
+    // the name of its colour or wood
+    public Component lookName(int variant) {
+        return this.isWooden() ? CarWood.byNumber(variant).getName() : Component.translatable("color.minecraft." + this.colorOf(variant).getName());
     }
 
     // the colour that stands for it in a list
     public int variantColor(int variant) {
-        return this.isWooden() ? CarWood.byNumber(variant).rgb : DyeColor.byId(variant).getTextColor();
+        return this.isWooden() ? CarWood.byNumber(variant).rgb : this.colorOf(variant).getTextColor();
     }
 
     // what this variant is called in the files (its texture is named after that)
     public String variantId(int variant) {
-        return this.isWooden() ? CarWood.byNumber(variant).carId() : TrainCar.coloredId(this.id, DyeColor.byId(variant), this.plain);
+        return this.isWooden() ? CarWood.byNumber(variant).carId() : TrainCar.coloredId(this.formId(this.formOf(variant)), this.colorOf(variant), this.plain);
     }
 
     public TrainCar create(Level level) {
@@ -130,7 +169,7 @@ public enum TrainBlueprint {
     public List<Material> materials(int variant) {
         List<Material> all = new ArrayList<>(this.materials);
         if (this.isWooden()) all.add(0, of(PLANKS, CarWood.byNumber(variant).planks));
-        else all.add(of(1, DyeItem.byColor(DyeColor.byId(variant))));
+        else all.add(of(1, DyeItem.byColor(this.colorOf(variant))));
         return all;
     }
 

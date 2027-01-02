@@ -18,7 +18,7 @@ import java.util.function.Consumer;
 
 public class TrainCarItem extends Item {
     private final RegistryObject<? extends EntityType<? extends TrainCar>> registryObject;
-    // the colour of the car this item puts on the track, or its wood (see TrainCar.getVariant)
+    // the colour of the car this item puts on the track, or its wood, and its form (see TrainCar.getVariant)
     private final int variant;
 
     public TrainCarItem(RegistryObject<? extends EntityType<? extends TrainCar>> registryObject, int variant, Properties properties) {

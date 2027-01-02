@@ -5,8 +5,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -16,6 +18,8 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -34,7 +38,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 // anchor of a curve of powered track also has whether the curve is live, for its lamps.
 //
 // Redstone reaches a curve of powered track through any of its fillers: see TrackPower.
-public class TrackFillerBlock extends Block implements EntityBlock {
+public class TrackFillerBlock extends Block implements EntityBlock, LiquidBlockContainer {
     public static final BooleanProperty ANCHOR = BooleanProperty.create("anchor");
     public static final BooleanProperty ELECTRIFIED = BooleanProperty.create("electrified");
     public static final EnumProperty<TrackMaterial> MATERIAL = EnumProperty.create("material", TrackMaterial.class);
@@ -59,6 +63,23 @@ public class TrackFillerBlock extends Block implements EntityBlock {
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(ANCHOR, ELECTRIFIED, MATERIAL, POWERED);
+    }
+
+    // (a liquid flows round it, as it does round track: see TrackBlock)
+    @Override
+    public boolean canPlaceLiquid(BlockGetter level, BlockPos pos, BlockState state, Fluid fluid) {
+        return false;
+    }
+
+    @Override
+    public boolean placeLiquid(LevelAccessor level, BlockPos pos, BlockState state, FluidState fluidState) {
+        return false;
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public boolean canBeReplaced(BlockState state, Fluid fluid) {
+        return false;
     }
 
     @Override

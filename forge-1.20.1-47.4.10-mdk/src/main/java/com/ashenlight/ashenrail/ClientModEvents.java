@@ -126,6 +126,7 @@ public class ClientModEvents {
         event.registerLayerDefinition(OreCarModel.LAYER_LOCATION, OreCarParts::createBodyLayer);
         event.registerLayerDefinition(TenderModel.LAYER_LOCATION, TenderParts::createBodyLayer);
         event.registerLayerDefinition(ElectricLocomotiveModel.LAYER_LOCATION, ElectricLocomotiveParts::createBodyLayer);
+        event.registerLayerDefinition(ElectricLocomotiveModel.SINGLE_CAB, SingleCabElectricLocomotiveParts::createBodyLayer);
         event.registerLayerDefinition(DieselLocomotiveModel.LAYER_LOCATION, DieselLocomotiveParts::createBodyLayer);
         event.registerLayerDefinition(PassengerCarModel.IRON, IronPassengerCarParts::createBodyLayer);
         event.registerLayerDefinition(PassengerCarModel.WOODEN, WoodenPassengerCarParts::createBodyLayer);

@@ -86,6 +86,10 @@ public final class CarSlide {
         return this.speed;
     }
 
+    public boolean isAtRest() {
+        return this.speed.lengthSqr() == 0.0d && this.fall == 0.0d && this.tipping == 0.0d;
+    }
+
     // something has run into it
     public void shove(Vec3 by) {
         this.speed = this.speed.add(by);
@@ -96,7 +100,7 @@ public final class CarSlide {
     public void tick() {
         // (it took its step for this tick when it came off the track)
         if (this.car.hasMovedThisTick()) return;
-        if (this.speed.lengthSqr() == 0.0d && this.fall == 0.0d && this.tipping == 0.0d && (this.car.tickCount + this.car.getId()) % LOOK_EVERY != 0) return;
+        if (this.isAtRest() && (this.car.tickCount + this.car.getId()) % LOOK_EVERY != 0) return;
 
         this.slide(1.0d);
         this.goOver();
@@ -410,12 +414,9 @@ public final class CarSlide {
         }
     }
 
-    // whoever is in it is hurt as by any fall
     private void land(double height) {
-        Level level = this.car.level();
-        for (Entity rider : this.car.getPassengers()) rider.causeFallDamage((float) height, 1.0f, level.damageSources().fall());
         if (height > HEARD_FALL) {
-            level.playSound(null, this.car.getX(), this.car.getY() + 0.5d, this.car.getZ(), SoundEvents.ANVIL_LAND, SoundSource.NEUTRAL, 1.0f, 0.5f);
+            this.car.level().playSound(null, this.car.getX(), this.car.getY() + 0.5d, this.car.getZ(), SoundEvents.ANVIL_LAND, SoundSource.NEUTRAL, 1.0f, 0.5f);
         }
     }
 }

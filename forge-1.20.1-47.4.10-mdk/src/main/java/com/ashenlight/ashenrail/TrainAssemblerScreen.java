@@ -26,7 +26,8 @@ import java.util.List;
 // of its cars from the front to the rear, each with buttons to move it forward or back and to take it out.
 // On the right is the car to add: its name between two arrows, which go through all the cars there are;
 // the car itself, which turns round in a black box, where the mouse can take hold of it; two more arrows
-// for its variant, which is its colour or its wood; what it is made of; and the button that adds it. The player's things are below that.
+// for its variant, which is its colour or its wood - with two for its form beside them, if it has more than
+// one; what it is made of; and the button that adds it. The player's things are below that.
 //
 // The picture of the panel is made by model_tools/TrainAssemblerBuilder.java, where the same numbers are.
 public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssemblerMenu> {
@@ -48,6 +49,8 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
     private static final int ARROW_WIDTH = 12, ARROW_HEIGHT = 14;
     private static final int CAR_X = 178, CAR_WIDTH = 162;
     private static final int CAR_Y = 7, VARIANT_Y = 84;
+    // (where the form is chosen beside the colour, each has half of the row)
+    private static final int HALF_WIDTH = 80;
     private static final int VIEW_Y = 23, VIEW_HEIGHT = 59;
     private static final int NEEDS_Y = 101, NEEDS_ROWS = 3, NEEDS_ROW = 11, NEEDS_COLUMNS = 2;
     private static final int ADD_Y = 137, ADD_HEIGHT = 16;
@@ -73,10 +76,12 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
     private static TrainBlueprint blueprint = TrainBlueprint.STEAM_LOCOMOTIVE;
     // (the colour for the next car that comes in colours, and the wood for the next wooden one)
     private static int color = DyeColor.RED.getId(), wood = 0;
+    private static int form = 0;
 
     private EditBox name;
     // the train's name as the server last told it
     private String toldName = "";
+    private Button[] formArrows, lookArrows;
     private Button add;
     private Component shownReason = null;
 
@@ -117,12 +122,14 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
         this.addArrows(CAR_Y, by -> {
             blueprint = next(TrainBlueprint.values(), blueprint, by);
             this.needsRolled = 0;
+            this.placeArrows();
         });
-        this.addArrows(VARIANT_Y, by -> {
-            int next = Math.floorMod(variant() + by, blueprint.variants());
-            if (blueprint.isWooden()) wood = next;
-            else color = next;
+        this.formArrows = this.addArrows(VARIANT_Y, by -> form = Math.floorMod(form() + by, blueprint.forms()));
+        this.lookArrows = this.addArrows(VARIANT_Y, by -> {
+            if (blueprint.isWooden()) wood = Math.floorMod(wood + by, blueprint.looks());
+            else color = Math.floorMod(color + by, blueprint.looks());
         });
+        this.placeArrows();
 
         this.add = this.addRenderableWidget(Button.builder(ADD, pressed ->
                         NetworkPacket.CHANNEL.sendToServer(AssemblerRequest.add(this.menu.containerId, blueprint, variant())))
@@ -132,7 +139,24 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
 
     // the variant that is chosen for the car that is shown (see TrainCar.getVariant)
     private static int variant() {
-        return blueprint.isWooden() ? wood : color;
+        return blueprint.variant(form(), blueprint.isWooden() ? wood : color);
+    }
+
+    private static int form() {
+        return Math.min(form, blueprint.forms() - 1);
+    }
+
+    private static boolean hasForms() {
+        return blueprint.forms() > 1;
+    }
+
+    // where the colour's part of its row begins, and how wide it is
+    private static int lookX() {
+        return hasForms() ? CAR_X + CAR_WIDTH - HALF_WIDTH : CAR_X;
+    }
+
+    private static int lookWidth() {
+        return hasForms() ? HALF_WIDTH : CAR_WIDTH;
     }
 
     private interface Step {
@@ -140,11 +164,18 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
     }
 
     // one arrow at each end of the space for the car
-    private void addArrows(int y, Step step) {
-        this.addRenderableWidget(Button.builder(Component.literal("<"), pressed -> step.by(-1))
-                .bounds(this.leftPos + CAR_X, this.topPos + y, ARROW_WIDTH, ARROW_HEIGHT).build());
-        this.addRenderableWidget(Button.builder(Component.literal(">"), pressed -> step.by(1))
-                .bounds(this.leftPos + CAR_X + CAR_WIDTH - ARROW_WIDTH, this.topPos + y, ARROW_WIDTH, ARROW_HEIGHT).build());
+    private Button[] addArrows(int y, Step step) {
+        return new Button[]{
+                this.addRenderableWidget(Button.builder(Component.literal("<"), pressed -> step.by(-1))
+                        .bounds(this.leftPos + CAR_X, this.topPos + y, ARROW_WIDTH, ARROW_HEIGHT).build()),
+                this.addRenderableWidget(Button.builder(Component.literal(">"), pressed -> step.by(1))
+                        .bounds(this.leftPos + CAR_X + CAR_WIDTH - ARROW_WIDTH, this.topPos + y, ARROW_WIDTH, ARROW_HEIGHT).build())};
+    }
+
+    private void placeArrows() {
+        for (Button arrow : this.formArrows) arrow.visible = hasForms();
+        this.formArrows[1].setX(this.leftPos + CAR_X + HALF_WIDTH - ARROW_WIDTH);
+        this.lookArrows[0].setX(this.leftPos + lookX());
     }
 
     // (after the last comes the first again)
@@ -231,7 +262,7 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
 
     private static Component nameOf(AssemblerLook.Car car, Entity entity) {
         TrainBlueprint made = blueprintOf(car);
-        if (made != null) return made.getName();
+        if (made != null) return made.getName(car.variant());
         return entity == null ? Component.literal("?") : entity.getType().getDescription();
     }
 
@@ -331,8 +362,10 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
         graphics.drawString(this.font, count, NAME_X + NAME_WIDTH - this.font.width(count), TITLE_Y, look.cars().size() >= look.most() ? WARNING : WRITING, false);
 
         int room = CAR_WIDTH - 2 * (ARROW_WIDTH + 2), middle = CAR_X + CAR_WIDTH / 2;
-        FittedText.draw(graphics, this.font, blueprint.getName(), middle, CAR_Y + 3, room, true, WRITING);
-        FittedText.draw(graphics, this.font, blueprint.variantName(variant()), middle, VARIANT_Y + 3, room, true, WRITING);
+        FittedText.draw(graphics, this.font, blueprint.getName(variant()), middle, CAR_Y + 3, room, true, WRITING);
+        int taken = 2 * (ARROW_WIDTH + 2);
+        if (hasForms()) FittedText.draw(graphics, this.font, blueprint.formName(form()), CAR_X + HALF_WIDTH / 2, VARIANT_Y + 3, HALF_WIDTH - taken, true, WRITING);
+        FittedText.draw(graphics, this.font, blueprint.lookName(variant()), lookX() + lookWidth() / 2, VARIANT_Y + 3, lookWidth() - taken, true, WRITING);
     }
 
     @Override

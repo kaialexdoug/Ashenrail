@@ -108,7 +108,9 @@ public class AshenRail
     // their colour in front, like
     // "blue_steam_locomotive" (see TrainCar.coloredId).
     public static final Map<DyeColor, RegistryObject<Item>> STEAM_LOCOMOTIVE_ITEMS = inEveryColor("steam_locomotive", ModEntities.STEAM_LOCOMOTIVE, DyeColor.RED);
+    // (the electric one with two cabs, and the one with a single cab)
     public static final Map<DyeColor, RegistryObject<Item>> ELECTRIC_LOCOMOTIVE_ITEMS = inEveryColor("electric_locomotive", ModEntities.ELECTRIC_LOCOMOTIVE, DyeColor.GRAY);
+    public static final Map<DyeColor, RegistryObject<Item>> SINGLE_CAB_ELECTRIC_LOCOMOTIVE_ITEMS = inEveryColor("single_cab_electric_locomotive", ModEntities.ELECTRIC_LOCOMOTIVE, DyeColor.GRAY, 1);
     public static final Map<DyeColor, RegistryObject<Item>> DIESEL_LOCOMOTIVE_ITEMS = inEveryColor("diesel_locomotive", ModEntities.DIESEL_LOCOMOTIVE, DyeColor.RED);
     public static final RegistryObject<Item> STEAM_LOCOMOTIVE_ITEM = STEAM_LOCOMOTIVE_ITEMS.get(DyeColor.RED);
     public static final RegistryObject<Item> ELECTRIC_LOCOMOTIVE_ITEM = ELECTRIC_LOCOMOTIVE_ITEMS.get(DyeColor.GRAY);
@@ -153,6 +155,9 @@ public class AshenRail
     // a car that is broken
     public static final RegistryObject<SoundEvent> CAR_BREAK_SOUND = SOUNDS.register("car_break",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "car_break")));
+    // oil that flows
+    public static final RegistryObject<SoundEvent> OIL_FLOW_SOUND = SOUNDS.register("oil_flow",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "oil_flow")));
 
     // the steam locomotive's whistle and the other locomotives' horns: each a short sound
     // that repeats for as long as the horn key is held (see HornSounds)
@@ -209,10 +214,15 @@ public class AshenRail
 
     // registers the item of a car once for each dye colour
     private static Map<DyeColor, RegistryObject<Item>> inEveryColor(String car, RegistryObject<? extends EntityType<? extends TrainCar>> type, DyeColor plain) {
+        return inEveryColor(car, type, plain, 0);
+    }
+
+    // (`form`: which of the car's forms, by the number its blueprint has for it)
+    private static Map<DyeColor, RegistryObject<Item>> inEveryColor(String car, RegistryObject<? extends EntityType<? extends TrainCar>> type, DyeColor plain, int form) {
         Map<DyeColor, RegistryObject<Item>> items = new EnumMap<>(DyeColor.class);
         for (DyeColor color : DyeColor.values()) {
             items.put(color, ITEMS.register(TrainCar.coloredId(car, color, plain),
-                    () -> new TrainCarItem(type, color.getId(), new Item.Properties().stacksTo(1))));
+                    () -> new TrainCarItem(type, form * DyeColor.values().length + color.getId(), new Item.Properties().stacksTo(1))));
         }
         return items;
     }

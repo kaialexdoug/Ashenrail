@@ -7,12 +7,16 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -23,7 +27,7 @@ import java.util.List;
 // Train track. A block of it has one track running through its middle (see TrackShape) - or
 // two that cross there: the track it was laid as, and a track laid across that afterwards.
 // The two are not joined. A train on one of them rolls over the other and stays on its own.
-public class TrackBlock extends Block {
+public class TrackBlock extends Block implements LiquidBlockContainer {
 
     protected static final VoxelShape SHAPE_BOX = Block.box(0.0d, 0.0d, 0.0d, 16.0d, 2.0d, 16.0d);
     // Saved as "axis", the name the old two-way property had, with the same "x" and "z" values:
@@ -57,6 +61,24 @@ public class TrackBlock extends Block {
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(SHAPE, CROSS, LEVER);
+    }
+
+    // A liquid does not wash it away, and there is no room for one in it: it flows round it. (Or
+    // what a derailed tank car spills would take the line with it.)
+    @Override
+    public boolean canPlaceLiquid(BlockGetter level, BlockPos pos, BlockState state, Fluid fluid) {
+        return false;
+    }
+
+    @Override
+    public boolean placeLiquid(LevelAccessor level, BlockPos pos, BlockState state, FluidState fluidState) {
+        return false;
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public boolean canBeReplaced(BlockState state, Fluid fluid) {
+        return false;
     }
 
     // ---- the tracks in a block -------------------------------------------------------------

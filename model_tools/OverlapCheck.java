@@ -320,7 +320,7 @@ public class OverlapCheck {
         Path out = home.resolve("model_tools/out");
         Path textures = home.resolve(MOD).resolve("src/main/resources/assets/ashenrail/textures/entity");
 
-        for (String vehicle : new String[]{"steam_locomotive", "ore_car", "tender", "electric_locomotive", "diesel_locomotive", "iron_passenger_car", "box_car", "tank_car"}) {
+        for (String vehicle : new String[]{"steam_locomotive", "ore_car", "tender", "electric_locomotive", "single_cab_electric_locomotive", "diesel_locomotive", "iron_passenger_car", "box_car", "tank_car"}) {
             if (!asked.isEmpty() && !asked.contains(vehicle)) continue;
             Path faces = out.resolve(vehicle + "_faces.txt");
             if (!Files.exists(faces)) {

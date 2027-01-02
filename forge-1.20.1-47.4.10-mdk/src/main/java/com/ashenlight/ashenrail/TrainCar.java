@@ -330,8 +330,8 @@ public class TrainCar extends Entity {
         InteractionResult filled = this.fill(player, hand);
         if (filled != null) return filled;
 
-        // (a car with no seats is not one to get on)
-        if (player.isSecondaryUseActive() || this.getSeatCount() <= 0) {
+        // (a car with no seats is not one to get on, and nor is a wreck)
+        if (player.isSecondaryUseActive() || this.getSeatCount() <= 0 || this.isDerailed()) {
             return InteractionResult.PASS;
         }
 
@@ -393,8 +393,8 @@ public class TrainCar extends Entity {
     }
 
     // Which of its looks a car has: for most cars that is their colour, by the number the game has for it. A
-    // car that comes in something else than colours says so here (see WoodenPassengerCar). The train
-    // assembler and the cars' items go by this.
+    // car that comes in something else than colours says so here (see WoodenPassengerCar), and so does
+    // one that comes in more than one form (see ElectricLocomotive). The train assembler and the cars' items go by this.
     public int getVariant() {
         return this.getColor().getId();
     }
@@ -454,8 +454,8 @@ public class TrainCar extends Entity {
     // every car of the train at once. In a car that has no power switch, the power key throws
     // the switch over as well. The lights have nothing to do with the power switch, or with
     // live track: they work wherever the car stands. They are off when a car is put on the
-    // track. The server keeps the switch and says whether the lamps are lit, and clients are
-    // told both, and how the switches of the whole train are set: they draw the inside of the
+    // track, and go out for good when it derails. The server keeps the switch and says whether
+    // the lamps are lit, and clients are told both, and how the switches of the whole train are set: they draw the inside of the
     // car lit (see InteriorLights), and show the switches in the menu.
 
     public boolean hasInteriorLights() {
@@ -475,7 +475,7 @@ public class TrainCar extends Entity {
     // that is still being read from its save cannot look yet: it does on its first tick, and
     // does not wait then.)
     public void setInteriorLightMode(LightMode mode) {
-        if (!this.hasInteriorLights()) mode = LightMode.OFF;
+        if (!this.hasInteriorLights() || this.isDerailed()) mode = LightMode.OFF;
         boolean here = this.isAddedToWorld();
         this.entityData.set(INTERIOR_LIGHT_MODE, mode.id());
         this.entityData.set(INTERIOR_LIGHTS, mode == LightMode.ON || (mode == LightMode.AUTO && here && this.isDarkAround()));
@@ -511,6 +511,10 @@ public class TrainCar extends Entity {
     public void baseTick() {
         super.baseTick();
         if (this.level().isClientSide || this.tickCount % LIGHTS_LOOK != 0) return;
+
+        // (somebody may have been sitting in a wreck when the world was saved, before they were
+        // thrown out of them)
+        if (this.isDerailed() && this.isVehicle()) this.throwOutRiders();
 
         // (cars join and leave a train, and a switch can be set from elsewhere)
         this.entityData.set(TRAIN_LIGHTS, this.trainLights());
@@ -927,7 +931,7 @@ public class TrainCar extends Entity {
 
     @Override
     protected boolean canAddPassenger(Entity passenger) {
-        return this.getPassengers().size() < this.getSeatCount();
+        return !this.isDerailed() && this.getPassengers().size() < this.getSeatCount();
     }
 
     @Override
@@ -969,7 +973,7 @@ public class TrainCar extends Entity {
         InteractionResult dyed = this.dye(player, hand);
         if (dyed != null) return dyed;
 
-        if (this.getSeatCount() <= 1 || player.isSecondaryUseActive()) {
+        if (this.getSeatCount() <= 1 || player.isSecondaryUseActive() || this.isDerailed()) {
             return InteractionResult.PASS;
         }
         if (this.level().isClientSide) {
@@ -1010,10 +1014,6 @@ public class TrainCar extends Entity {
                 passenger.setYHeadRot(facing);
                 passenger.yRotO = facing;
             }
-
-            // (in a car that has gone over, the seat is where that has brought it, and its rider
-            // still upright)
-            if (this.tipped != 0.0f) offset = this.tippedPlace(offset.add(0.0d, HIPS, 0.0d)).subtract(0.0d, HIPS, 0.0d);
 
             double yawRad = Math.toRadians(this.getYRot());
             double rotatedX = offset.x * Math.cos(yawRad) - offset.z * Math.sin(yawRad);
@@ -1510,8 +1510,9 @@ public class TrainCar extends Entity {
     // makes the noise and the smoke of it). One that ran off the end of the line goes on off it until
     // it comes to rest, and so does one that went over in a curve (see CarSlide). A derailed car stays where it came to rest, coupled to nothing.
     // It cannot move, nothing can couple to it, a locomotive has no power, and its bogies
-    // stand askew. It is still in the way of whatever comes down the line - which derails in
-    // its turn, if it comes too fast. All that is left to do with it is to break it.
+    // stand askew. Its lights are out, and nobody can ride it: whoever did is thrown out. What an
+    // ore car or a tank car holds is spilt (see CargoSpill). It is still in the way of whatever
+    // comes down the line - which derails in its turn, if it comes too fast. All that is left to do with it is to break it.
 
     // the fastest two cars can meet and still couple, in blocks per tick: 2 blocks a second
     public static final double COUPLING_SPEED_LIMIT = 0.1d;
@@ -1524,6 +1525,7 @@ public class TrainCar extends Entity {
     public void derail() {
         if (this.isDerailed()) return;
 
+        this.throwOutRiders();
         if (this.autopilot != null) this.autopilot.wrecked();
         // it is coupled to nothing any more, and what is left of its train goes on without it
         this.uncoupleAll();
@@ -1542,8 +1544,41 @@ public class TrainCar extends Entity {
             this.setLever(0);
             this.entityData.set(SUPPLIED, false);
         }
+        this.setInteriorLightMode(LightMode.OFF);
 
         this.measureBogies();
+    }
+
+    // How whoever is in a car that derails is thrown out: with this much of the speed it has, and this
+    // fast up and aside, in blocks per tick; to land this far from its wall.
+    private static final double THROWN_ON = 0.5d, THROWN_UP = 0.35d, THROWN_ASIDE = 0.25d;
+    private static final double THROWN_CLEAR = 0.6d;
+
+    // (In a curve it is toward the inside: the car falls to the other side.)
+    private void throwOutRiders() {
+        if (this.level().isClientSide || !this.isVehicle()) return;
+        Vec3 aside = CarCollision.left(CarCollision.forward(this)).scale(this.currentEdge == null ? 1.0d : -CurveDerail.outside(this));
+        Vec3 on = this.groundSpeed().scale(THROWN_ON);
+
+        for (Entity rider : List.copyOf(this.getPassengers())) {
+            double along = this.getSeatOffset(this.getSeatOf(rider)).z;
+            rider.stopRiding();
+
+            // (to the other side, or a block higher, if there is something in the way. Where there is no
+            // room at all, they are on top of the car.)
+            Vec3 middle = this.position().add(CarCollision.forward(this).scale(along));
+            Vec3 speed = on;
+            for (int way = 0; way < 4; way++) {
+                Vec3 to = way < 2 ? aside : aside.reverse();
+                Vec3 place = middle.add(to.scale(this.getCarWidth() / 2.0d + THROWN_CLEAR)).add(0.0d, 0.1d + way % 2, 0.0d);
+                if (!this.level().noCollision(rider, rider.getBoundingBox().move(place.subtract(rider.position())))) continue;
+                rider.teleportTo(place.x, place.y, place.z);
+                speed = on.add(to.scale(THROWN_ASIDE));
+                break;
+            }
+            rider.setDeltaMovement(speed.x, THROWN_UP, speed.z);
+            rider.hurtMarked = true;
+        }
     }
 
     // server: how the car goes on after it has left the track, or null while it is on one
@@ -1614,8 +1649,6 @@ public class TrainCar extends Entity {
     // A car's wheels run on top of the rails, this far above its own place, which is where the track
     // lies. Off the track they are what it stands on.
     public static final double WHEELS = 3.0d / 16.0d;
-    // the hips of someone who sits are this far above where the game has them, in blocks
-    private static final double HIPS = 0.6d;
 
     // how far over it is, in degrees: 0 upright, 90 on its left side, -90 on its right side
     private float tipped = 0.0f;
@@ -1647,15 +1680,6 @@ public class TrainCar extends Entity {
         return (WHEELS + this.getCarHeight()) / 2.0d;
     }
 
-    // where a place in the car is now (x to its left, y up, z toward its nose)
-    private Vec3 tippedPlace(Vec3 upright) {
-        double over = Math.toRadians(this.tipped);
-        double up = upright.y - this.getTippedCentre();
-        return new Vec3(upright.x * Math.cos(over) + up * Math.sin(over),
-                this.getTippedCentre() + this.getTippedLift(this.tipped) - upright.x * Math.sin(over) + up * Math.cos(over),
-                upright.z);
-    }
-
     // server: how near the car is to going over in the curve it is in, 0 to 1 (see CurveDerail)
     double goingOver = 0.0d;
 
@@ -1675,6 +1699,17 @@ public class TrainCar extends Entity {
 
     boolean standsFast() {
         return !this.isLoose() && this.level().getGameTime() < this.standsFastUntil;
+    }
+
+    // server: whether a wreck moves no more
+    public boolean isAtRest() {
+        return this.slide == null || this.slide.isAtRest();
+    }
+
+    // (lava that a tank car has spilt would burn up the whole train)
+    @Override
+    public boolean fireImmune() {
+        return true;
     }
 
     // server: how the car moves over the ground, in blocks per tick
