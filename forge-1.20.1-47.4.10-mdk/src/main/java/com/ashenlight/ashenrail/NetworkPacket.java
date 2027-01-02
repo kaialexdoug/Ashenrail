@@ -14,7 +14,7 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public class NetworkPacket {
-    private static final String PROTOCOL_VERSION = "12";
+    private static final String PROTOCOL_VERSION = "13";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(AshenRail.MODID, "main"),
@@ -329,6 +329,19 @@ public class NetworkPacket {
                 (message, context) -> {
                     context.get().enqueueWork(() ->
                             DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientStations.receive(message)));
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        // the train assemblers, for the players' maps
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                AssemblersMessage.class,
+                AssemblersMessage::write,
+                AssemblersMessage::read,
+                (message, context) -> {
+                    context.get().enqueueWork(() ->
+                            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> MapMarks.receive(message)));
                     context.get().setPacketHandled(true);
                 }
         );

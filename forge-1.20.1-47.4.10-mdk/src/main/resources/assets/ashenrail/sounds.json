@@ -68,7 +68,10 @@
   "car_break": {
     "subtitle": "subtitles.ashenrail.car_break",
     "sounds": [
-      "ashenrail:car_break"
+      {
+        "name": "ashenrail:steam/chuff",
+        "attenuation_distance": 48
+      }
     ]
   },
   "engine/joetsu/accelerate_1": {

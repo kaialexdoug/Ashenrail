@@ -801,9 +801,20 @@ public class TrackGraph extends SavedData {
             curveByFiller.put(pos, curve.id);
             level.setBlock(pos, AshenRail.TRACK_FILLER.get().defaultBlockState()
                     .setValue(TrackFillerBlock.MATERIAL, curve.material)
-                    .setValue(TrackFillerBlock.ELECTRIFIED, curve.electrified), 3);
+                    .setValue(TrackFillerBlock.ELECTRIFIED, curve.electrified)
+                    .setValue(TrackFillerBlock.BALLAST, curve.ballast), 3);
             setDirty();
             return;
+        }
+    }
+
+    // lays ballast under the whole of a curve, or takes it away
+    public void setBallast(Level level, TrackCurve curve, boolean ballast) {
+        curve.ballast = ballast;
+        setDirty();
+        for (BlockPos filler : curve.fillers) {
+            BlockState state = level.getBlockState(filler);
+            if (state.getBlock() instanceof TrackFillerBlock) level.setBlock(filler, state.setValue(TrackFillerBlock.BALLAST, ballast), 3);
         }
     }
 

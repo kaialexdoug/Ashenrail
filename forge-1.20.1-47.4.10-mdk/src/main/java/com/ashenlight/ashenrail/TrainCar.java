@@ -311,7 +311,7 @@ public class TrainCar extends Entity {
         }
 
         if (!this.level().isClientSide && !this.isRemoved()) {
-            this.level().playSound(null, this.getX(), this.getY() + 1.0d, this.getZ(), CAR_BREAK_SOUND.get(), SoundSource.NEUTRAL, 1.0f, 1.0f);
+            this.level().playSound(null, this.getX(), this.getY() + 1.0d, this.getZ(), CAR_BREAK_SOUND.get(), SoundSource.NEUTRAL, 1.0f, TrainAssemblerBlockEntity.LOWEST);
             this.discard();
 
             if (!source.isCreativePlayer()) dropCarItem();

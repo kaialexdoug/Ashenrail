@@ -22,7 +22,7 @@ public class OilBlock extends LiquidBlock {
     // left when it is given again. (The view only sways while there are more than 60 left.)
     private static final int NAUSEA = 160, GIVEN_AGAIN = 100;
     // and the same of the blindness. (It lifts in its last 20.)
-    private static final int BLINDNESS = 60, BLINDED_AGAIN = 40;
+    private static final int BLINDNESS = 120, BLINDED_AGAIN = 100;
 
     // Two thirds as often as water is heard to flow, as each sound of it lasts longer: in a large puddle
     // they would run into one noise. And somewhat deeper.

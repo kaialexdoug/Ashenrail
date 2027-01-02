@@ -1,6 +1,6 @@
 package com.ashenlight.ashenrail.xaero;
 
-import com.ashenlight.ashenrail.StationMapDots;
+import com.ashenlight.ashenrail.MapMarks;
 import com.ashenlight.ashenrail.TrackMapLines;
 import com.ashenlight.ashenrail.TrainMapBoxes;
 import net.minecraft.client.Minecraft;
@@ -20,7 +20,7 @@ import xaero.map.graphics.renderer.multitexture.MultiTextureRenderTypeRendererPr
 import java.util.ArrayList;
 import java.util.List;
 
-// The tracks on Xaero's World Map, and the stations and the trains on them.
+// The tracks on Xaero's World Map, and the stations, the train assemblers and the trains on them.
 //
 // The map draws "elements": things at a place in the world, such as waypoints. For each kind
 // there is a renderer, with a provider that hands it the elements and a reader that answers
@@ -39,7 +39,7 @@ public final class WorldMapTracks extends ElementRenderer<Object, WorldMapTracks
     private static final float EDGE = 1.0f;
     // a train car's box is at least this many pixels wide: wider than the track, edge and all
     private static final float BOX_LEAST = 6.0f;
-    // the squares that a station's circle is made of
+    // the squares that the mark of a station or an assembler is made of
     private static final float SQUARE = 2.0f;
 
     // far more than any screen is wide: on this map everything that is in sight is drawn
@@ -108,7 +108,7 @@ public final class WorldMapTracks extends ElementRenderer<Object, WorldMapTracks
         try {
             XaeroMaps.takeCarsOffTheRadar();
             List<float[]> lines = TrackMapLines.of(info.mapDimension);
-            if (lines.isEmpty() && !TrainMapBoxes.any(info.mapDimension) && !StationMapDots.any(info.mapDimension)) return false;
+            if (lines.isEmpty() && !TrainMapBoxes.any(info.mapDimension) && !MapMarks.any(info.mapDimension)) return false;
 
             // whatever the map has waiting to be drawn goes first, so that the lines are over it
             buffers.endBatch();
@@ -120,15 +120,13 @@ public final class WorldMapTracks extends ElementRenderer<Object, WorldMapTracks
                     white, EDGE * bigger, REACH);
             // (in whole pixels: all its squares are as big as each other)
             float square = Math.round(SQUARE * bigger);
-            StationMapDots.draw(graphics.pose().last().pose(), info.mapDimension, info.renderPos.x, info.renderPos.z, info.scale, 0.0d,
+            MapMarks.draw(graphics.pose().last().pose(), info.mapDimension, info.renderPos.x, info.renderPos.z, info.scale, 0.0d,
                     square, Math.round(EDGE * bigger), REACH);
             TrainMapBoxes.draw(graphics.pose().last().pose(), info.mapDimension, info.renderPos.x, info.renderPos.z, info.scale, 0.0d,
                     Math.max(BOX_LEAST * bigger, white + 2.0f * EDGE * bigger), EDGE * bigger, REACH);
 
-            // the names of the station and of the train that the pointer is on
-            List<Component> names = new ArrayList<>();
-            Component station = StationMapDots.stationAt(info.mapDimension, info.mouseX, info.mouseZ, StationMapDots.radius(square) / info.scale);
-            if (station != null) names.add(station);
+            // the names of the station, the assembler and the train that the pointer is on
+            List<Component> names = new ArrayList<>(MapMarks.namesAt(info.mapDimension, info.mouseX, info.mouseZ, MapMarks.radius(square) / info.scale));
             String train = TrainMapBoxes.trainAt(info.mapDimension, info.mouseX, info.mouseZ, BOX_LEAST * bigger / info.scale);
             if (train != null) names.add(Component.literal(train));
             if (!names.isEmpty()) writeNames(graphics, names, (info.mouseX - info.renderPos.x) * info.scale, (info.mouseZ - info.renderPos.z) * info.scale);

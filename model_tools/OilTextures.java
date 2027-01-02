@@ -2,15 +2,19 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import javax.imageio.ImageIO;
 
-// Paints everything that oil looks like:  java model_tools/OilTextures.java   (from the top folder of
-// the project)
+// Paints everything that oil looks like, and oil shale:  java model_tools/OilTextures.java   (from the
+// top folder of the project)
 //
 //   block/oil_still.png     oil standing still, 16 by 16, and slowly stirring: its frames one under the other
 //   block/oil_flow.png      oil flowing, 32 by 32: streaks that run down
 //   misc/inside_oil.png     what someone sees whose eyes are in it
-//   item/oil_bucket_fluid.png   the oil in the bucket, laid over the game's own picture of an empty one
+//   item/oil_bucket_fluid.png   the oil in the bucket and running down it, laid over the game's own picture
+//                           of an empty one
+//   block/oil_shale.png     oil shale from the side: its layers
+//   block/oil_shale_top.png ... and from above: the face that it splits along
 //
-// It is black, with a few shades of a very dark blue gray on it, as the sky shows on real oil.
+// Oil is black, with a few shades of a very dark blue gray on it, as the sky shows on real oil. Oil shale is
+// dark gray where it has split, nearly black between its layers, and olive brown where it has weathered.
 public class OilTextures {
     static final String OUT = "forge-1.20.1-47.4.10-mdk/src/main/resources/assets/ashenrail/textures/";
 
@@ -44,6 +48,8 @@ public class OilTextures {
         save(inside, "misc/inside_oil.png");
 
         bucket();
+        save(shaleSide(), "block/oil_shale.png");
+        save(shaleTop(), "block/oil_shale_top.png");
     }
 
     // Waves that run across each other. All of them fit a whole number of times into the picture and
@@ -68,11 +74,17 @@ public class OilTextures {
         return SHADES[value > 0.82 ? 4 : value > 0.55 ? 3 : value > 0.1 ? 2 : value > -0.4 ? 1 : 0];
     }
 
-    // where the game's other full buckets have what is in them
+    // where the game's other full buckets have what is in them, and what has run over the edge below that
     static final String[] BUCKET = {
             "....abccbbaa....",
             "...abdecbbcba...",
-            ".....abbba......",
+            "....abcbbbba....",
+            "....bbacbbab....",
+            "....b.ab.b.b....",
+            "....d..b...d....",
+            ".......d........",
+            "................",
+            ".......b........",
     };
 
     static void bucket() throws Exception {
@@ -89,6 +101,86 @@ public class OilTextures {
             if (colour != 0) bucket.setRGB(x, 3 + row, colour);
         }
         save(bucket, "item/oil_bucket_fluid.png");
+    }
+
+    // ---- oil shale ------------------------------------------------------------------------------------
+
+    static final int CRACK = 0xFF1E1E19;
+    // each from dark to light: split, and weathered
+    static final int[] GRAY = {0xFF2E2E29, 0xFF3C3C37, 0xFF464641, 0xFF50504A, 0xFF5E5E57};
+    static final int[] OLIVE = {0xFF353328, 0xFF454334, 0xFF504D3B, 0xFF5B5743, 0xFF6A6650};
+
+    // The seams between its layers, from left to right: how far down each is, in pixels (as far on the
+    // left as on the right, so that it goes on in the next block), and how open it is there: wide (#),
+    // narrow (-), or closed, so that the two layers are one (.).
+    static final String[][] SEAMS = {
+            {"0000001111100000", "..--.....-##-..."},
+            {"2222333333322222", "###-..-####--.-#"},
+            {"5555555666666555", "-.-####--####-.-"},
+            {"8887777888888888", "##-..-###-.--###"},
+            {"bbbbbbbbaaaaabbb", ".-#####-..-###-."},
+            {"dddddeeeeeeedddd", "#--..-####-..-##"},
+    };
+    // which of the layers under them are weathered, and where
+    static final String[] WEATHERED = {
+            "................",
+            "...oooooooooo...",
+            "................",
+            "...........ooo..",
+            "ooo....ooooooooo",
+            "................",
+    };
+
+    static double noise(int a, int b, int seed) {
+        int n = a * 374761393 + b * 668265263 + seed * 1274126177;
+        n = (n ^ (n >>> 13)) * 1274126177;
+        n ^= n >>> 16;
+        return (n & 0xFFFF) / 65535.0;
+    }
+
+    static BufferedImage shaleSide() {
+        BufferedImage side = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        for (int x = 0; x < 16; x++) for (int layer = 0; layer < SEAMS.length; layer++) {
+            int next = (layer + 1) % SEAMS.length;
+            int top = seam(layer, x), bottom = seam(next, x) + (next == 0 ? 16 : 0);
+            int[] shades = WEATHERED[layer].charAt(x) == 'o' ? OLIVE : GRAY;
+
+            char open = SEAMS[layer][1].charAt(x);
+            if (open != '.') side.setRGB(x, top, open == '#' ? CRACK : shades[0]);
+            for (int y = open == '.' ? top : top + 1; y < bottom; y++) {
+                // (streaks along the layer, five pixels or so long. Its upper edge catches the light.)
+                double streak = noise((x + y * 7) / 5 % 4, y % 16, 3);
+                int shade = (streak < 0.35 ? 1 : 2) + (y == top + 1 && open != '.' ? 1 : 0) + (noise(x, y % 16, 9) > 0.93 ? 1 : 0);
+                side.setRGB(x, y % 16, shades[shade]);
+            }
+        }
+        return side;
+    }
+
+    static int seam(int number, int x) {
+        return Character.digit(SEAMS[number][0].charAt(x), 16);
+    }
+
+    // It has split along one layer, and here and there along the next one below.
+    static BufferedImage shaleTop() {
+        BufferedImage top = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+            boolean low = low(x, y);
+            int[] shades = noise(x / 2, y / 2, 22) + (low ? 0.45 : 0.0) > 0.8 ? OLIVE : GRAY;
+            double grain = noise(x, y, 21);
+            int colour = shades[grain < 0.2 ? 1 : grain > 0.86 ? 3 : 2];
+            // (light from the top left: where it steps down away from that there is a shadow)
+            if (low && (!low(x - 1, y) || !low(x, y - 1))) colour = noise(x / 2, y / 2, 23) < 0.45 ? CRACK : shades[0];
+            else if (!low && (low(x + 1, y) || low(x, y + 1))) colour = shades[noise(x, y, 24) < 0.4 ? 4 : 3];
+            top.setRGB(x, y, colour);
+        }
+        return top;
+    }
+
+    // (waves that fit into the picture, as for the oil)
+    static boolean low(int x, int y) {
+        double turn = Math.PI * 2.0 / 16.0;
+        return Math.sin(turn * (x + y) + 1.3 * Math.sin(turn * y + 0.6)) + 0.45 * Math.sin(turn * (3 * x - y)) > 0.45;
     }
 
     static void save(BufferedImage image, String name) throws Exception {

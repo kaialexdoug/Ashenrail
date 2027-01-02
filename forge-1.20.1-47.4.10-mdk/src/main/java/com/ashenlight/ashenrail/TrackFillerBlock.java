@@ -1,6 +1,8 @@
 package com.ashenlight.ashenrail;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
@@ -21,6 +23,7 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -43,6 +46,8 @@ public class TrackFillerBlock extends Block implements EntityBlock, LiquidBlockC
     public static final BooleanProperty ELECTRIFIED = BooleanProperty.create("electrified");
     public static final EnumProperty<TrackMaterial> MATERIAL = EnumProperty.create("material", TrackMaterial.class);
     public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
+    // (the same in all the blocks of a curve)
+    public static final BooleanProperty BALLAST = TrackBlock.BALLAST;
 
     public TrackFillerBlock() {
         super(BlockBehaviour.Properties.of()
@@ -57,12 +62,13 @@ public class TrackFillerBlock extends Block implements EntityBlock, LiquidBlockC
                 .setValue(ANCHOR, false)
                 .setValue(ELECTRIFIED, false)
                 .setValue(MATERIAL, TrackMaterial.OAK)
-                .setValue(POWERED, false));
+                .setValue(POWERED, false)
+                .setValue(BALLAST, false));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(ANCHOR, ELECTRIFIED, MATERIAL, POWERED);
+        builder.add(ANCHOR, ELECTRIFIED, MATERIAL, POWERED, BALLAST);
     }
 
     // (a liquid flows round it, as it does round track: see TrackBlock)
@@ -90,6 +96,19 @@ public class TrackFillerBlock extends Block implements EntityBlock, LiquidBlockC
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return TrackBlock.SHAPE_BOX;
+    }
+
+    // ballast makes it solid further out than its own block (see TrackBallast)
+    @Override
+    @SuppressWarnings("deprecation")
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return state.getValue(BALLAST) ? TrackBallast.solid(state) : super.getCollisionShape(state, level, pos, context);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        return TrackBallast.dig(state, level, pos, player, hand);
     }
 
     @Override

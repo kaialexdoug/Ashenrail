@@ -35,6 +35,8 @@
 //     textures/block/third_rail.png, third_rail_lamp.png, third_rail_lamp_lit.png
 //     models/block/track_lever.json, track_lever_diagonal.json        the switch lever beside a junction
 //     textures/block/track_lever.png
+//     models/block/track_ballast_<way>.json, textures/block/track_ballast.png   the ballast under a track, for
+//                                                                     each way a track runs
 //
 // To change the shape of the third rail, edit the numbers under "the shape"; to change its
 // colours, the ones under "the colours". All sizes are in pixels: a block is 16 of them.
@@ -537,6 +539,45 @@ function leverModel(which) {
     return { textures: { lever: "ashenrail:block/track_lever", particle: "ashenrail:block/track_lever" }, elements };
 }
 
+// ---- the ballast -----------------------------------------------------------------------------
+//
+// Broken stone under the track. Its shape is made by the game's code (TrackBallastModel.java): the
+// models here only say which way the track over it runs. The texture is the ballast in the track ballast
+// crate (BallastCrateBuilder.java), 16 x 16 and seamless: a to d are the four shades of the first rock, from
+// its lit side to its shadow, e to h those of the second, and so on; a dot is a gap between the stones.
+const BALLAST_ROCK = [
+    [0xB0B2B3, 0x9B9EA0, 0x85888A, 0x6A6C6F],
+    [0x9DA1A5, 0x888C91, 0x73777C, 0x5A5E63],
+    [0xA29D96, 0x8D8882, 0x78736D, 0x5D5A55],
+    [0x85888B, 0x717477, 0x5F6265, 0x4B4E51],
+];
+const BALLAST_GAP = 0x3A3C3F;
+const BALLAST = [
+    "ghbcdmneffabcee.",
+    "aaeefno.ghbcdffg",
+    "abefg.pab.aa.gh.",
+    "bc.gh.abbcbbcehb",
+    ".mnab.mcd.cdeef.",
+    "mnobcmnoefiiffg.",
+    "nopcdno.ffijkhhe",
+    "f.pmmmn.ghjkleee",
+    "ghmmnnno.aabefff",
+    ".mnno.pijbbcfgha",
+    "cdnommijj.de..ab",
+    "d.emnnokl.ef.nnc",
+    ".efnoppmnffgnop.",
+    "efghppmnnmn.mmne",
+    "e.habbnopnopmnne",
+    "fgabbcmpe.panope",
+];
+
+function ballastTexture() {
+    return image(16, (x, y) => {
+        const c = BALLAST[y].charCodeAt(x) - 97;
+        return c < 0 ? BALLAST_GAP : BALLAST_ROCK[c >> 2][c & 3];
+    });
+}
+
 // Which models a block of track is drawn with, for the track it was laid as ("axis") and the
 // track laid across that, if one was ("cross").
 function blockstate(material, powered) {
@@ -576,6 +617,11 @@ function blockstate(material, powered) {
         for (const [lever, y] of Object.entries(turns)) {
             parts.push({ when: { axis, lever }, apply: turned("ashenrail:block/track_lever" + WAYS[axis][0], y) });
         }
+    }
+
+    // The ballast, where it has some: under each track in it.
+    for (const way of Object.keys(WAYS)) {
+        for (const track of ["axis", "cross"]) parts.push({ when: { [track]: way, ballast: "true" }, apply: { model: "ashenrail:block/track_ballast_" + way } });
     }
     return { multipart: parts };
 }
@@ -637,6 +683,10 @@ fs.writeFileSync(LANG, json(renamed));
 
 for (const which of Object.keys(LEVER_AT)) save(MODELS, "track_lever" + which + ".json", json(leverModel(which)));
 save(TEXTURES, "track_lever.png", png(16, leverTexture()));
+for (const way of Object.keys(WAYS)) {
+    save(MODELS, "track_ballast_" + way + ".json", json({ loader: "ashenrail:track_ballast", axis: way, textures: { ballast: "ashenrail:block/track_ballast", particle: "ashenrail:block/track_ballast" } }));
+}
+save(TEXTURES, "track_ballast.png", png(16, ballastTexture()));
 save(TEXTURES, "third_rail.png", png(SIZE, thirdRail()));
 save(TEXTURES, "third_rail_lamp.png", png(16, lamp(LAMP_OFF)));
 save(TEXTURES, "third_rail_lamp_lit.png", png(16, lamp(LAMP_ON)));

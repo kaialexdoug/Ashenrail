@@ -9,6 +9,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
@@ -18,6 +19,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -78,6 +80,11 @@ public class AshenRail
     public static final RegistryObject<Block> TRACK_FILLER = BLOCKS.register("track_filler", TrackFillerBlock::new);
     // the machine that builds train cars
     public static final RegistryObject<Block> TRAIN_ASSEMBLER = BLOCKS.register("train_assembler", TrainAssemblerBlock::new);
+    // Oil shale: a dark rock in thin layers, as hard as deepslate. It can be laid on its side, as a log can.
+    public static final RegistryObject<Block> OIL_SHALE = BLOCKS.register("oil_shale", () -> new RotatedPillarBlock(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.COLOR_GRAY).requiresCorrectToolForDrops().strength(3.0f, 6.0f).sound(SoundType.TUFF)));
+    // the crate of stones for under the tracks (see BallastCrateItem)
+    public static final RegistryObject<Block> TRACK_BALLAST_CRATE = BLOCKS.register("track_ballast_crate", BallastCrateBlock::new);
 
     // liquids
     // Oil, which the diesel locomotive runs on: a source of it, and what flows from one. It spreads
@@ -138,6 +145,9 @@ public class AshenRail
             () -> new StationMarkerItem(new Item.Properties()));
     public static final RegistryObject<Item> OIL_BUCKET = ITEMS.register("oil_bucket",
             () -> new BucketItem(OIL, new Item.Properties().craftRemainder(Items.BUCKET).stacksTo(1)));
+    public static final RegistryObject<Item> OIL_SHALE_ITEM = ITEMS.register("oil_shale", () -> new BlockItem(OIL_SHALE.get(), new Item.Properties()));
+    public static final RegistryObject<Item> TRACK_BALLAST_CRATE_ITEM = ITEMS.register("track_ballast_crate",
+            () -> new BallastCrateItem(TRACK_BALLAST_CRATE.get(), new Item.Properties()));
     public static final Map<TrackMaterial, RegistryObject<Item>> TRAIN_TRACK_ITEMS = itemsOf(TRAIN_TRACKS, false);
     public static final Map<TrackMaterial, RegistryObject<Item>> POWERED_TRAIN_TRACK_ITEMS = itemsOf(POWERED_TRAIN_TRACKS, true);
 
@@ -152,9 +162,9 @@ public class AshenRail
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "track_clack_brisk")));
     public static final RegistryObject<SoundEvent> TRACK_CLACK_FAST_SOUND = SOUNDS.register("track_clack_fast",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "track_clack_fast")));
-    // a car that is broken
+    // a car that is broken: the assembler's puff of steam, and heard as far away as that
     public static final RegistryObject<SoundEvent> CAR_BREAK_SOUND = SOUNDS.register("car_break",
-            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "car_break")));
+            () -> SoundEvent.createFixedRangeEvent(new ResourceLocation(AshenRail.MODID, "car_break"), 48.0f));
     // oil that flows
     public static final RegistryObject<SoundEvent> OIL_FLOW_SOUND = SOUNDS.register("oil_flow",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "oil_flow")));
@@ -208,6 +218,8 @@ public class AshenRail
                 output.accept(RAILROAD_POLE.get());
                 output.accept(STATION_MARKER.get());
                 output.accept(OIL_BUCKET.get());
+                output.accept(OIL_SHALE_ITEM.get());
+                output.accept(TRACK_BALLAST_CRATE_ITEM.get());
                 for (TrackMaterial material : TrackMaterial.values()) output.accept(TRAIN_TRACK_ITEMS.get(material).get());
                 for (TrackMaterial material : TrackMaterial.values()) output.accept(POWERED_TRAIN_TRACK_ITEMS.get(material).get());
             }).build());

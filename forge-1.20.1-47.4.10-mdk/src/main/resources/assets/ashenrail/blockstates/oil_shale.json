@@ -1,0 +1,52 @@
+{
+  "variants": {
+    "axis=x": [
+      {
+        "model": "ashenrail:block/oil_shale",
+        "x": 90,
+        "y": 90
+      },
+      {
+        "model": "ashenrail:block/oil_shale_mirrored",
+        "x": 90,
+        "y": 90
+      }
+    ],
+    "axis=y": [
+      {
+        "model": "ashenrail:block/oil_shale"
+      },
+      {
+        "model": "ashenrail:block/oil_shale_mirrored"
+      },
+      {
+        "model": "ashenrail:block/oil_shale",
+        "y": 180
+      },
+      {
+        "model": "ashenrail:block/oil_shale_mirrored",
+        "y": 180
+      }
+    ],
+    "axis=z": [
+      {
+        "model": "ashenrail:block/oil_shale",
+        "x": 90
+      },
+      {
+        "model": "ashenrail:block/oil_shale_mirrored",
+        "x": 90
+      },
+      {
+        "model": "ashenrail:block/oil_shale",
+        "x": 90,
+        "y": 180
+      },
+      {
+        "model": "ashenrail:block/oil_shale_mirrored",
+        "x": 90,
+        "y": 180
+      }
+    ]
+  }
+}

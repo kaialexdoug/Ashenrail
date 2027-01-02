@@ -53,6 +53,9 @@ public class TrackCurve {
     // running over track does not flicker (see TrackCurveRenderer).
     public final int layer;
 
+    // whether it lies on ballast (see TrackBallast, and TrackGraph.setBallast)
+    public boolean ballast = false;
+
     public final TrackEdge edge;
 
     // every block its rails pass over, its own or not: worked out when first asked for
@@ -164,6 +167,7 @@ public class TrackCurve {
         tag.putString("Material", this.material.getSerializedName());
         tag.putBoolean("Electrified", this.electrified);
         tag.putInt("Layer", this.layer);
+        tag.putBoolean("Ballast", this.ballast);
 
         ListTag fillerList = new ListTag();
         for (BlockPos filler : this.fillers) {
@@ -183,7 +187,7 @@ public class TrackCurve {
             fillers.add(NbtUtils.readBlockPos(fillerList.getCompound(i)));
         }
 
-        return new TrackCurve(
+        TrackCurve curve = new TrackCurve(
                 tag.getUUID("Id"),
                 NbtUtils.readBlockPos(tag.getCompound("PosA")),
                 NbtUtils.readBlockPos(tag.getCompound("PosB")),
@@ -196,5 +200,7 @@ public class TrackCurve {
                 // (a curve from before there were layers is on the first)
                 Math.max(1, tag.getInt("Layer"))
         );
+        curve.ballast = tag.getBoolean("Ballast");
+        return curve;
     }
 }

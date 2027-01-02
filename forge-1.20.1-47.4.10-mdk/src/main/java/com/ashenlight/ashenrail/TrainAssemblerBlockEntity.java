@@ -7,6 +7,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -44,7 +45,7 @@ public class TrainAssemblerBlockEntity extends BlockEntity implements MenuProvid
 
     // The noise it makes: the game's anvil, whose three hits come an octave lower and half as fast when
     // it is played as low as the game can, and, with the last of them, a low puff of steam.
-    private static final float LOWEST = 0.5f;
+    public static final float LOWEST = 0.5f;
     private static final int STEAM_AFTER = 31;
 
     private AssemblyTrack track = null;
@@ -80,6 +81,7 @@ public class TrainAssemblerBlockEntity extends BlockEntity implements MenuProvid
     public void onLoad() {
         super.onLoad();
         (this.level.isClientSide ? ON_CLIENT : ON_SERVER).add(this);
+        this.tellMaps();
     }
 
     // (broken, or unloaded with its chunk)
@@ -282,6 +284,14 @@ public class TrainAssemblerBlockEntity extends BlockEntity implements MenuProvid
     private void tellClients() {
         this.setChanged();
         if (this.level != null) this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), 3);
+        this.tellMaps();
+    }
+
+    // where its plates are, for the players' maps
+    private void tellMaps() {
+        if (!(this.level instanceof ServerLevel serverLevel) || this.isRemoved()) return;
+        AssemblyTrack track = this.getTrack();
+        Assemblers.get(serverLevel).put(this.worldPosition, track == null ? null : track.middle());
     }
 
     @Override

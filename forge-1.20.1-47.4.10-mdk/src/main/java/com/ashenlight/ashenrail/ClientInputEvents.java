@@ -47,11 +47,12 @@ public class ClientInputEvents {
         return steerSent;
     }
 
-    // the lines of the tracks on the maps are a world's: they go when the player leaves it
+    // the tracks, trains and assemblers on the maps are a world's: they go when the player leaves it
     @SubscribeEvent
     public static void onLeavingWorld(ClientPlayerNetworkEvent.LoggingOut event) {
         TrackMapLines.clear();
         TrainMapBoxes.clear();
+        MapMarks.clear();
     }
 
     @SubscribeEvent

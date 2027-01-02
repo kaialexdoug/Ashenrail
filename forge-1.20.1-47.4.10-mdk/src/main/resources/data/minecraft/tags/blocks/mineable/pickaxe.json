@@ -1,6 +1,8 @@
 {
   "replace": false,
   "values": [
-    "ashenrail:train_assembler"
+    "ashenrail:train_assembler",
+    "ashenrail:oil_shale",
+    "ashenrail:track_ballast_crate"
   ]
 }

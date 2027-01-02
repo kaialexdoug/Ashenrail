@@ -38,6 +38,9 @@ public class ServerEvents {
         // stations go with the track they are on
         Stations.get(level).tick(level, graph);
 
+        // the train assemblers on the maps
+        Assemblers.get(level).tick(level);
+
         // the trains, where the world does not move them on itself
         TrainYard.get(level).tick(level);
         TrainChunks.tick(level);
@@ -103,11 +106,12 @@ public class ServerEvents {
         event.setCanceled(true);
     }
 
-    // someone who joins is told where the tracks are, for their maps, and the stations
+    // someone who joins is told where the tracks and the assemblers are, for their maps, and the stations
     @SubscribeEvent
     public static void onPlayerJoined(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         TrackMapSync.sendAll(player);
         Stations.sendAll(player);
+        Assemblers.sendAll(player);
     }
 }

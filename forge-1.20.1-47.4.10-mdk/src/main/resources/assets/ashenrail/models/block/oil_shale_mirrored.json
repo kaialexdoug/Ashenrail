@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column_mirrored",
+  "textures": {
+    "end": "ashenrail:block/oil_shale_top",
+    "side": "ashenrail:block/oil_shale"
+  }
+}

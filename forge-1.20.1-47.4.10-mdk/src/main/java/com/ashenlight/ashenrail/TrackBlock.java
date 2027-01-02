@@ -2,6 +2,8 @@ package com.ashenlight.ashenrail;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -14,10 +16,12 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
@@ -39,6 +43,8 @@ public class TrackBlock extends Block implements LiquidBlockContainer {
     // the switch lever beside it, if a junction begins at one of its ends. The track graph
     // keeps this up to date (see the levers in TrackGraph); nothing else needs to set it.
     public static final EnumProperty<TrackLever> LEVER = EnumProperty.create("lever", TrackLever.class);
+    // whether it lies on ballast (see TrackBallast)
+    public static final BooleanProperty BALLAST = BooleanProperty.create("ballast");
 
     // what its sleepers are made of: there is a track for each material, alike in all else
     public final TrackMaterial material;
@@ -55,12 +61,13 @@ public class TrackBlock extends Block implements LiquidBlockContainer {
         this.registerDefaultState(this.getStateDefinition().any()
                 .setValue(SHAPE, TrackShape.Z)
                 .setValue(CROSS, TrackCross.NONE)
-                .setValue(LEVER, TrackLever.NONE));
+                .setValue(LEVER, TrackLever.NONE)
+                .setValue(BALLAST, false));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(SHAPE, CROSS, LEVER);
+        builder.add(SHAPE, CROSS, LEVER, BALLAST);
     }
 
     // A liquid does not wash it away, and there is no room for one in it: it flows round it. (Or
@@ -116,7 +123,8 @@ public class TrackBlock extends Block implements LiquidBlockContainer {
         if (with instanceof PoweredTrackBlock && !(track instanceof PoweredTrackBlock)) {
             crossed = AshenRail.trackBlock(track.material, true).defaultBlockState()
                     .setValue(SHAPE, state.getValue(SHAPE))
-                    .setValue(LEVER, state.getValue(LEVER));
+                    .setValue(LEVER, state.getValue(LEVER))
+                    .setValue(BALLAST, state.getValue(BALLAST));
         }
         return crossed.setValue(CROSS, TrackCross.of(shape));
     }
@@ -155,6 +163,19 @@ public class TrackBlock extends Block implements LiquidBlockContainer {
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return SHAPE_BOX;
+    }
+
+    // ballast makes it solid further out than its own block (see TrackBallast)
+    @Override
+    @SuppressWarnings("deprecation")
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return state.getValue(BALLAST) ? TrackBallast.solid(state) : super.getCollisionShape(state, level, pos, context);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        return TrackBallast.dig(state, level, pos, player, hand);
     }
 
     // a crossing is two tracks, and gives two back

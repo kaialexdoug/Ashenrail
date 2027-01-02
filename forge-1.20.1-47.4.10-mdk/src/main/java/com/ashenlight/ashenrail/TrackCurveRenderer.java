@@ -12,6 +12,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -23,6 +24,7 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -79,14 +81,15 @@ public class TrackCurveRenderer implements BlockEntityRenderer<TrackCurveBlockEn
     }
 
     // one corner of a face of the straight model, in block units
-    private record Corner(float x, float y, float z, float u, float v) {
+    private record Corner(float x, float y, float z, float u, float v, int normal) {
         Corner blend(Corner other, float amount) {
             return new Corner(
                     x + (other.x - x) * amount,
                     y + (other.y - y) * amount,
                     z + (other.z - z) * amount,
                     u + (other.u - u) * amount,
-                    v + (other.v - v) * amount
+                    v + (other.v - v) * amount,
+                    normal
             );
         }
     }
@@ -104,7 +107,8 @@ public class TrackCurveRenderer implements BlockEntityRenderer<TrackCurveBlockEn
                     Float.intBitsToFloat(data[at + 1]),
                     Float.intBitsToFloat(data[at + 2]),
                     Float.intBitsToFloat(data[at + 4]),
-                    Float.intBitsToFloat(data[at + 5])
+                    Float.intBitsToFloat(data[at + 5]),
+                    data[at + IQuadTransformer.NORMAL]
             );
         }
         return corners;
@@ -112,7 +116,7 @@ public class TrackCurveRenderer implements BlockEntityRenderer<TrackCurveBlockEn
 
     // The straight track a curve is a bent copy of, running north-south: the track it was laid
     // with, which the block that draws it remembers, along with whether a curve of powered
-    // track is live (see TrackFillerBlock).
+    // track is live, and whether it lies on ballast (see TrackFillerBlock).
     private static BlockState straightTrack(TrackCurveBlockEntity blockEntity) {
         BlockState filler = blockEntity.getBlockState();
         TrackMaterial material = filler.getOptionalValue(TrackFillerBlock.MATERIAL).orElse(TrackMaterial.OAK);
@@ -120,7 +124,7 @@ public class TrackCurveRenderer implements BlockEntityRenderer<TrackCurveBlockEn
 
         BlockState track = AshenRail.trackBlock(material, electrified).defaultBlockState().setValue(TrackBlock.SHAPE, TrackShape.Z);
         if (electrified) track = track.setValue(PoweredTrackBlock.POWERED, filler.getValue(TrackFillerBlock.POWERED));
-        return track;
+        return track.setValue(TrackBlock.BALLAST, filler.getOptionalValue(TrackFillerBlock.BALLAST).orElse(false));
     }
 
     private static Mesh build(TrackCurveBlockEntity blockEntity, TrackEdge edge, BlockState track) {
@@ -134,16 +138,16 @@ public class TrackCurveRenderer implements BlockEntityRenderer<TrackCurveBlockEn
 
         // cut the model's faces up ready for bending
         List<Corner[]> faces = new ArrayList<>();
-        List<Direction> faceDirections = new ArrayList<>();
+        List<Integer> faceEnd = new ArrayList<>();
         List<Boolean> faceShaded = new ArrayList<>();
         List<Boolean> faceSleeper = new ArrayList<>();
         List<Integer> faceGlows = new ArrayList<>();
 
         for (BakedQuad quad : quads) {
             Corner[] corners = readCorners(quad);
-            Direction direction = quad.getDirection();
+            boolean ballast = TrackBallastModel.isBallast(quad);
 
-            float minZ = 1.0f, maxZ = 0.0f, maxY = 0.0f;
+            float minZ = Float.MAX_VALUE, maxZ = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
             for (Corner corner : corners) {
                 minZ = Math.min(minZ, corner.z);
                 maxZ = Math.max(maxZ, corner.z);
@@ -151,13 +155,14 @@ public class TrackCurveRenderer implements BlockEntityRenderer<TrackCurveBlockEn
             }
 
             // The flat ends of the rails would sit hidden inside the next copy of the model,
-            // and the underside lies on the ground.
-            boolean endCap = direction.getAxis() == Direction.Axis.Z && (maxZ < 0.001f || minZ > 0.999f);
-            boolean underside = direction == Direction.DOWN && maxY < 0.001f;
-            if (endCap || underside) continue;
+            // and the underside lies on the ground. (The ends of its ballast slope down past the
+            // ends of the block: those are for the two ends of the curve, below.)
+            boolean end = maxZ < 0.001f || minZ > 0.999f;
+            boolean underside = quad.getDirection() == Direction.DOWN && maxY < 0.001f;
+            if ((end || underside) && !ballast) continue;
 
             // slice the face across the direction of travel, so it can follow the bend
-            int slices = Math.max(1, (int) Math.ceil((maxZ - minZ) * SLICES_PER_BLOCK - 0.001f));
+            int slices = end ? 1 : Math.max(1, (int) Math.ceil((maxZ - minZ) * SLICES_PER_BLOCK - 0.001f));
             boolean alongFirstEdge = Math.abs(corners[1].z - corners[0].z) > Math.abs(corners[2].z - corners[1].z);
 
             for (int slice = 0; slice < slices; slice++) {
@@ -173,8 +178,10 @@ public class TrackCurveRenderer implements BlockEntityRenderer<TrackCurveBlockEn
                                 corners[1].blend(corners[2], to), corners[0].blend(corners[3], to)};
 
                 faces.add(piece);
-                faceDirections.add(direction);
-                faceShaded.add(quad.isShade());
+                faceEnd.add(!end ? 0 : maxZ < 0.001f ? -1 : 1);
+                // (the shade of ballast is in its color, for the way the model runs: here it is
+                // worked out again)
+                faceShaded.add(quad.isShade() || ballast);
                 // (the sleepers are the part of a track drawn with the game's own textures)
                 faceSleeper.add(!quad.getSprite().contents().name().getNamespace().equals(AshenRail.MODID));
                 // (a face that glows has its light written into it when the model is made)
@@ -201,15 +208,19 @@ public class TrackCurveRenderer implements BlockEntityRenderer<TrackCurveBlockEn
             lightPos[segment] = BlockPos.containing(middle.x, middle.y + 0.1d, middle.z);
 
             for (int i = 0; i < faces.size(); i++) {
-                Direction direction = faceDirections.get(i);
+                // (an end of the ballast, and not the end of the curve)
+                if (faceEnd.get(i) < 0 && segment > 0 || faceEnd.get(i) > 0 && segment < segments - 1) continue;
+
                 double raised = faceSleeper.get(i) ? -lift : lift;
                 faceGlow[face] = faceGlows.get(i);
                 faceSegment[face++] = segment;
 
                 for (Corner corner : faces.get(i)) {
                     double distance = (segment + corner.z) * segmentLength;
-                    Vec3 centre = edge.positionAt(distance);
-                    Vec3 along = edge.tangentAt(distance);
+                    // (past the ends of the curve: straight on)
+                    double within = Mth.clamp(distance, 0.0d, edge.length);
+                    Vec3 along = edge.tangentAt(within);
+                    Vec3 centre = edge.positionAt(within).add(along.scale(distance - within));
 
                     // "east" for a track heading south; turns with the track
                     double sideX = along.z;
@@ -223,9 +234,11 @@ public class TrackCurveRenderer implements BlockEntityRenderer<TrackCurveBlockEn
                     out[cursor++] = corner.v;
 
                     // which way the face points once it has been turned to follow the track
-                    float normalX = (float) (sideX * direction.getStepX() + along.x * direction.getStepZ());
-                    float normalY = direction.getStepY();
-                    float normalZ = (float) (sideZ * direction.getStepX() + along.z * direction.getStepZ());
+                    // (a baked normal is three signed bytes)
+                    float facesX = (byte) corner.normal / 127.0f, facesZ = (byte) (corner.normal >> 16) / 127.0f;
+                    float normalX = (float) (sideX * facesX + along.x * facesZ);
+                    float normalY = (byte) (corner.normal >> 8) / 127.0f;
+                    float normalZ = (float) (sideZ * facesX + along.z * facesZ);
 
                     // the same side-dependent shading every block gets
                     out[cursor++] = faceShaded.get(i) ? QuadLighter.calculateShade(normalX, normalY, normalZ, false) : 1.0f;
@@ -236,7 +249,7 @@ public class TrackCurveRenderer implements BlockEntityRenderer<TrackCurveBlockEn
             }
         }
 
-        return new Mesh(out, faceSegment, faceGlow, lightPos);
+        return new Mesh(Arrays.copyOf(out, cursor), Arrays.copyOf(faceSegment, face), faceGlow, lightPos);
     }
 
     @Override

@@ -2,6 +2,7 @@ package com.ashenlight.ashenrail;
 
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.client.event.ModelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -78,6 +79,12 @@ public class ClientModEvents {
     }
 
     // rain and snow stop on the roofs of cars
+    // the shape of the ballast under the tracks
+    @SubscribeEvent
+    public static void registerModelLoaders(ModelEvent.RegisterGeometryLoaders event) {
+        event.register("track_ballast", new TrackBallastModel.Loader());
+    }
+
     @SubscribeEvent
     public static void registerWeather(RegisterDimensionSpecialEffectsEvent event) {
         event.register(BuiltinDimensionTypes.OVERWORLD_EFFECTS, new WeatherOverCars());
