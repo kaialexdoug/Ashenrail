@@ -5,8 +5,8 @@ import java.io.File;
 // Draws the pictures for stations and train schedules:
 //   - the Station Marker, a red three-cornered flag on a stick
 //   - the plate that it puts on a track: a white square with a black cross
-//   - the small pictures in the schedule's menu: the arrows, the trash can, the loop, the arrow of a
-//     list that opens, and the pencil that the pointer turns into over a route's name
+//   - the small pictures in the schedule's menu: the arrows, the trash can, the loop, the plus, the arrow
+//     into a box, and the pencil that the pointer turns into over a route's name
 //
 // Run it from the AshenRail folder:
 //
@@ -138,23 +138,40 @@ public class StationTextures {
             "..............",
             "..............",
     };
+    // an arrow that points into a box
+    static final String[] IMPORT = {
+            "..............",
+            "..............",
+            "......##......",
+            "......##......",
+            "......##......",
+            "..##..##..##..",
+            "..#.######.#..",
+            "..#..####..#..",
+            "..#...##...#..",
+            "..#........#..",
+            "..#........#..",
+            "..##########..",
+            "..............",
+            "..............",
+    };
     // the pencil writes with its bottom left corner
     static final String[] PENCIL = {
-            "...........kkk..",
-            "..........kpppk.",
-            ".........kopppk.",
-            "........kyyoppk.",
-            ".......kyYyyok..",
-            "......kyYyyzk...",
-            ".....kyYyyzk....",
-            "....kyYyyzk.....",
-            "...kyYyyzk......",
-            "..kcYyyzk.......",
-            "..kcczzk........",
-            ".kcccck.........",
-            ".kkcck..........",
-            ".kkkk...........",
-            ".k..............",
+            "................",
+            "...........kk...",
+            "..........kWWk..",
+            ".........kWWWWk.",
+            "........kWkWWWk.",
+            ".......kWWWkWk..",
+            "......kWWWWWk...",
+            ".....kWWWWWk....",
+            "....kWWWWWk.....",
+            "...kWWWWWk......",
+            "..kWWWWWk.......",
+            "..kWWWWk........",
+            ".kWWWWk.........",
+            ".kWWkk..........",
+            ".kkk............",
             "................",
     };
 
@@ -172,13 +189,7 @@ public class StationTextures {
             case 'v': return 0xFFD8D8D2;
             case 's': return 0xFFA9A9A2;   // ... its sides
             case 'K': return 0xFF1B1B1B;   // the cross
-            case 'k': return 0xFF202020;   // the pencil
-            case 'p': return 0xFFE88C94;
-            case 'o': return 0xFFC8C8C8;
-            case 'y': return 0xFFF2BE2A;
-            case 'Y': return 0xFFFFE07A;
-            case 'z': return 0xFFC08A14;
-            case 'c': return 0xFFF0D2A0;
+            case 'k': return 0xFF202020;   // the pencil's edge
             default: return 0;
         }
     }
@@ -228,6 +239,7 @@ public class StationTextures {
             button(menu, TRASH, 22, looks * 12, looks, true);
             button(menu, PLUS, 36, looks * 14, looks, false);
             button(menu, LOOP, 50, looks * 14, looks, false);
+            button(menu, IMPORT, 96, looks * 14, looks, false);
             // (on: in the yellow that the chosen route is marked with)
             button(menu, LOOP, 64, looks * 14, looks, false);
             for (int y = 0; y < 14; y++) for (int x = 0; x < 14; x++) {

@@ -5,6 +5,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.UUID;
@@ -16,9 +17,13 @@ import java.util.UUID;
 // spot: which track the plate is on, in terms that outlast the track's edges (see TrackEdge)
 // place: the middle of the plate. along: the way the track runs there, level, one block long
 // platform: its number, if it is one of several; otherwise it does not count
-public record Station(UUID id, Spot spot, Vec3 place, Vec3 along, String name, boolean platforms, int platform) {
+// color: how it is marked on the maps (see StationMapDots). All platforms of a station have the same one.
+public record Station(UUID id, Spot spot, Vec3 place, Vec3 along, String name, boolean platforms, int platform,
+                      DyeColor color) {
     public static final int NAME_LENGTH = 32;
     public static final int MOST_PLATFORMS = 999;
+    // until somebody chooses another
+    public static final DyeColor COLOR = DyeColor.RED;
 
     // A block of straight track and the way that the track in it runs, or a curve.
     public record Spot(BlockPos pos, TrackShape shape, UUID curve) {
@@ -37,8 +42,8 @@ public record Station(UUID id, Spot spot, Vec3 place, Vec3 along, String name, b
         return this.platforms ? Component.translatable("gui.ashenrail.station.platform_title", this.name, this.platform) : Component.literal(this.name);
     }
 
-    public Station with(String name, boolean platforms, int platform) {
-        return new Station(this.id, this.spot, this.place, this.along, name, platforms, platform);
+    public Station with(String name, boolean platforms, int platform, DyeColor color) {
+        return new Station(this.id, this.spot, this.place, this.along, name, platforms, platform, color);
     }
 
     // ---- saving and sending ------------------------------------------------------------------------
@@ -59,6 +64,7 @@ public record Station(UUID id, Spot spot, Vec3 place, Vec3 along, String name, b
         tag.putDouble("AlongZ", this.along.z);
         tag.putString("Name", this.name);
         if (this.platforms) tag.putInt("Platform", this.platform);
+        tag.putString("Color", this.color.getSerializedName());
         return tag;
     }
 
@@ -68,6 +74,7 @@ public record Station(UUID id, Spot spot, Vec3 place, Vec3 along, String name, b
                 : new Spot(NbtUtils.readBlockPos(tag.getCompound("Pos")), TrackShape.byName(tag.getString("Shape")), null);
         boolean platforms = tag.contains("Platform");
         return new Station(tag.getUUID("Id"), spot, new Vec3(tag.getDouble("X"), tag.getDouble("Y"), tag.getDouble("Z")),
-                new Vec3(tag.getDouble("AlongX"), 0.0d, tag.getDouble("AlongZ")), tag.getString("Name"), platforms, platforms ? tag.getInt("Platform") : 1);
+                new Vec3(tag.getDouble("AlongX"), 0.0d, tag.getDouble("AlongZ")), tag.getString("Name"), platforms, platforms ? tag.getInt("Platform") : 1,
+                DyeColor.byName(tag.getString("Color"), COLOR));
     }
 }

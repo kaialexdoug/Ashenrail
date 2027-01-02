@@ -2,8 +2,10 @@ package com.ashenlight.ashenrail;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -45,10 +47,14 @@ public final class ClientStations {
         if (draftLeft >= 0) draft = null;
     }
 
+    static List<Station> of(ResourceKey<Level> dimension) {
+        return dimension == null ? List.of() : ALL.getOrDefault(dimension.location(), List.of());
+    }
+
     // the stations of the dimension that the player is in
     static List<Station> here() {
         Minecraft minecraft = Minecraft.getInstance();
-        return minecraft.level == null ? List.of() : ALL.getOrDefault(minecraft.level.dimension().location(), List.of());
+        return minecraft.level == null ? List.of() : of(minecraft.level.dimension());
     }
 
     static Station draft() {

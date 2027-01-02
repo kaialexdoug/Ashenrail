@@ -26,6 +26,20 @@ public final class Schedule {
         public Route(String name) {
             this.name = name;
         }
+
+        // for another train: with the same stops, but those are its own
+        public Route copy() {
+            Route copy = new Route(this.name);
+            for (Stop stop : this.stops) {
+                Stop other = new Stop();
+                other.station = stop.station;
+                other.name = stop.name;
+                other.any = stop.any;
+                other.wait = stop.wait;
+                copy.stops.add(other);
+            }
+            return copy;
+        }
     }
 
     // A stop: one station, or any platform of a station that has several. Until a station has been chosen for

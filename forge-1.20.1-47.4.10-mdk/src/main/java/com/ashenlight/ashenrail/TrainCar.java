@@ -11,6 +11,7 @@ import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -957,8 +958,32 @@ public class TrainCar extends Entity {
         super.removePassenger(passenger);
         if (this.level().isClientSide) return;
 
-        this.riderSeats.remove(passenger.getUUID());
+        // (someone who leaves the game comes back to their seat: see TrainYard)
+        if (passenger.getUUID().equals(this.leaving)) this.leaving = null;
+        else this.riderSeats.remove(passenger.getUUID());
         publishSeats();
+    }
+
+    // server only: the rider who is just leaving the game
+    private UUID leaving = null;
+
+    void keepSeat(Entity rider) {
+        this.leaving = rider.getUUID();
+    }
+
+    boolean keepsSeatOf(Entity rider) {
+        return this.riderSeats.containsKey(rider.getUUID());
+    }
+
+    void giveUpSeatOf(Entity rider) {
+        this.riderSeats.remove(rider.getUUID());
+    }
+
+    // (The game takes what somebody rides out of the world when they leave, and keeps it with them. This
+    // stays with its train.)
+    @Override
+    public boolean hasExactlyOnePlayerPassenger() {
+        return false;
     }
 
     // Right-clicking a car with several seats puts the player in the seat nearest to where
@@ -2142,7 +2167,99 @@ public class TrainCar extends Entity {
             if (reason.shouldDestroy() && front != null && rear != null) settleName(front, rear);
         }
 
+        if (this.level() instanceof ServerLevel level) TrainYard.get(level).forget(this);
         super.remove(reason);
+    }
+
+    // ---- away from the world --------------------------------------------------------------
+    //
+    // Server: a car whose chunk is not loaded is out of the world, but not gone. It is still on its
+    // track and in its train, and moves with it (see TrainYard, which also saves it).
+
+    private boolean away = false;
+    // the game time at which it last ticked
+    private long lastTick = -1L;
+
+    public boolean isAway() {
+        return this.away;
+    }
+
+    boolean hasTicked() {
+        return this.lastTick == this.level().getGameTime();
+    }
+
+    boolean carriesPlayer() {
+        for (Entity rider : this.getPassengers()) {
+            if (rider instanceof Player) return true;
+        }
+        return false;
+    }
+
+    // it has been read from the save, and is not in the world yet
+    void startAway() {
+        this.away = true;
+    }
+
+    // (whoever rides it, a villager say, goes with it)
+    void goAway() {
+        List<Entity> riders = List.copyOf(this.getPassengers());
+        Map<UUID, Integer> seats = new HashMap<>(this.riderSeats);
+        for (Entity rider : riders) rider.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        this.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        this.away = true;
+
+        // (the game has made them get off)
+        this.riderSeats.putAll(seats);
+        for (Entity rider : riders) rider.startRiding(this, true);
+    }
+
+    void comeBack(ServerLevel level) {
+        this.revive();
+        this.setOldPosAndRot();
+        this.away = !level.addFreshEntity(this);
+        if (this.away) return;
+
+        for (Entity rider : List.copyOf(this.getPassengers())) {
+            rider.revive();
+            this.positionRider(rider);
+            rider.setOldPosAndRot();
+            level.addFreshEntity(rider);
+        }
+    }
+
+    // one tick, when it is not the world that ticks it
+    void tickAlone() {
+        this.setOldPosAndRot();
+        this.tickCount++;
+        this.tick();
+        for (Entity rider : this.getPassengers()) this.positionRider(rider);
+    }
+
+    // looks for its track again, if that was changed
+    void followTrack() {
+        if (this.currentEdge != null && this.currentEdge.removed) this.findReplacementEdge();
+    }
+
+    // it does not count as standing on its track any more
+    void forgetTrack() {
+        this.setEdge(null);
+    }
+
+    // (see TrainYard)
+    @Override
+    public boolean shouldBeSaved() {
+        return false;
+    }
+
+    // puts the cars of a train together as they were when they were saved, from its front to its rear.
+    // noses: whether each points toward the front
+    static void rejoin(List<TrainCar> cars, List<Boolean> noses) {
+        if (cars.size() == 1) return;
+        new TrainAssembly(cars);
+        for (int i = 0; i < cars.size(); i++) {
+            cars.get(i).facingTrainFront = noses.get(i);
+            if (i > 0) connectCouplers(!noses.get(i - 1), noses.get(i), cars.get(i - 1), cars.get(i));
+        }
     }
 
     // train assembly
@@ -2194,11 +2311,6 @@ public class TrainCar extends Entity {
     public TrainCar getPrev() {
         if (this.isAlone() || this.isLeadCar()) return null;
         return this.assembly.getCars().get(this.assembly.getIndex(this) - 1);
-    }
-
-    public boolean isTickCoordinator() {
-        if (this.isAlone()) return false;
-        return this == this.assembly.getTickCoordinator();
     }
 
     // animation
@@ -2534,6 +2646,10 @@ public class TrainCar extends Entity {
         float previousYaw = this.getYRot();
         this.setYRot(previousYaw + Mth.wrapDegrees(yaw - previousYaw));
 
+        // (a car that is in the world has the game load the chunk it moves into, there and then: it leaves first)
+        if (!this.level().isClientSide && this.isAddedToWorld() && !this.isVehicle()
+                && !this.level().hasChunk(Mth.floor(targetPos.x) >> 4, Mth.floor(targetPos.z) >> 4)) this.goAway();
+
         this.setPos(targetPos.x, targetPos.y, targetPos.z);
 
         this.setBoundingBox(this.makeBoundingBox(this.getX(), this.getY(), this.getZ()));
@@ -2854,7 +2970,10 @@ public class TrainCar extends Entity {
 
     @Override
     public void tick() {
-        super.tick();
+        this.lastTick = this.level().getGameTime();
+        // (where nothing is loaded there is nothing around it)
+        boolean alone = !this.level().isClientSide && (this.away || !this.level().isLoaded(this.blockPosition()));
+        if (!alone) super.tick();
 
         float yawBefore = this.getYRot();
         boolean wasOnEdge = this.onEdge();
@@ -2929,7 +3048,7 @@ public class TrainCar extends Entity {
                         // (and a curve that is too tight for how fast it goes throws it off)
                         CurveDerail.check(List.of(this), moved);
                     }
-                } else if (this.isTickCoordinator()) {
+                } else if (!this.assembly.hasMovedThisTick()) {
                     this.assembly.tickAssembly();
                 }
 
@@ -2942,7 +3061,7 @@ public class TrainCar extends Entity {
 
                 // coupling listener
                 if (this.quietCoupling > 0) this.quietCoupling--;
-                if (this.hasOpenCoupler() && !this.isDerailed()) {
+                if (!alone && this.hasOpenCoupler() && !this.isDerailed()) {
                     AABB searchBox = this.getBoundingBox().inflate(1.5d);
                     List<TrainCar> nearbyCars = this.level().getEntitiesOfClass(TrainCar.class, searchBox);
 
@@ -2957,7 +3076,7 @@ public class TrainCar extends Entity {
             }
 
             // nothing walks through the car, and it strikes what it runs into
-            CarCollision.tick(this);
+            if (!alone) CarCollision.tick(this);
 
             if (this.isLocomotive()) this.entityData.set(SUPPLIED, this.hasPowerSupply() && !this.isDerailed());
 

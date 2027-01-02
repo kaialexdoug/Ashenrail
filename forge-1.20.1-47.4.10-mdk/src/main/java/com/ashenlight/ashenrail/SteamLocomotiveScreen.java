@@ -14,13 +14,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 // The steam locomotive's train menu: a panel like a furnace's. At the top left are the two buttons for
-// decoupling (see DecoupleButton), the one for the train's schedule (see ScheduleButton), and the switch for
-// the lights of the train's other cars, if any of them has some. At the top right is the boiler, with as
-// much water in it as there is (see TankGauge). Under it is the fire, and to the left of that the place for
-// the fuel. The flame is gray while the fire is out; lit, it burns down as a furnace's does, over the
-// time that one piece of fuel lasts. Under these are the light that says whether the locomotive is using
-// fuel, the same as on the driver's display (see LeverHud: it has no power switch), and how much coal the
-// tender has.
+// decoupling (see DecoupleButton), and the switch for the lights of the train's other cars, if any of them
+// has some. At the top right is the boiler, with as much water in it as there is (see TankGauge). Under it is
+// the fire, and to the left of that the place for the fuel. The flame is gray while the fire is out; lit, it
+// burns down as a furnace's does, over the time that one piece of fuel lasts. Under these are the light that
+// says whether the locomotive is using fuel, the same as on the driver's display (see LeverHud: it has no
+// power switch), and how much coal the tender has. Beside it there is a panel for the train's schedule (see
+// SchedulePanel).
 //
 // The picture of the panel is made by model_tools/SteamMenuTexture.java. The water is the game's
 // own water.
@@ -48,7 +48,7 @@ public class SteamLocomotiveScreen extends AbstractContainerScreen<SteamLocomoti
     private static final int LIGHT_RIM = 0xFF000000, LIGHT_DARK = 0xFF1F4D22, LIGHT_LIT = 0xFF4FC456;
 
     // the buttons, one under the other
-    private static final int BUTTON_X = 8, BUTTON_Y = 20, BUTTON_WIDTH = 96, BUTTON_HEIGHT = 16, BUTTON_STEP = 17;
+    private static final int BUTTON_X = 8, BUTTON_Y = 24, BUTTON_WIDTH = 96, BUTTON_HEIGHT = 16, BUTTON_STEP = 18;
 
     // the slider for the speed limit, across the panel
     private static final int LIMIT_Y = 128, LIMIT_WIDTH = 160;
@@ -58,6 +58,7 @@ public class SteamLocomotiveScreen extends AbstractContainerScreen<SteamLocomoti
     private DecoupleButton front, back;
     private SpeedLimitSlider limit;
     private MenuSwitch lights;
+    private SchedulePanel schedule;
 
     public SteamLocomotiveScreen(SteamLocomotiveMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -72,20 +73,20 @@ public class SteamLocomotiveScreen extends AbstractContainerScreen<SteamLocomoti
         SteamLocomotive locomotive = this.menu.getLocomotive();
         if (locomotive == null) return;
 
+        this.leftPos = Math.max(0, Math.min(this.leftPos, this.width - this.imageWidth - SchedulePanel.ROOM));
         int x = this.leftPos + BUTTON_X, y = this.topPos + BUTTON_Y;
         this.front = new DecoupleButton(locomotive, true);
         this.back = new DecoupleButton(locomotive, false);
         this.addRenderableWidget(this.front.makeButton(x, y, BUTTON_WIDTH, BUTTON_HEIGHT));
         this.addRenderableWidget(this.back.makeButton(x, y + BUTTON_STEP, BUTTON_WIDTH, BUTTON_HEIGHT));
 
-        this.addRenderableWidget(ScheduleButton.make(locomotive, x, y + 2 * BUTTON_STEP, BUTTON_WIDTH, BUTTON_HEIGHT));
-
         // (there are no lights in this locomotive: this switch is for the other cars)
         this.lights = new MenuSwitch.Lights(locomotive, Component.translatable("gui.ashenrail.train_menu.lights.all"), true);
-        this.addRenderableWidget(this.lights.makeButton(x, y + 3 * BUTTON_STEP, BUTTON_WIDTH, BUTTON_HEIGHT));
+        this.addRenderableWidget(this.lights.makeButton(x, y + 2 * BUTTON_STEP, BUTTON_WIDTH, BUTTON_HEIGHT));
         this.showLights();
 
         this.limit = this.addRenderableWidget(new SpeedLimitSlider(locomotive, x, this.topPos + LIMIT_Y, LIMIT_WIDTH, BUTTON_HEIGHT));
+        this.schedule = new SchedulePanel(locomotive, this.menu.schedule, this.leftPos + this.imageWidth, this.topPos, this::addRenderableWidget);
     }
 
     private void showLights() {
@@ -107,6 +108,7 @@ public class SteamLocomotiveScreen extends AbstractContainerScreen<SteamLocomoti
             this.lights.refresh();
             this.showLights();
             this.limit.refresh();
+            this.schedule.refresh();
         }
         super.render(graphics, mouseX, mouseY, partialTicks);
         this.renderTooltip(graphics, mouseX, mouseY);
@@ -116,6 +118,7 @@ public class SteamLocomotiveScreen extends AbstractContainerScreen<SteamLocomoti
     protected void renderBg(GuiGraphics graphics, float partialTicks, int mouseX, int mouseY) {
         int left = this.leftPos, top = this.topPos;
         graphics.blit(PANEL, left, top, 0, 0, this.imageWidth, this.imageHeight);
+        if (this.schedule != null) this.schedule.draw(graphics);
 
         SteamLocomotive locomotive = this.menu.getLocomotive();
         TankGauge.draw(graphics, PANEL, left + TANK_X, top + TANK_Y, locomotive == null ? 0 : locomotive.getWater(), SteamLocomotive.MAX_WATER,
@@ -205,6 +208,12 @@ public class SteamLocomotiveScreen extends AbstractContainerScreen<SteamLocomoti
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         return this.isHovering(TANK_X, TANK_Y, TankGauge.WIDTH, TankGauge.HEIGHT, mouseX, mouseY) && TankGauge.click(this.menu, button)
                 || super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    // (a click on the panel beside it does not throw away what is on the pointer)
+    @Override
+    protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top, int button) {
+        return super.hasClickedOutside(mouseX, mouseY, left, top, button) && (this.schedule == null || !this.schedule.isOver(mouseX, mouseY));
     }
 
     // the key that opened the menu closes it again

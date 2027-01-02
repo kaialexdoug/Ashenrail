@@ -7,6 +7,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
@@ -16,6 +17,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.network.PacketDistributor;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -57,7 +59,7 @@ public class TrainMapSync extends SavedData {
 
     // every car calls this at the end of every tick, on the server
     public static void seen(TrainCar car) {
-        if (!(car.level() instanceof ServerLevel level) || car.isRemoved()) return;
+        if (!(car.level() instanceof ServerLevel level) || car.isRemoved() && !car.isAway()) return;
 
         TrainMapSync map = get(level);
         float x = (float) car.getX(), z = (float) car.getZ(), yaw = car.getYRot();
@@ -92,14 +94,19 @@ public class TrainMapSync extends SavedData {
         if (reason != null && reason != Entity.RemovalReason.UNLOADED_TO_CHUNK) get(level).forget(car.getUUID());
     }
 
+    // everything that is written down
+    Collection<TrainMapMessage.Car> known() {
+        return this.cars.values();
+    }
+
     // A car that is written down where everything is loaded, and is not there, was lost some other
     // way - with a chunk that was deleted or put back from a backup, say.
     private void lookForLostCars(ServerLevel level) {
+        TrainYard yard = TrainYard.get(level);
         List<UUID> lost = new ArrayList<>();
         for (TrainMapMessage.Car car : this.cars.values()) {
-            if (level.getEntity(car.id()) != null) continue;
-            BlockPos at = BlockPos.containing(car.x(), level.getSeaLevel(), car.z());
-            if (level.hasChunkAt(at) && level.isPositionEntityTicking(at)) lost.add(car.id());
+            if (yard.knows(car.id())) continue;
+            if (level.areEntitiesLoaded(ChunkPos.asLong(BlockPos.containing(car.x(), 0.0d, car.z())))) lost.add(car.id());
         }
         lost.forEach(this::forget);
     }

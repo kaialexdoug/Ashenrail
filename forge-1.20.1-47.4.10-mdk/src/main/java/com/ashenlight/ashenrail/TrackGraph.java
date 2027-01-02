@@ -1,5 +1,7 @@
 package com.ashenlight.ashenrail;
 
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
@@ -11,6 +13,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -413,6 +416,7 @@ public class TrackGraph extends SavedData {
         }
 
         BlockPos endPos = shape.offset(pos, posOffset);
+        if (level.isLoaded(pos)) this.looksAt(ChunkPos.asLong(pos));
 
         // whatever covered these blocks before is replaced. cars still riding an old edge
         // notice it was dropped and move themselves over to the new one.
@@ -467,6 +471,7 @@ public class TrackGraph extends SavedData {
 
     // the track that ran this way through the block at `pos` is gone from it
     public void remove(Level level, BlockPos pos, TrackShape shape) {
+        this.live.remove(pos.asLong());
         TrackEdge old = edgesBySpot.remove(new Spot(pos.immutable(), shape));
         if (old != null && !old.removed) dropEdge(old);
 
@@ -523,15 +528,20 @@ public class TrackGraph extends SavedData {
         for (int i = 0; i < sections.length; i++) {
             LevelChunkSection section = sections[i];
             // (this only looks at which kinds of blocks there are, and rules out nearly all of them)
-            if (section.hasOnlyAir() || !section.maybeHas(state -> state.getBlock() instanceof TrackBlock)) continue;
+            if (section.hasOnlyAir() || !section.maybeHas(state -> state.getBlock() instanceof TrackBlock || state.getBlock() instanceof TrackFillerBlock)) continue;
+            this.looksAt(chunk.getPos().toLong());
 
             BlockPos corner = new BlockPos(chunk.getPos().getMinBlockX(),
                     SectionPos.sectionToBlockCoord(chunk.getSectionYFromSectionIndex(i)), chunk.getPos().getMinBlockZ());
             for (int y = 0; y < 16; y++) {
                 for (int z = 0; z < 16; z++) {
                     for (int x = 0; x < 16; x++) {
-                        for (TrackShape shape : TrackBlock.shapes(section.getBlockState(x, y, z))) {
-                            BlockPos pos = corner.offset(x, y, z);
+                        BlockState state = section.getBlockState(x, y, z);
+                        if (!(state.getBlock() instanceof TrackBlock || state.getBlock() instanceof TrackFillerBlock)) continue;
+
+                        BlockPos pos = corner.offset(x, y, z);
+                        this.setLive(pos, state.hasProperty(PoweredTrackBlock.POWERED) && state.getValue(PoweredTrackBlock.POWERED));
+                        for (TrackShape shape : TrackBlock.shapes(state)) {
                             TrackEdge edge = edgesBySpot.get(new Spot(pos, shape));
                             if (edge == null || edge.removed) path(level, pos, shape);
                         }
@@ -559,8 +569,15 @@ public class TrackGraph extends SavedData {
     public List<TrackEdge> edgesAt(Level level, BlockPos pos) {
         List<TrackEdge> edges = new ArrayList<>(2);
 
-        for (TrackShape shape : TrackBlock.shapes(level.getBlockState(pos))) {
-            edges.add(edgeAt(level, pos, shape));
+        if (level.isLoaded(pos)) {
+            for (TrackShape shape : TrackBlock.shapes(level.getBlockState(pos))) {
+                edges.add(edgeAt(level, pos, shape));
+            }
+        } else {
+            for (TrackShape shape : TrackShape.values()) {
+                TrackEdge edge = straightEdge(pos, shape);
+                if (edge != null) edges.add(edge);
+            }
         }
         for (TrackCurve curve : curvesOver(pos)) {
             edges.add(curve.edge);
@@ -580,8 +597,6 @@ public class TrackGraph extends SavedData {
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 BlockPos pos = centre.offset(dx, 0, dz);
-                if (!level.isLoaded(pos)) continue;
-
                 for (TrackEdge edge : edgesAt(level, pos)) {
                     double nearest = edge.project(position);
                     if (Math.abs(edge.tangentAt(nearest).dot(along)) < 0.9d) continue;
@@ -857,6 +872,25 @@ public class TrackGraph extends SavedData {
     }
 
     // ---- power ----------------------------------------------------------------------------
+    //
+    // The blocks themselves know whether they have power (see TrackPower). Where they are not loaded, it
+    // is as it was when they last were: nothing changes there.
+
+    // the blocks with power on them, and the chunks that were ever looked through for them
+    private final LongSet live = new LongOpenHashSet(), lookedAt = new LongOpenHashSet();
+
+    void setLive(BlockPos pos, boolean on) {
+        if (on ? this.live.add(pos.asLong()) : this.live.remove(pos.asLong())) setDirty();
+    }
+
+    private void looksAt(long chunk) {
+        if (this.lookedAt.add(chunk)) setDirty();
+    }
+
+    // (in an older world, track that nobody has come near since is taken to have power)
+    private boolean wasLive(BlockPos pos) {
+        return this.live.contains(pos.asLong()) || !this.lookedAt.contains(ChunkPos.asLong(pos));
+    }
 
     // whether the track at this spot of an edge is powered track with power on it
     public boolean isLiveAt(Level level, TrackEdge edge, double distance) {
@@ -864,14 +898,16 @@ public class TrackGraph extends SavedData {
 
         if (edge.isCurve()) {
             TrackCurve curve = curves.get(edge.curveId);
-            return curve != null && TrackPower.isLive(level, curve);
+            if (curve == null) return false;
+            return level.isLoaded(curve.anchor) ? TrackPower.isLive(level, curve) : curve.electrified && wasLive(curve.anchor);
         }
 
         // a straight run: which of its blocks the spot is on
         double blockLength = edge.shape.isDiagonal() ? Math.sqrt(2.0d) : 1.0d;
         int last = (int) Math.round(edge.length / blockLength) - 1;
         int index = Mth.clamp(Mth.floor(distance / blockLength), 0, Math.max(0, last));
-        return PoweredTrackBlock.isLive(level, edge.shape.offset(edge.startPos, index));
+        BlockPos pos = edge.shape.offset(edge.startPos, index);
+        return level.isLoaded(pos) ? PoweredTrackBlock.isLive(level, pos) : wasLive(pos);
     }
 
     // ---- saving ---------------------------------------------------------------------------
@@ -892,6 +928,8 @@ public class TrackGraph extends SavedData {
             curveList.add(curve.toTag());
         }
         tag.put("Curves", curveList);
+        tag.putLongArray("Live", this.live.toLongArray());
+        tag.putLongArray("LookedAt", this.lookedAt.toLongArray());
 
         return tag;
     }
@@ -925,6 +963,9 @@ public class TrackGraph extends SavedData {
             graph.rememberEnds(curve);
             graph.addEdge(curve.edge);
         }
+
+        for (long pos : tag.getLongArray("Live")) graph.live.add(pos);
+        for (long chunk : tag.getLongArray("LookedAt")) graph.lookedAt.add(chunk);
 
         // Only the junctions are looked at after loading: a world from before there were
         // levers gets its levers, and nothing else is touched.

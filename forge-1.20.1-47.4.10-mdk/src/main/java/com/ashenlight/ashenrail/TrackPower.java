@@ -122,6 +122,7 @@ public class TrackPower {
             // from the lamps, and it has just looked at the whole line.
             if (state.getValue(PoweredTrackBlock.POWERED) != live) {
                 level.setBlock(pos, state.setValue(PoweredTrackBlock.POWERED, live), Block.UPDATE_CLIENTS);
+                if (graph != null) graph.setLive(pos, live);
             }
 
             // a curve that ends on this track is live when the track is
@@ -168,6 +169,8 @@ public class TrackPower {
         boolean live = hasSignal(level, curve) || PoweredTrackBlock.isLive(level, curve.posA) || PoweredTrackBlock.isLive(level, curve.posB);
         if (anchor.getValue(TrackFillerBlock.POWERED) != live) {
             level.setBlock(curve.anchor, anchor.setValue(TrackFillerBlock.POWERED, live), Block.UPDATE_CLIENTS);
+            TrackGraph graph = TrackGraph.get(level);
+            if (graph != null) graph.setLive(curve.anchor, live);
         }
     }
 

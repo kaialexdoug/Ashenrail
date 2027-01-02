@@ -11,9 +11,10 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
-// Keeps the chunks loaded that a train on a schedule is in and is coming to, so that it runs on when no
-// player is near. Every train on a schedule has one of these. (The game saves which chunks were kept, and
-// loads them again with the world: so the train comes back with it, and goes on.)
+// Keeps the chunks loaded that a train on a schedule stands in while it waits at a stop, so that what is there
+// to load and unload it works when no player is near. (From stop to stop it needs none: see TrainYard.) Every
+// train on a schedule has one of these. The game saves which chunks were kept, and loads them again with the
+// world.
 final class TrainChunks {
     // By world: what was kept when it was saved, by the locomotive that kept it. Each takes its own over. What
     // is left after a while belongs to a train that is not there any more, and is let go.

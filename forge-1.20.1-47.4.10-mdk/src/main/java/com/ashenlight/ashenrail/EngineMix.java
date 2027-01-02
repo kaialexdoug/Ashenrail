@@ -87,6 +87,16 @@ public final class EngineMix {
         return master;
     }
 
+    // The locomotive has only now come into sight, and is moving already: it is heard as if it had been all
+    // along, and not as if it had just set off. The same as in tick is told.
+    public void begin(double distance, double topSpeed, int drive) {
+        if (distance < MOVING_SPEED) return;
+        java.util.Arrays.fill(recent, distance);
+        position = EngineSet.position(distance, topSpeed);
+        startWith(drive < 0 ? Mode.DECELERATE : Mode.CONSTANT);
+        if (drive != 0) master = 1;
+    }
+
     // distance:           blocks the locomotive moved along the track this tick
     // topSpeed:           its top speed, blocks per tick
     // normalAcceleration: how fast it changes speed, blocks per tick per tick

@@ -14,7 +14,7 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public class NetworkPacket {
-    private static final String PROTOCOL_VERSION = "11";
+    private static final String PROTOCOL_VERSION = "12";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(AshenRail.MODID, "main"),
@@ -60,7 +60,7 @@ public class NetworkPacket {
 
                         if (player != null && player.getVehicle() instanceof TrainCar trainCar) {
                             // (on a train that runs by its schedule, only the driver can)
-                            if (trainCar.isDriver(player)) Autopilot.takeOver(trainCar, player);
+                            if (trainCar.isDriver(player)) Autopilot.takeOver(trainCar);
                             else if (Autopilot.driving(trainCar.getGroupCars()) != null) return;
                             trainCar.toggleReversed();
 
@@ -87,7 +87,7 @@ public class NetworkPacket {
 
                         // only the driver of a locomotive has a lever to move
                         if (player != null && player.getVehicle() instanceof TrainCar trainCar && trainCar.isDriver(player)) {
-                            Autopilot.takeOver(trainCar, player);
+                            Autopilot.takeOver(trainCar);
                             trainCar.setLever(trainCar.getLever() + message.steps);
 
                             // A locomotive with no switch has nothing else to tell its driver why
@@ -131,6 +131,7 @@ public class NetworkPacket {
 
                         // only the driver of a locomotive steers
                         if (player != null && player.getVehicle() instanceof TrainCar trainCar && trainCar.isDriver(player)) {
+                            if (message.steer != 0) Autopilot.takeOver(trainCar);
                             trainCar.steer(player, message.steer);
                         }
                     });
@@ -158,7 +159,7 @@ public class NetworkPacket {
                                 // track), or off the track, where it has no power at all
                                 player.displayClientMessage(trainCar.getNoPowerMessage(), true);
                             } else {
-                                Autopilot.takeOver(trainCar, player);
+                                Autopilot.takeOver(trainCar);
                                 trainCar.switchPower(!trainCar.isPowered());
                             }
                         }
@@ -365,6 +366,19 @@ public class NetworkPacket {
                 (message, context) -> {
                     context.get().enqueueWork(() ->
                             DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ScheduleScreen.receive(message)));
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        // the schedule of another train, for a driver who takes routes from it
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                TrainRoutesMessage.class,
+                TrainRoutesMessage::write,
+                TrainRoutesMessage::read,
+                (message, context) -> {
+                    context.get().enqueueWork(() ->
+                            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ImportScreen.receive(message)));
                     context.get().setPacketHandled(true);
                 }
         );

@@ -6,22 +6,21 @@ import net.minecraft.network.chat.Component;
 
 import java.util.UUID;
 
-// Sent by the server to a train's driver who looks at its schedule: whether it runs, what the train is
-// doing, and which stop it is going to (null: none). When they open it, the schedule comes with it.
-public record ScheduleMessage(CompoundTag schedule, boolean running, Component status, UUID heading) {
+// Sent by the server to a train's driver who looks at its schedule: what the train is doing, and which stop
+// it is going to (null: none). When they open it, the schedule comes with it.
+public record ScheduleMessage(CompoundTag schedule, Component status, UUID heading) {
 
     static ScheduleMessage of(Autopilot pilot, boolean opens) {
-        return new ScheduleMessage(opens ? pilot.schedule().toTag() : null, pilot.isRunning(), pilot.status(), pilot.isRunning() ? pilot.heading() : null);
+        return new ScheduleMessage(opens ? pilot.schedule().toTag() : null, pilot.status(), pilot.state() == Autopilot.State.READY ? null : pilot.heading());
     }
 
     public void write(FriendlyByteBuf buffer) {
         buffer.writeNbt(this.schedule);
-        buffer.writeBoolean(this.running);
         buffer.writeComponent(this.status);
         buffer.writeNullable(this.heading, FriendlyByteBuf::writeUUID);
     }
 
     public static ScheduleMessage read(FriendlyByteBuf buffer) {
-        return new ScheduleMessage(buffer.readNbt(), buffer.readBoolean(), buffer.readComponent(), buffer.readNullable(FriendlyByteBuf::readUUID));
+        return new ScheduleMessage(buffer.readNbt(), buffer.readComponent(), buffer.readNullable(FriendlyByteBuf::readUUID));
     }
 }

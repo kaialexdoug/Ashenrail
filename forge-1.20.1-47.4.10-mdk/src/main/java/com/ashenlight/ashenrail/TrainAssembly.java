@@ -80,18 +80,13 @@ public class TrainAssembly {
         return locomotives;
     }
 
-    // minecraft's tick order appears to be from lower entity id's to higher ones, so we need to get the
-    // lowest id car in the assembly in order to determine the coordinator.
-    public TrainCar getTickCoordinator() {
-        TrainCar coordinator = this.cars.get(0);
-
+    // The first of its cars to tick moves the whole train, whichever that is: the others then only see to
+    // where that has brought them. (So all of them are where they belong at the end of the tick.)
+    public boolean hasMovedThisTick() {
         for (TrainCar car : this.cars) {
-            if (car.getId() < coordinator.getId()) {
-                coordinator = car;
-            }
+            if (car.hasMovedThisTick()) return true;
         }
-
-        return coordinator;
+        return false;
     }
 
     public int getIndex(TrainCar car) {

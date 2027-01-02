@@ -15,11 +15,11 @@ import java.util.List;
 // (see MenuSwitch): the power switch, if it is a locomotive's; the lights of this car, if it has some;
 // and the lights of every car of the train at once. Under them are the two buttons that let go of the
 // cars in front and at the back (see DecoupleButton), and in a locomotive, across the panel, the slider
-// for the speed limit (see SpeedLimitSlider) and the button for the train's schedule (see
-// ScheduleButton). The train's name is at the top, if it has one. On the right is the diesel
-// locomotive's tank, with as much oil in it as there is, and in a car that is not a locomotive a
-// picture of the car. The electric locomotive has nothing there, and its buttons reach across the
-// whole panel. The player's things are below.
+// for the speed limit (see SpeedLimitSlider). The train's name is at the top, if it has one. On the
+// right is the diesel locomotive's tank, with as much oil in it as there is, and in a car that is not a
+// locomotive a picture of the car. The electric locomotive has nothing there, and its buttons reach
+// across the whole panel. The player's things are below. Beside a locomotive's menu there is a panel for
+// the train's schedule (see SchedulePanel).
 //
 // The picture of the panel is made by model_tools/SteamMenuTexture.java.
 public class TrainMenuScreen extends AbstractContainerScreen<TrainMenu> {
@@ -34,8 +34,6 @@ public class TrainMenuScreen extends AbstractContainerScreen<TrainMenu> {
     // the buttons, one under the other. (The panel is made for five of them; fewer stand in the middle.)
     private static final int BUTTON_X = 8, BUTTON_Y = 19, BUTTON_WIDTH = 96, FULL_WIDTH = 160, BUTTON_HEIGHT = 16, BUTTON_STEP = 18;
     private static final int MOST_BUTTONS = 5;
-    // a locomotive has two rows more, and they are closer together
-    private static final int CLOSE_STEP = 17;
 
     // the tank, or the box with the picture of the car in its place: where it is on the panel, and
     // where the backs of the two are on the picture, outside of the panel
@@ -45,12 +43,13 @@ public class TrainMenuScreen extends AbstractContainerScreen<TrainMenu> {
 
     // The slider, in a row of its own under the buttons, that the panel is taller by: its picture is cut
     // there, and a plain piece of it is put in between.
-    private static final int LIMIT_Y = BUTTON_Y + MOST_BUTTONS * CLOSE_STEP;
+    private static final int LIMIT_Y = BUTTON_Y + MOST_BUTTONS * BUTTON_STEP;
     private static final int CUT = 110, PLAIN = 40;
 
     private final List<MenuSwitch> switches = new ArrayList<>();
     private DecoupleButton front, back;
     private SpeedLimitSlider limit;
+    private SchedulePanel schedule;
 
     public TrainMenuScreen(TrainMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -73,17 +72,17 @@ public class TrainMenuScreen extends AbstractContainerScreen<TrainMenu> {
         this.back = new DecoupleButton(car, false);
 
         int width = hasTank(car) || hasPicture(car) ? BUTTON_WIDTH : FULL_WIDTH;
-        int step = car.isLocomotive() ? CLOSE_STEP : BUTTON_STEP;
-        int x = this.leftPos + BUTTON_X, y = this.topPos + BUTTON_Y + (MOST_BUTTONS - this.switches.size() - 2) * step / 2;
+        if (car.isLocomotive()) this.leftPos = Math.max(0, Math.min(this.leftPos, this.width - this.imageWidth - SchedulePanel.ROOM));
+        int x = this.leftPos + BUTTON_X, y = this.topPos + BUTTON_Y + (MOST_BUTTONS - this.switches.size() - 2) * BUTTON_STEP / 2;
         for (MenuSwitch menuSwitch : this.switches) {
             this.addRenderableWidget(menuSwitch.makeButton(x, y, width, BUTTON_HEIGHT));
-            y += step;
+            y += BUTTON_STEP;
         }
         this.addRenderableWidget(this.front.makeButton(x, y, width, BUTTON_HEIGHT));
-        this.addRenderableWidget(this.back.makeButton(x, y + step, width, BUTTON_HEIGHT));
+        this.addRenderableWidget(this.back.makeButton(x, y + BUTTON_STEP, width, BUTTON_HEIGHT));
         if (car.isLocomotive()) {
             this.limit = this.addRenderableWidget(new SpeedLimitSlider(car, x, this.topPos + LIMIT_Y, FULL_WIDTH, BUTTON_HEIGHT));
-            this.addRenderableWidget(ScheduleButton.make(car, x, this.topPos + LIMIT_Y + CLOSE_STEP, FULL_WIDTH, BUTTON_HEIGHT));
+            this.schedule = new SchedulePanel(car, this.menu.schedule, this.leftPos + this.imageWidth, this.topPos, this::addRenderableWidget);
         }
     }
 
@@ -110,7 +109,10 @@ public class TrainMenuScreen extends AbstractContainerScreen<TrainMenu> {
             this.front.refresh();
             this.back.refresh();
         }
-        if (this.limit != null) this.limit.refresh();
+        if (this.limit != null) {
+            this.limit.refresh();
+            this.schedule.refresh();
+        }
         super.render(graphics, mouseX, mouseY, partialTicks);
         this.renderTooltip(graphics, mouseX, mouseY);
     }
@@ -121,6 +123,7 @@ public class TrainMenuScreen extends AbstractContainerScreen<TrainMenu> {
         graphics.blit(PANEL, this.leftPos, this.topPos, 0, 0, this.imageWidth, CUT);
         graphics.blit(PANEL, this.leftPos, this.topPos + CUT, 0, PLAIN, this.imageWidth, taller);
         graphics.blit(PANEL, this.leftPos, this.topPos + CUT + taller, 0, CUT, this.imageWidth, this.imageHeight - taller - CUT);
+        if (this.schedule != null) this.schedule.draw(graphics);
 
         TrainCar car = this.menu.getCar();
         int x = this.leftPos + TANK_X, y = this.topPos + TANK_Y, width = TankGauge.WIDTH, height = TankGauge.HEIGHT;
@@ -152,6 +155,12 @@ public class TrainMenuScreen extends AbstractContainerScreen<TrainMenu> {
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (this.limit != null) this.limit.letGo();
         return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    // (a click on the panel beside it does not throw away what is on the pointer)
+    @Override
+    protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top, int button) {
+        return super.hasClickedOutside(mouseX, mouseY, left, top, button) && (this.schedule == null || !this.schedule.isOver(mouseX, mouseY));
     }
 
     private boolean isOverTank(double mouseX, double mouseY) {

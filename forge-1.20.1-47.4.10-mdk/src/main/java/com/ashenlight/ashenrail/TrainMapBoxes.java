@@ -110,8 +110,11 @@ public class TrainMapBoxes {
     private static final float SHORTEST = 2.0f;
 
     private static int colour(byte color) {
-        if (color < 0) return NO_COLOUR;
-        float[] parts = DyeColor.byId(color).getTextureDiffuseColors();
+        return color < 0 ? NO_COLOUR : solid(DyeColor.byId(color));
+    }
+
+    static int solid(DyeColor color) {
+        float[] parts = color.getTextureDiffuseColors();
         return 0xFF000000 | Math.round(parts[0] * 255.0f) << 16 | Math.round(parts[1] * 255.0f) << 8 | Math.round(parts[2] * 255.0f);
     }
 

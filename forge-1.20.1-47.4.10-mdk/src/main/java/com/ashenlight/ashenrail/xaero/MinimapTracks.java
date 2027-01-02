@@ -1,5 +1,6 @@
 package com.ashenlight.ashenrail.xaero;
 
+import com.ashenlight.ashenrail.StationMapDots;
 import com.ashenlight.ashenrail.TrackMapLines;
 import com.ashenlight.ashenrail.TrainCar;
 import com.ashenlight.ashenrail.TrainMapBoxes;
@@ -27,7 +28,7 @@ import java.lang.reflect.Field;
 import java.util.Iterator;
 import java.util.List;
 
-// The tracks on Xaero's Minimap, and the trains on them: in the map itself, under the dots and
+// The tracks on Xaero's Minimap, and the stations and the trains on them: in the map itself, under the dots and
 // the waypoints, turning with it and cut off at its edge like the ground it shows.
 //
 // Like the world map, the minimap draws "elements" - things at a place in the world - each
@@ -52,6 +53,8 @@ public final class MinimapTracks extends MinimapElementRenderer<Object, MinimapT
     private static final float BOX_LEAST = 5.0f;
     // (a whole pixel: of anything thinner, a side would be missing now and then)
     private static final float BOX_EDGE = 1.0f;
+    // the squares that a station's circle is made of
+    private static final float SQUARE = 1.0f;
 
     // the minimap is drawn on a square of 512 pixels: nothing further than this from its
     // middle can be seen
@@ -133,7 +136,7 @@ public final class MinimapTracks extends MinimapElementRenderer<Object, MinimapT
         try {
             XaeroMaps.takeCarsOffTheRadar();
             List<float[]> lines = TrackMapLines.of(info.mapDimension);
-            if (lines.isEmpty() && !TrainMapBoxes.any(info.mapDimension)) return false;
+            if (lines.isEmpty() && !TrainMapBoxes.any(info.mapDimension) && !StationMapDots.any(info.mapDimension)) return false;
 
             // The minimap has moved its drawing from the middle of the map to the whole pixel
             // nearest the element, and says how far off that is: together, where PROBE blocks
@@ -152,6 +155,7 @@ public final class MinimapTracks extends MinimapElementRenderer<Object, MinimapT
             pose.translate(-acrossMoved, -downMoved, 0.0f);
             float white = Mth.clamp((float) zoom * WHITE_OF_A_BLOCK, WHITE_LEAST, WHITE_MOST);
             TrackMapLines.draw(pose.last().pose(), lines, info.renderPos.x, info.renderPos.z, a, b, white, EDGE, REACH);
+            StationMapDots.draw(pose.last().pose(), info.mapDimension, info.renderPos.x, info.renderPos.z, a, b, SQUARE, BOX_EDGE, REACH);
             TrainMapBoxes.draw(pose.last().pose(), info.mapDimension, info.renderPos.x, info.renderPos.z, a, b,
                     Math.max(BOX_LEAST, white + 2.0f * EDGE), BOX_EDGE, REACH);
             pose.popPose();

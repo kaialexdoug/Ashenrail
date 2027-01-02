@@ -37,6 +37,9 @@ public class ServerEvents {
 
         // stations go with the track they are on
         Stations.get(level).tick(level, graph);
+
+        // the trains, where the world does not move them on itself
+        TrainYard.get(level).tick(level);
         TrainChunks.tick(level);
     }
 

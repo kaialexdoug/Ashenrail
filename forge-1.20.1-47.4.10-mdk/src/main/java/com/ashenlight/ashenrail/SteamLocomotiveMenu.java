@@ -25,6 +25,7 @@ public class SteamLocomotiveMenu extends AbstractContainerMenu {
 
     // (null on a client that has lost sight of the locomotive in the meantime)
     private final SteamLocomotive locomotive;
+    final ScheduleState schedule;
 
     // the server's
     public SteamLocomotiveMenu(int id, Inventory inventory, SteamLocomotive locomotive) {
@@ -40,6 +41,8 @@ public class SteamLocomotiveMenu extends AbstractContainerMenu {
     private SteamLocomotiveMenu(int id, Inventory inventory, SteamLocomotive locomotive, Container fuel) {
         super(AshenRail.STEAM_LOCOMOTIVE_MENU.get(), id);
         this.locomotive = locomotive;
+        this.schedule = new ScheduleState(locomotive);
+        this.addDataSlot(this.schedule);
 
         this.addSlot(new Slot(fuel, 0, FUEL_X, FUEL_Y) {
             @Override

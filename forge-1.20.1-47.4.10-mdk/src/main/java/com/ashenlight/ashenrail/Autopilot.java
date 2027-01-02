@@ -6,8 +6,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -24,8 +28,12 @@ import java.util.UUID;
 // From stop to stop: it has the way worked out (see TrackPlan), tells the train's route which way to take
 // where the track divides, and goes as fast as it can. Ahead of a curve it slows down to what is smooth
 // there (see CurveSpeed), and it comes to rest with the middle of its first car on the station's plate (see
-// Approach). It stops short of another train that stands in its way, and goes on when that is gone; and it
-// keeps the chunks it is in, and is coming to, loaded (see TrainChunks).
+// Approach). It stops short of another train that stands in its way, and goes on when that is gone. It does
+// all that where nothing is loaded as well (see TrainYard); while it waits at a stop, it has the chunks there
+// loaded (see TrainChunks).
+//
+// The schedule is paused when somebody takes one of the levers, and when there is no way to the next stop.
+// It is run again from where it was then, or set back to its beginning.
 final class Autopilot {
     // how hard it pulls, and how hard it brakes ahead of a curve, as a part of all there is
     private static final double PULL = 0.8d, BRAKE = 0.5d;
@@ -38,16 +46,21 @@ final class Autopilot {
     // a platform is taken while a car of another train is this near to its plate, and not only by half its length
     private static final double PLATFORM_ROOM = 2.0d;
 
-    // in ticks: between two looks for a way where there was none, for a free platform, and for power; how often
-    // the chunks are looked at; and how long it waits for the rest of its train when the world was loaded
-    private static final int TRY_AGAIN = 100, LOOK_ROUND = 40, SEE_TO_CHUNKS = 5, PATIENCE = 400;
+    // in ticks: between two looks for a free platform, and for power; for a way, and at the chunks; and how long
+    // it waits for the rest of its train when the world was loaded, and for the chunks at a stop
+    private static final int LOOK_ROUND = 40, TRY_AGAIN = 5, PATIENCE = 400;
 
     // what it is doing (see `status`)
-    private enum Doing { NOTHING, TRAVELLING, WAITING, BLOCKED, NO_WAY, NO_POWER, NO_STOPS, FINISHED, TAKEN_OVER }
+    private enum Doing { NOTHING, TRAVELLING, WAITING, BLOCKED, NO_WAY, NO_POWER, NO_STOPS, FINISHED, PAUSED }
+
+    // how the schedule stands, for the train menu: at its beginning, and not running; running; or paused
+    enum State { READY, RUNNING, PAUSED }
 
     private final TrainCar locomotive;
     private Schedule schedule = new Schedule();
-    private boolean running = false;
+    private boolean running = false, paused = false;
+    // who ran it: they are told when it pauses, if nobody is aboard
+    private UUID startedBy = null;
     private Doing doing = Doing.NOTHING;
 
     // the stop it is going to, or waits at: where in the schedule that is, and its key, once it has been
@@ -56,6 +69,8 @@ final class Autopilot {
     private int place = 0;
     private UUID heading = null;
     private int waiting = 0;
+    // where it stood, if it was waiting when it was paused
+    private Vec3 pausedAt = null;
     // whether it has been to any since it was started
     private boolean arrived = false;
     private Component headingTitle = Component.empty();
@@ -93,11 +108,14 @@ final class Autopilot {
         return null;
     }
 
-    // the one whose schedule is the train's: that one, or the first that has any
+    // the one whose schedule is the train's: that one, or the one that was paused, or the first that has any
     static Autopilot of(TrainCar locomotive) {
         List<TrainCar> cars = locomotive.getGroupCars();
         Autopilot driving = driving(cars);
         if (driving != null) return driving;
+        for (TrainCar car : cars) {
+            if (car.isLocomotive() && car.autopilot().paused) return car.autopilot();
+        }
         for (TrainCar car : cars) {
             if (car.isLocomotive() && !car.autopilot().schedule.isEmpty()) return car.autopilot();
         }
@@ -110,6 +128,10 @@ final class Autopilot {
 
     boolean isRunning() {
         return this.running;
+    }
+
+    State state() {
+        return this.running ? State.RUNNING : this.paused ? State.PAUSED : State.READY;
     }
 
     UUID heading() {
@@ -128,25 +150,41 @@ final class Autopilot {
         this.nextTry = 0;
     }
 
-    // It goes on with the stop that it was going to when it was stopped; if it had finished, or that one is
-    // gone, from the top.
-    void start() {
-        if (this.running) return;
+    // It goes on from where it was when it was paused; if the stop it was going to is gone, or it had finished,
+    // from the top.
+    void start(Player by) {
+        if (this.running || this.schedule.isEmpty() || this.locomotive.isDerailed()) return;
+        // (it was waiting at a stop: for what is left of that, if it has not been driven on since)
+        if (this.waiting > 0 && this.pausedAt != null && this.pausedAt.distanceToSqr(this.locomotive.position()) > 1.0d) this.goOn();
+        if (this.heading != null ? this.find(this.heading) < 0 : this.place >= this.schedule.stops().size()) this.toBeginning();
+
         this.running = true;
+        this.paused = false;
+        this.startedBy = by.getUUID();
         this.doing = Doing.TRAVELLING;
         this.plan = null;
         this.nextTry = 0;
-        this.waiting = 0;
         this.missing = 0;
+        this.patience = PATIENCE;
         this.arrived = false;
         this.ticks = 0;
         this.effort = this.locomotive.getEffort();
-        // (at once: it may be left alone before its first tick)
-        if (this.locomotive.level() instanceof ServerLevel level) this.chunks.keep(level, this.locomotive.getUUID(), chunksOf(this.locomotive.getGroupCars()));
-        if (this.heading != null ? this.find(this.heading) < 0 : this.place >= this.schedule.stops().size()) {
-            this.heading = null;
-            this.place = 0;
-        }
+    }
+
+    // back to the first stop, and not running
+    void reset() {
+        this.toBeginning();
+        this.paused = false;
+        if (this.running) {
+            this.end(Doing.NOTHING);
+            this.brake();
+        } else this.doing = Doing.NOTHING;
+    }
+
+    private void toBeginning() {
+        this.place = 0;
+        this.heading = null;
+        this.waiting = 0;
     }
 
     private void end(Doing why) {
@@ -162,30 +200,48 @@ final class Autopilot {
         }
     }
 
-    // The driver has moved one of the levers of this locomotive: the train is theirs. The other locomotives of
-    // the train, where nobody is, stop pulling.
-    static void takeOver(TrainCar locomotive, Player driver) {
+    // The driver has moved one of the levers of this locomotive, or steers: the train is theirs. The other
+    // locomotives of the train, where nobody is, stop pulling.
+    static void takeOver(TrainCar locomotive) {
         Autopilot driving = driving(locomotive.getGroupCars());
         if (driving == null) return;
-        driving.interrupt();
+        driving.stop(Doing.PAUSED, "message.ashenrail.schedule.paused");
         for (TrainCar car : locomotive.getGroupCars()) {
             if (car != locomotive && car.isLocomotive()) car.setLever(0);
         }
-        NoticeMessage.show(driver, Component.translatable("message.ashenrail.schedule.stopped"));
     }
 
-    // stopped in its menu: the train brakes to a stand
-    void stop() {
-        this.interrupt();
+    // paused in its menu: the train brakes to a stand
+    void pause() {
+        if (!this.running) return;
+        this.stop(Doing.PAUSED, null);
+        this.brake();
+    }
+
+    private void brake() {
         for (TrainCar car : this.locomotive.getGroupCars()) {
             if (car.isLocomotive()) car.setLever(car == this.locomotive ? -3 : 0);
         }
     }
 
-    private void interrupt() {
-        // (it need not wait again where it is)
-        if (this.waiting > 0) this.goOn();
-        this.end(Doing.TAKEN_OVER);
+    // says: what everybody aboard is told, if anything; or if there is nobody, whoever ran the schedule
+    private void stop(Doing why, String says) {
+        if (this.waiting > 0) this.pausedAt = this.locomotive.position();
+        this.end(why);
+        this.paused = true;
+        if (says == null || this.locomotive.level().getServer() == null) return;
+
+        Component notice = Component.translatable(says);
+        boolean told = false;
+        for (TrainCar car : this.locomotive.getGroupCars()) {
+            for (Entity rider : car.getPassengers()) {
+                if (!(rider instanceof Player player)) continue;
+                player.sendSystemMessage(notice);
+                told = true;
+            }
+        }
+        Player runner = told || this.startedBy == null ? null : this.locomotive.level().getServer().getPlayerList().getPlayer(this.startedBy);
+        if (runner != null) runner.sendSystemMessage(notice);
     }
 
     // the locomotive is off the track, or gone
@@ -216,11 +272,10 @@ final class Autopilot {
             if (car.autopilot().running) car.autopilot().end(Doing.NOTHING);
         }
 
-        LongSet near = chunksOf(cars);
-        double wanted = this.follow(level, graph, cars, speed, near);
-        // (the schedule is done)
+        double wanted = this.follow(level, graph, cars, speed);
+        // (the schedule is done, or there is no way on)
         if (!this.running) wanted = 0.0d;
-        else if (this.ticks % SEE_TO_CHUNKS == 1) this.chunks.keep(level, this.locomotive.getUUID(), near);
+        else if (this.ticks % TRY_AGAIN == 1) this.chunks.keep(level, this.locomotive.getUUID(), this.waiting > 0 ? chunksOf(cars) : LongSet.of());
 
         this.effort = wanted;
         for (TrainCar car : cars) {
@@ -228,9 +283,15 @@ final class Autopilot {
         }
     }
 
+    // every chunk that any part of the train is in
     private static LongSet chunksOf(List<TrainCar> cars) {
         LongSet chunks = new LongOpenHashSet();
-        for (TrainCar car : cars) chunks.add(car.chunkPosition().toLong());
+        for (TrainCar car : cars) {
+            AABB box = car.getBoundingBox();
+            for (int x = Mth.floor(box.minX) >> 4; x <= Mth.floor(box.maxX) >> 4; x++) {
+                for (int z = Mth.floor(box.minZ) >> 4; z <= Mth.floor(box.maxZ) >> 4; z++) chunks.add(ChunkPos.asLong(x, z));
+            }
+        }
         return chunks;
     }
 
@@ -250,8 +311,8 @@ final class Autopilot {
         return TrainCar.eased(this.effort, speed == 0.0d ? 0.0d : -Approach.COMFORTABLE);
     }
 
-    // The effort for this tick. near: takes the chunks that the train is coming to.
-    private double follow(ServerLevel level, TrackGraph graph, List<TrainCar> cars, double speed, LongSet near) {
+    // the effort for this tick
+    private double follow(ServerLevel level, TrackGraph graph, List<TrainCar> cars, double speed) {
         // the world was just loaded, and some of its cars are not coupled to it yet
         if (cars.size() < this.missing && this.patience-- > 0) return this.rest(speed);
         this.missing = 0;
@@ -259,7 +320,9 @@ final class Autopilot {
         Collection<Station> stations = Stations.get(level).all();
         if (this.waiting > 0) {
             this.doing = Doing.WAITING;
-            if (speed == 0.0d && --this.waiting == 0) this.goOn();
+            // (the time does not count before all of it is there, and can be loaded)
+            boolean there = cars.stream().noneMatch(TrainCar::isAway) || this.patience-- <= 0;
+            if (speed == 0.0d && there && --this.waiting == 0) this.goOn();
             return this.rest(speed);
         }
 
@@ -275,9 +338,11 @@ final class Autopilot {
         // is the way still good?
         if (this.plan != null && (this.front != cars.get(0) || this.rear != cars.get(cars.size() - 1) || this.isTrackGone(graph))) this.forget();
         if (this.plan == null) {
-            if (this.ticks >= this.nextTry) this.look(graph, cars, speed, needs, stop, plates, false);
+            boolean none = this.ticks >= this.nextTry && this.look(graph, cars, speed, needs, stop, plates, false);
             if (this.plan == null) {
-                this.doing = Doing.NO_WAY;
+                // (a train that rolls has only looked the one way, and looks again once it stands)
+                this.doing = Doing.TRAVELLING;
+                if (none && speed == 0.0d) this.stop(Doing.NO_WAY, "message.ashenrail.schedule.no_way");
                 return this.rest(speed);
             }
         } else if (plates.size() > 1 && this.ticks % LOOK_ROUND == 0 && isTaken(this.plan.goal, cars)) {
@@ -292,7 +357,7 @@ final class Autopilot {
         if (ahead == 0.0d) this.setReversers(cars, leg.towardFront());
         cars.get(0).route().drive(0, leg.towardFront());
 
-        Ahead way = this.lookAhead(level, graph, cars, leg, Math.max(LOOK, needs + ahead * SOONER), near);
+        Ahead way = this.lookAhead(level, graph, cars, leg, Math.max(LOOK, needs + ahead * SOONER));
         if (way == null) {
             // (it is not where it was to be: whoever drove the train before has sent it another way)
             this.forget();
@@ -393,21 +458,25 @@ final class Autopilot {
         }
         // (at the last one it has nothing to wait for)
         if (!this.schedule.loop && this.place == this.schedule.stops().size() - 1) this.finish(Doing.FINISHED);
-        else this.waiting = Math.max(1, stop.wait * 20);
+        else {
+            this.waiting = Math.max(1, stop.wait * 20);
+            this.patience = PATIENCE;
+        }
     }
 
     // ---- the way there ----------------------------------------------------------------------------
 
     private void forget() {
         this.plan = null;
-        this.nextTry = Math.min(this.nextTry, this.ticks + SEE_TO_CHUNKS);
+        this.nextTry = Math.min(this.nextTry, this.ticks + TRY_AGAIN);
     }
 
-    // looks for the best way to one of these plates. other: only if it is to another one than now
-    private void look(TrackGraph graph, List<TrainCar> cars, double speed, double needs, Schedule.Stop stop, List<Station> plates, boolean other) {
+    // Looks for the best way to one of these plates. other: only if it is to another one than now. Returns
+    // whether there is none.
+    private boolean look(TrackGraph graph, List<TrainCar> cars, double speed, double needs, Schedule.Stop stop, List<Station> plates, boolean other) {
         // (track was changed under a car, and it has not found the new one yet)
         for (TrainCar car : cars) {
-            if (car.cursor().edge.removed) return;
+            if (car.cursor().edge.removed) return false;
         }
 
         List<TrackPlan.Goal> goals = new ArrayList<>(), free = new ArrayList<>();
@@ -418,7 +487,7 @@ final class Autopilot {
             goals.add(goal);
             if (!isTaken(goal, cars)) free.add(goal);
         }
-        if (other && free.isEmpty()) return;
+        if (other && free.isEmpty()) return false;
 
         boolean stands = speed == 0.0d;
         TrackRoute route = cars.get(0).route();
@@ -430,8 +499,8 @@ final class Autopilot {
         if (found == null && !other && free.size() < goals.size()) found = TrackPlan.find(graph, route, cars, goals, onlyWay, least);
 
         // (a train that rolls stops first, and then looks both ways)
-        if (!other) this.nextTry = this.ticks + (stands && found == null ? TRY_AGAIN : SEE_TO_CHUNKS);
-        if (found == null) return;
+        if (!other) this.nextTry = this.ticks + TRY_AGAIN;
+        if (found == null) return true;
 
         this.plan = found;
         this.leg = 0;
@@ -441,6 +510,7 @@ final class Autopilot {
         this.curves.clear();
         this.approach.begin();
         route.plan(this.leg().ways());
+        return false;
     }
 
     private boolean isTrackGone(TrackGraph graph) {
@@ -472,10 +542,11 @@ final class Autopilot {
     private record Ahead(double end, double blocked, List<Limit> limits) {}
 
     // Goes along the way for `range` blocks. Null if that does not lead where this leg ends.
-    private Ahead lookAhead(ServerLevel level, TrackGraph graph, List<TrainCar> cars, TrackPlan.Leg leg, double range, LongSet near) {
+    private Ahead lookAhead(ServerLevel level, TrackGraph graph, List<TrainCar> cars, TrackPlan.Leg leg, double range) {
         TrainCar first = leg.towardFront() ? cars.get(0) : cars.get(cars.size() - 1);
         boolean forward = leg.towardFront() == first.getTrainFacing() > 0.0d;
         double half = first.getCarLength() / 2.0d;
+        boolean ridden = cars.stream().anyMatch(TrainCar::carriesPlayer);
 
         List<Limit> limits = new ArrayList<>();
         for (TrainCar car : cars) limits.add(new Limit(0.0d, this.smooth(car.cursor().edge)));
@@ -501,12 +572,12 @@ final class Autopilot {
                 if (room < end - Approach.THERE) blocked = Math.min(blocked, room - KEEP_OFF);
             }
 
-            // (every half a chunk, and the last of it)
+            // (Somebody who rides it is not taken to where the world is not loaded for them yet. It is looked at
+            // every half a chunk, and at the last of it.)
             double left = cursor.room(forward), last = Math.min(left, Math.min(range, end + half) - walked);
-            for (double on = 0.0d; last >= 0.0d && on < last + 8.0d; on += 8.0d) {
+            for (double on = 0.0d; ridden && last >= 0.0d && on < last + 8.0d; on += 8.0d) {
                 double there = Math.min(on, last);
                 BlockPos spot = BlockPos.containing(edge.positionAt(cursor.distance + there * sign));
-                near.add(ChunkPos.asLong(spot));
                 if (!level.isPositionEntityTicking(spot)) blocked = Math.min(blocked, walked + there - KEEP_BACK);
             }
 
@@ -605,6 +676,8 @@ final class Autopilot {
         CompoundTag tag = new CompoundTag();
         tag.put("Schedule", this.schedule.toTag());
         tag.putBoolean("Running", this.running);
+        tag.putBoolean("Paused", this.paused);
+        if (this.startedBy != null) tag.putUUID("StartedBy", this.startedBy);
         tag.putInt("Place", this.place);
         if (this.heading != null) tag.putUUID("Heading", this.heading);
         tag.putInt("Waiting", this.waiting);
@@ -614,7 +687,7 @@ final class Autopilot {
     }
 
     boolean isBlank() {
-        return this.schedule.isEmpty() && !this.running;
+        return this.schedule.isEmpty() && this.state() == State.READY;
     }
 
     void load(CompoundTag tag) {
@@ -624,8 +697,11 @@ final class Autopilot {
         this.heading = tag.hasUUID("Heading") ? tag.getUUID("Heading") : null;
         this.waiting = tag.getInt("Waiting");
         this.arrived = tag.getBoolean("Arrived");
+        // (older worlds do not say: one that had set out, and does not run, was stopped on its way)
+        this.paused = !this.running && (tag.contains("Paused") ? tag.getBoolean("Paused") : this.heading != null || this.place > 0);
+        this.startedBy = tag.hasUUID("StartedBy") ? tag.getUUID("StartedBy") : null;
         this.missing = tag.getInt("Cars");
         this.patience = PATIENCE;
-        this.doing = this.running ? Doing.TRAVELLING : Doing.NOTHING;
+        this.doing = this.running ? Doing.TRAVELLING : this.paused ? Doing.PAUSED : Doing.NOTHING;
     }
 }

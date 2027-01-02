@@ -1,10 +1,12 @@
 package com.ashenlight.ashenrail.xaero;
 
+import com.ashenlight.ashenrail.StationMapDots;
 import com.ashenlight.ashenrail.TrackMapLines;
 import com.ashenlight.ashenrail.TrainMapBoxes;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.MultiBufferSource.BufferSource;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import xaero.map.WorldMap;
 import xaero.map.element.MapElementRenderHandler;
@@ -15,9 +17,10 @@ import xaero.map.element.render.ElementRenderProvider;
 import xaero.map.element.render.ElementRenderer;
 import xaero.map.graphics.renderer.multitexture.MultiTextureRenderTypeRendererProvider;
 
+import java.util.ArrayList;
 import java.util.List;
 
-// The tracks on Xaero's World Map, and the trains on them.
+// The tracks on Xaero's World Map, and the stations and the trains on them.
 //
 // The map draws "elements": things at a place in the world, such as waypoints. For each kind
 // there is a renderer, with a provider that hands it the elements and a reader that answers
@@ -36,6 +39,8 @@ public final class WorldMapTracks extends ElementRenderer<Object, WorldMapTracks
     private static final float EDGE = 1.0f;
     // a train car's box is at least this many pixels wide: wider than the track, edge and all
     private static final float BOX_LEAST = 6.0f;
+    // the squares that a station's circle is made of
+    private static final float SQUARE = 2.0f;
 
     // far more than any screen is wide: on this map everything that is in sight is drawn
     private static final float REACH = 100000.0f;
@@ -103,7 +108,7 @@ public final class WorldMapTracks extends ElementRenderer<Object, WorldMapTracks
         try {
             XaeroMaps.takeCarsOffTheRadar();
             List<float[]> lines = TrackMapLines.of(info.mapDimension);
-            if (lines.isEmpty() && !TrainMapBoxes.any(info.mapDimension)) return false;
+            if (lines.isEmpty() && !TrainMapBoxes.any(info.mapDimension) && !StationMapDots.any(info.mapDimension)) return false;
 
             // whatever the map has waiting to be drawn goes first, so that the lines are over it
             buffers.endBatch();
@@ -113,12 +118,20 @@ public final class WorldMapTracks extends ElementRenderer<Object, WorldMapTracks
             float white = Mth.clamp((float) info.scale * WHITE_OF_A_BLOCK, WHITE_LEAST * bigger, WHITE_MOST * bigger);
             TrackMapLines.draw(graphics.pose().last().pose(), lines, info.renderPos.x, info.renderPos.z, info.scale, 0.0d,
                     white, EDGE * bigger, REACH);
+            // (in whole pixels: all its squares are as big as each other)
+            float square = Math.round(SQUARE * bigger);
+            StationMapDots.draw(graphics.pose().last().pose(), info.mapDimension, info.renderPos.x, info.renderPos.z, info.scale, 0.0d,
+                    square, Math.round(EDGE * bigger), REACH);
             TrainMapBoxes.draw(graphics.pose().last().pose(), info.mapDimension, info.renderPos.x, info.renderPos.z, info.scale, 0.0d,
                     Math.max(BOX_LEAST * bigger, white + 2.0f * EDGE * bigger), EDGE * bigger, REACH);
 
-            // the name of the train that the pointer is on
+            // the names of the station and of the train that the pointer is on
+            List<Component> names = new ArrayList<>();
+            Component station = StationMapDots.stationAt(info.mapDimension, info.mouseX, info.mouseZ, StationMapDots.radius(square) / info.scale);
+            if (station != null) names.add(station);
             String train = TrainMapBoxes.trainAt(info.mapDimension, info.mouseX, info.mouseZ, BOX_LEAST * bigger / info.scale);
-            if (train != null) writeName(graphics, train, (info.mouseX - info.renderPos.x) * info.scale, (info.mouseZ - info.renderPos.z) * info.scale);
+            if (train != null) names.add(Component.literal(train));
+            if (!names.isEmpty()) writeNames(graphics, names, (info.mouseX - info.renderPos.x) * info.scale, (info.mouseZ - info.renderPos.z) * info.scale);
         } catch (Throwable problem) {
             broken = true;
             XaeroMaps.gaveUp("Xaero's World Map", problem);
@@ -127,16 +140,18 @@ public final class WorldMapTracks extends ElementRenderer<Object, WorldMapTracks
         return false;
     }
 
-    // Writes a name beside the pointer, in a dark box. (The map is drawn in pixels of the screen: writing
+    // Writes names beside the pointer, one over the other, in a dark box. (The map is drawn in pixels of the screen: writing
     // as big as everywhere else has to be made bigger there.)
-    private static void writeName(GuiGraphics graphics, String name, double x, double y) {
+    private static void writeNames(GuiGraphics graphics, List<Component> names, double x, double y) {
         Minecraft mc = Minecraft.getInstance();
         float size = (float) mc.getWindow().getGuiScale();
         graphics.pose().pushPose();
         graphics.pose().translate(x, y, 0.0d);
         graphics.pose().scale(size, size, 1.0f);
-        graphics.fill(7, -13, 13 + mc.font.width(name), 0, 0xE0100010);
-        graphics.drawString(mc.font, name, 10, -10, 0xFFFFFF);
+        int width = 0, top = -10 * names.size();
+        for (Component name : names) width = Math.max(width, mc.font.width(name));
+        graphics.fill(7, top - 3, 13 + width, 0, 0xE0100010);
+        for (int i = 0; i < names.size(); i++) graphics.drawString(mc.font, names.get(i), 10, top + 10 * i, 0xFFFFFF);
         graphics.flush();
         graphics.pose().popPose();
     }

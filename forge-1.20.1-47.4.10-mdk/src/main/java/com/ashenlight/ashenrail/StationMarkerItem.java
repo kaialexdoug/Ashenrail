@@ -54,6 +54,6 @@ public class StationMarkerItem extends Item {
         double distance = edge.project(near);
         Vec3 way = edge.tangentAt(distance);
         return new Station(id, Station.Spot.of(edge, pos), edge.positionAt(distance),
-                new Vec3(way.x, 0.0d, way.z).normalize(), "", false, 1);
+                new Vec3(way.x, 0.0d, way.z).normalize(), "", false, 1, Station.COLOR);
     }
 }

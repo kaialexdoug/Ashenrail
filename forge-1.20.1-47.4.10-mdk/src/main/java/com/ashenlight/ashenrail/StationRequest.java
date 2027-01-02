@@ -11,6 +11,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.List;
+
 // What a player does with a station: a new one that they have given a name, one that they have changed, or
 // one whose plate they have knocked off. Sent by their game; the server looks at everything again itself.
 public record StationRequest(What what, Station station) {
@@ -41,7 +43,7 @@ public record StationRequest(What what, Station station) {
 
         switch (this.what) {
             case REMOVE -> stations.remove(level, known.id(), !player.isCreative());
-            case CHANGE -> stations.put(this.named(stations, known));
+            case CHANGE -> put(stations, this.named(stations, known));
             case ADD -> {
                 if (stations.byId(known.id()) != null) return;
                 if (stations.isTaken(known.place())) {
@@ -49,7 +51,7 @@ public record StationRequest(What what, Station station) {
                     return;
                 }
                 if (!useMarker(player)) return;
-                stations.put(this.named(stations, known));
+                put(stations, this.named(stations, known));
                 Vec3 place = known.place();
                 level.playSound(null, place.x, place.y, place.z, SoundEvents.METAL_PLACE, SoundSource.BLOCKS, 0.8f, 1.3f);
             }
@@ -77,7 +79,18 @@ public record StationRequest(What what, Station station) {
         if (platforms && Stations.isPlatformTaken(stations.all(), known.id(), name, platform)) {
             platform = Stations.freePlatform(stations.all(), known.id(), name);
         }
-        return known.with(name, platforms, platforms ? platform : 1);
+        return known.with(name, platforms, platforms ? platform : 1, this.station.color());
+    }
+
+    // (the other platforms of the station get its color too)
+    private static void put(Stations stations, Station station) {
+        stations.put(station);
+        if (!station.platforms()) return;
+        for (Station other : List.copyOf(stations.all())) {
+            if (other.platforms() && other.name().equals(station.name()) && other.color() != station.color()) {
+                stations.put(other.with(other.name(), true, other.platform(), station.color()));
+            }
+        }
     }
 
     // takes one marker from the player: from their hands first. False if they have none.

@@ -6,6 +6,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
@@ -24,30 +25,31 @@ import java.util.UUID;
 // routes, with the button that lets it begin again after the last one; on the right the stops of the route
 // that is selected. A click on a route's name, where the pointer is a pencil, lets one write another. Each
 // stop has its station, chosen from all there are with the nearest first, and how long the train waits there.
-// At the bottom is what the train is doing, and the button that sends it off.
+// Routes can be taken over from another train as well (see ImportScreen). At the bottom is what the train is
+// doing. It is run from the train menu (see SchedulePanel), which this one goes back to.
 //
-// What is changed here is the player's own until the menu is closed, or the train sent off: then the server
-// gets it.
+// What is changed here is the player's own until Save is pressed: then the server gets it.
 public class ScheduleScreen extends Screen {
     private static final ResourceLocation ICONS = new ResourceLocation(AshenRail.MODID, "textures/gui/schedule.png");
     private static final int PICTURE_WIDTH = 128, PICTURE_HEIGHT = 64;
     // on the picture: the little ones side by side, and under each how it looks with the pointer on it, and
     // when it can do nothing; the buttons of the bars, in the same way
     private static final int UP = 0, DOWN = 1, TRASH = 2, ICON_WIDTH = 11, ICON_HEIGHT = 12;
-    private static final int PLUS_U = 36, LOOP_U = 50, LOOP_ON_U = 64, KNOB = 14;
+    private static final int PLUS_U = 36, LOOP_U = 50, LOOP_ON_U = 64, IMPORT_U = 96, KNOB = 14;
 
     private static final int WIDTH = 392, HEIGHT = 218;
     private static final int TITLE_Y = 7, BAR_Y = 19, LIST_Y = 36, ROW = 16, ROWS = 9, BOTTOM_Y = 190;
     private static final int ROUTES_X = 8, ROUTES_WIDTH = 140, STOPS_X = 153, STOPS_WIDTH = 231, ROLL = 7;
     private static final int STRIPE = 6, WAIT_WIDTH = 28, SECONDS_WIDTH = 9;
-    private static final int START_WIDTH = 84, STOP_WIDTH = 50;
+    private static final int BUTTON_WIDTH = 64;
 
     // the list of stations that drops down
     private static final int OPTION = 12, MOST_OPTIONS = 8;
 
-    private static final int WHITE = 0xFFFFFF, FAINT = 0xA0A0A0, GONE = 0xFF6060;
-    private static final int LIST_BACK = 0xFF2B2B2B, ROW_BACK = 0xFF5B5B5B, ROW_EDGE = 0xFF787878;
-    private static final int CHOSEN_BACK = 0xFFA8841A, CHOSEN_EDGE = 0xFFFFDC4A;
+    static final int WHITE = 0xFFFFFF, FAINT = 0xA0A0A0;
+    private static final int GONE = 0xFF6060;
+    static final int LIST_BACK = 0xFF2B2B2B, ROW_BACK = 0xFF5B5B5B, ROW_EDGE = 0xFF787878;
+    static final int CHOSEN_BACK = 0xFFA8841A, CHOSEN_EDGE = 0xFFFFDC4A;
     private static final int STRIPE_DARK = 0xFF1E1E1E, STRIPE_LIT = 0xFF4FC456;
 
     private static final Component ROUTES = Component.translatable("gui.ashenrail.schedule.routes");
@@ -58,17 +60,14 @@ public class ScheduleScreen extends Screen {
     private static final Component SECONDS = Component.translatable("gui.ashenrail.schedule.seconds");
 
     private final Schedule schedule;
-    private boolean changed = false;
 
     // what the server says of the train
-    private boolean running;
     private Component status;
     private UUID heading;
     private int asked = 0;
 
     private final Roll routes = new Roll(ROUTES_X, ROUTES_WIDTH), stops = new Roll(STOPS_X, STOPS_WIDTH);
     private Schedule.Route selected = null;
-    private Button start, stop;
     private int left, top;
 
     // the one box for writing, and what is written in it: the name of a route, or how long it waits at a stop
@@ -100,7 +99,6 @@ public class ScheduleScreen extends Screen {
     }
 
     private void hear(ScheduleMessage message) {
-        this.running = message.running();
         this.status = message.status();
         this.heading = message.heading();
     }
@@ -113,45 +111,51 @@ public class ScheduleScreen extends Screen {
         this.choosing = null;
 
         int right = this.left + WIDTH - 8;
-        this.start = this.addRenderableWidget(Button.builder(Component.translatable("gui.ashenrail.schedule.start"), pressed -> this.start())
-                .bounds(right - START_WIDTH, this.top + BOTTOM_Y, START_WIDTH, 20).build());
-        this.stop = this.addRenderableWidget(Button.builder(Component.translatable("gui.ashenrail.schedule.stop"),
-                        pressed -> NetworkPacket.CHANNEL.sendToServer(new ScheduleRequest(ScheduleRequest.What.STOP)))
-                .bounds(right - START_WIDTH - 4 - STOP_WIDTH, this.top + BOTTOM_Y, STOP_WIDTH, 20).build());
+        this.addRenderableWidget(Button.builder(Component.translatable("gui.ashenrail.station.save"), pressed -> this.save())
+                .bounds(right - BUTTON_WIDTH, this.top + BOTTOM_Y, BUTTON_WIDTH, 20).build());
+        this.addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL, pressed -> this.backToMenu())
+                .bounds(right - 2 * BUTTON_WIDTH - 4, this.top + BOTTOM_Y, BUTTON_WIDTH, 20).build());
 
         this.box = new EditBox(this.font, 0, 0, 10, 10, Component.empty());
         this.box.setBordered(false);
         this.box.visible = false;
-        this.refresh();
     }
 
-    private void refresh() {
-        boolean any = false;
-        for (Schedule.Stop one : this.schedule.stops()) any |= one.isChosen();
-        this.start.active = any;
-        this.stop.visible = this.running;
-    }
-
-    private void start() {
+    private void save() {
         this.finishWriting();
-        NetworkPacket.CHANNEL.sendToServer(new ScheduleRequest(ScheduleRequest.What.START, this.schedule.toTag()));
-        this.changed = false;
-        this.onClose();
+        NetworkPacket.CHANNEL.sendToServer(new ScheduleRequest(ScheduleRequest.What.SAVE, this.schedule.toTag()));
+        this.backToMenu();
+    }
+
+    // (the server opens the train menu, in place of this one)
+    private void backToMenu() {
+        NetworkPacket.CHANNEL.sendToServer(new TrainMenuRequest());
+    }
+
+    // how many more routes there is room for, and those that ImportScreen brings
+    int room() {
+        return Schedule.MOST_ROUTES - this.schedule.routes.size();
+    }
+
+    void add(List<Schedule.Route> routes) {
+        int first = this.schedule.routes.size();
+        for (Schedule.Route route : routes) this.schedule.routes.add(route.copy());
+        this.selected = this.schedule.routes.get(first);
+        this.stops.rolled = 0;
+        this.routes.showRow(this.schedule.routes.size() - 1, this.schedule.routes.size());
+        this.routes.showRow(first, this.schedule.routes.size());
     }
 
     @Override
     public void removed() {
         this.finishWriting();
         PencilCursor.show(ICONS, false);
-        if (this.changed) NetworkPacket.CHANNEL.sendToServer(new ScheduleRequest(ScheduleRequest.What.SAVE, this.schedule.toTag()));
-        this.changed = false;
     }
 
     @Override
     public void tick() {
         this.box.tick();
         if (this.minecraft.player == null || !(this.minecraft.player.getVehicle() instanceof TrainCar car) || !car.isDriver(this.minecraft.player)) {
-            this.changed = false;
             this.onClose();
         } else if (++this.asked % 10 == 0) {
             NetworkPacket.CHANNEL.sendToServer(new ScheduleRequest(ScheduleRequest.What.LOOK));
@@ -228,7 +232,6 @@ public class ScheduleScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
         this.renderBackground(graphics);
-        this.refresh();
         // (the list that drops down lies over everything: nothing under it knows of the pointer)
         boolean covered = this.choosing != null;
         int overX = covered ? -1000 : mouseX, overY = covered ? -1000 : mouseY;
@@ -239,7 +242,7 @@ public class ScheduleScreen extends Screen {
         this.drawRoutes(graphics, overX, overY);
         this.drawStops(graphics, overX, overY);
 
-        int room = WIDTH - 16 - START_WIDTH - (this.running ? STOP_WIDTH + 4 : 0) - 6;
+        int room = WIDTH - 16 - 2 * BUTTON_WIDTH - 4 - 6;
         FittedText.draw(graphics, this.font, this.status, this.left + 8, this.top + BOTTOM_Y + 6, room, false, MenuPanel.WRITING);
 
         super.render(graphics, overX, overY, partialTicks);
@@ -255,6 +258,7 @@ public class ScheduleScreen extends Screen {
         graphics.drawString(this.font, ROUTES, this.left + ROUTES_X, y + 4, MenuPanel.WRITING, false);
         this.drawKnob(graphics, LOOP_X, this.schedule.loop ? LOOP_ON_U : LOOP_U, true, mouseX, mouseY);
         this.drawKnob(graphics, ADD_ROUTE_X, PLUS_U, this.canAddRoute(), mouseX, mouseY);
+        this.drawKnob(graphics, IMPORT_X, IMPORT_U, this.canAddRoute(), mouseX, mouseY);
 
         Component of = this.selected == null ? STOPS : Component.translatable("gui.ashenrail.schedule.stops_of", this.selected.name);
         FittedText.draw(graphics, this.font, of, this.left + STOPS_X, y + 4, STOPS_WIDTH - KNOB - 4, false, MenuPanel.WRITING);
@@ -262,7 +266,8 @@ public class ScheduleScreen extends Screen {
     }
 
     // where the buttons of the bars are on the panel
-    private static final int ADD_ROUTE_X = ROUTES_X + ROUTES_WIDTH - KNOB, LOOP_X = ADD_ROUTE_X - KNOB - 2, ADD_STOP_X = STOPS_X + STOPS_WIDTH - KNOB;
+    private static final int ADD_ROUTE_X = ROUTES_X + ROUTES_WIDTH - KNOB, LOOP_X = ADD_ROUTE_X - KNOB - 2, IMPORT_X = LOOP_X - KNOB - 2,
+            ADD_STOP_X = STOPS_X + STOPS_WIDTH - KNOB;
 
     private boolean isOnKnob(int x, double mouseX, double mouseY) {
         return mouseX >= this.left + x && mouseX < this.left + x + KNOB && mouseY >= this.top + BAR_Y && mouseY < this.top + BAR_Y + KNOB;
@@ -274,7 +279,7 @@ public class ScheduleScreen extends Screen {
     }
 
     private boolean canAddRoute() {
-        return this.schedule.routes.size() < Schedule.MOST_ROUTES;
+        return this.room() > 0;
     }
 
     private boolean canAddStop() {
@@ -373,6 +378,7 @@ public class ScheduleScreen extends Screen {
 
     private void drawTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
         String says = this.isOnKnob(ADD_ROUTE_X, mouseX, mouseY) ? "add_route" : this.isOnKnob(ADD_STOP_X, mouseX, mouseY) ? "add_stop"
+                : this.isOnKnob(IMPORT_X, mouseX, mouseY) ? "import"
                 : this.isOnKnob(LOOP_X, mouseX, mouseY) ? this.schedule.loop ? "loop.on" : "loop.off" : null;
         int row = this.rowAt(this.stops, this.shownStops().size(), mouseX, mouseY);
         if (row >= 0 && this.isOnWait(mouseX)) says = "wait";
@@ -419,13 +425,11 @@ public class ScheduleScreen extends Screen {
             String name = this.box.getValue().strip();
             if (!name.isEmpty() && !name.equals(this.naming.name)) {
                 this.naming.name = name;
-                this.changed = true;
             }
         } else if (this.timing != null && !this.box.getValue().isEmpty()) {
             int wait = Math.min(Schedule.LONGEST_WAIT, Integer.parseInt(this.box.getValue()));
             if (wait != this.timing.wait) {
                 this.timing.wait = wait;
-                this.changed = true;
             }
         }
         this.naming = null;
@@ -521,7 +525,6 @@ public class ScheduleScreen extends Screen {
             int option = this.optionAt(mouseX, mouseY);
             if (option >= 0) {
                 this.choosing.choose(this.options.get(option).station, this.options.get(option).any);
-                this.changed = true;
                 this.click();
             }
             this.choosing = null;
@@ -533,12 +536,17 @@ public class ScheduleScreen extends Screen {
 
         if (this.isOnKnob(LOOP_X, mouseX, mouseY)) {
             this.schedule.loop = !this.schedule.loop;
-            this.changed = true;
             this.click();
             return true;
         }
         if (this.isOnKnob(ADD_ROUTE_X, mouseX, mouseY) && this.canAddRoute()) {
             this.addRoute();
+            return true;
+        }
+        if (this.isOnKnob(IMPORT_X, mouseX, mouseY) && this.canAddRoute()) {
+            this.click();
+            this.minecraft.setScreen(new ImportScreen(this));
+            NetworkPacket.CHANNEL.sendToServer(new ScheduleRequest(ScheduleRequest.What.TRAINS));
             return true;
         }
         if (this.isOnKnob(ADD_STOP_X, mouseX, mouseY) && this.canAddStop()) {
@@ -566,7 +574,6 @@ public class ScheduleScreen extends Screen {
         this.schedule.routes.add(route);
         this.selected = route;
         this.stops.rolled = 0;
-        this.changed = true;
         this.click();
         this.routes.showRow(number - 1, number);
         // (its name can be written at once)
@@ -576,7 +583,6 @@ public class ScheduleScreen extends Screen {
     private void addStop() {
         Schedule.Stop stop = new Schedule.Stop();
         this.selected.stops.add(stop);
-        this.changed = true;
         this.click();
         this.stops.showRow(this.selected.stops.size() - 1, this.selected.stops.size());
         this.choose(stop);
@@ -592,7 +598,6 @@ public class ScheduleScreen extends Screen {
         if (icon >= 0) {
             if (!canPress(icon, row, all.size())) return false;
             press(all, icon, row);
-            this.changed = true;
             if (icon == TRASH && route == this.selected) {
                 this.selected = all.isEmpty() ? null : all.get(Math.min(row, all.size() - 1));
                 this.stops.rolled = 0;
@@ -616,7 +621,6 @@ public class ScheduleScreen extends Screen {
         if (icon >= 0) {
             if (!canPress(icon, row, all.size())) return false;
             press(all, icon, row);
-            this.changed = true;
             this.stops.roll(0, all.size());
         } else if (this.isOnChoice(mouseX)) {
             this.choose(all.get(row));

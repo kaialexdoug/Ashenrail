@@ -78,7 +78,7 @@ public final class EngineSounds {
             if (!(entity instanceof TrainCar car) || !car.hasEngineSound() || !car.isAlive()) continue;
 
             EngineSet set = car.getEngineSet();
-            Player player = players.computeIfAbsent(car.getId(), id -> new Player(set));
+            Player player = players.computeIfAbsent(car.getId(), id -> new Player(set, car));
             player.lastSeenTick = tickCounter;
             player.tick(mc, car, engineVolume(set.volume(), setting));
 
@@ -113,16 +113,21 @@ public final class EngineSounds {
         private final Map<String, LoopSound> playing = new HashMap<>();
         long lastSeenTick;
 
-        Player(EngineSet set) {
+        Player(EngineSet set, TrainCar car) {
             this.mix = new EngineMix(set);
+            this.mix.begin(car.getAbsSpeed(), car.getTopSpeed(), working(car));
+        }
+
+        // what its lever asks of the motors: to pull (1), to brake (-1), or nothing
+        private static int working(TrainCar car) {
+            return car.isPowered() ? Integer.signum(car.getLever()) : 0;
         }
 
         void tick(Minecraft mc, TrainCar car, float volume) {
             // a car's speed is how far it moved this tick, forwards or backwards. the motors
             // work while its lever is on power (above 0) or on the brake (below 0).
             // (a locomotive that is switched off is silent, even while its brakes are on)
-            int working = car.isPowered() ? Integer.signum(car.getLever()) : 0;
-            mix.tick(car.getAbsSpeed(), car.getTopSpeed(), TrainCar.TYPICAL_ACCELERATION, working);
+            mix.tick(car.getAbsSpeed(), car.getTopSpeed(), TrainCar.TYPICAL_ACCELERATION, working(car));
 
             Vec3 at = car.position();
             Map<String, LoopSound> wanted = new HashMap<>();
