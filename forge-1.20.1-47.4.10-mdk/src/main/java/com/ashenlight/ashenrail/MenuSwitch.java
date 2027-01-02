@@ -2,12 +2,9 @@ package com.ashenlight.ashenrail;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-
-import java.util.Objects;
 
 // A switch in a train menu: a button that says how something is set - "Power: On" - and sets it to
 // the next setting when it is pressed. The power switch of the diesel and the electric locomotive
@@ -27,9 +24,8 @@ abstract class MenuSwitch {
     private Integer asked = null;
     private int askedTicks = 0;
 
-    // what the button says and explains now
+    // what the button says now
     private Component shown = null;
-    private Component explained = null;
 
     protected MenuSwitch(TrainCar car, Component name) {
         this.car = car;
@@ -45,14 +41,12 @@ abstract class MenuSwitch {
 
     protected abstract Component settingName(int setting);
 
-    // whether it can be pressed now, and what is written beside the pointer over it (null: nothing)
+    // whether it can be pressed now
     protected abstract boolean isActive(int setting);
-    protected abstract Component explanation(int setting);
 
     Button makeButton(int x, int y, int width, int height) {
         this.button = Button.builder(this.name, pressed -> this.press()).bounds(x, y, width, height).build();
         this.shown = null;
-        this.explained = null;
         this.refresh();
         return this.button;
     }
@@ -79,16 +73,11 @@ abstract class MenuSwitch {
             this.shown = says;
             this.button.setMessage(says);
         }
-        Component explanation = this.explanation(setting);
-        if (!Objects.equals(explanation, this.explained)) {
-            this.explained = explanation;
-            this.button.setTooltip(explanation == null ? null : Tooltip.create(explanation));
-        }
         this.button.active = this.isActive(setting);
     }
 
     // The power switch of a locomotive, the one that the power key throws. Only the driver can
-    // press it, and only if the locomotive has what it needs to run; if not, it says what is missing.
+    // press it, and only if the locomotive has what it needs to run.
     static final class Power extends MenuSwitch {
         private static final int OFF = 0, ON = 1;
 
@@ -120,18 +109,12 @@ abstract class MenuSwitch {
         protected boolean isActive(int setting) {
             return this.car.isDriver(Minecraft.getInstance().player) && (setting == ON || this.car.isSupplied());
         }
-
-        @Override
-        protected Component explanation(int setting) {
-            return setting == ON || this.car.isSupplied() ? null : this.car.getNoPowerMessage();
-        }
     }
 
     // A light switch: of one car, or of every car of its train at once.
     static final class Lights extends MenuSwitch {
         private static final Component MIXED = Component.translatable("gui.ashenrail.train_menu.lights.mixed");
         private static final Component NONE = Component.translatable("gui.ashenrail.train_menu.lights.none");
-        private static final Component AUTO_TIP = Component.translatable("gui.ashenrail.train_menu.lights.auto.tooltip");
 
         // The settings it goes round when its button is pressed (and, with shift held, the other
         // way round).
@@ -176,11 +159,6 @@ abstract class MenuSwitch {
         @Override
         protected boolean isActive(int setting) {
             return setting != TrainCar.TRAIN_LIGHTS_NONE;
-        }
-
-        @Override
-        protected Component explanation(int setting) {
-            return setting == LightMode.AUTO.id() ? AUTO_TIP : null;
         }
     }
 }

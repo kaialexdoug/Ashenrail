@@ -3,21 +3,18 @@ package com.ashenlight.ashenrail;
 import net.minecraft.SharedConstants;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.DyeColor;
 
 // Sent by a player's game to the server when they press something in a train assembler's menu.
 //
 //   menu    - the number of the open menu
 //   what    - what to do
-//   number  - for ADD, which car in which colour (see add); for the others, the entity id of a car of the train
+//   number  - for ADD, which variant of which car (see add); for the others, the entity id of a car of the train
 //   text    - for NAME, the train's name
 public record AssemblerRequest(int menu, What what, int number, String text) {
     public enum What { ADD, REMOVE, FORWARD, BACK, NAME }
 
-    private static final int COLORS = DyeColor.values().length;
-
-    public static AssemblerRequest add(int menu, TrainBlueprint blueprint, DyeColor color) {
-        return new AssemblerRequest(menu, What.ADD, blueprint.ordinal() * COLORS + color.getId(), "");
+    public static AssemblerRequest add(int menu, TrainBlueprint blueprint, int variant) {
+        return new AssemblerRequest(menu, What.ADD, blueprint.ordinal() * TrainBlueprint.MOST_VARIANTS + variant, "");
     }
 
     public static AssemblerRequest of(int menu, What what, int entity) {
@@ -47,8 +44,8 @@ public record AssemblerRequest(int menu, What what, int number, String text) {
         switch (this.what) {
             case ADD -> {
                 TrainBlueprint[] blueprints = TrainBlueprint.values();
-                int car = this.number / COLORS;
-                if (car >= 0 && car < blueprints.length) assembler.add(player, blueprints[car], DyeColor.byId(this.number % COLORS));
+                int car = this.number / TrainBlueprint.MOST_VARIANTS, variant = this.number % TrainBlueprint.MOST_VARIANTS;
+                if (car >= 0 && car < blueprints.length && variant >= 0 && variant < blueprints[car].variants()) assembler.add(player, blueprints[car], variant);
             }
             case REMOVE -> assembler.remove(player, this.number);
             case FORWARD -> assembler.move(this.number, -1);

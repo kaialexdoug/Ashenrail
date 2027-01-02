@@ -15,9 +15,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 // Every car the train assembler can build, in the order its menu shows them, and what each is made of.
-// To change what a car costs, change its line here. Besides that, every car takes one dye of its colour.
+// To change what a car costs, change its line here. Besides that, every car takes one dye of its colour, and
+// a wooden one the planks of its wood.
 //
-// The colour is the one that has no name of its own in the files (see TrainCar.coloredId).
+// The colour is the one that has no name of its own in the files (see TrainCar.coloredId). A car without one
+// comes in every wood instead (see CarWood): which colour or wood it is, is the variant of a car.
 public enum TrainBlueprint {
     STEAM_LOCOMOTIVE("steam_locomotive", ModEntities.STEAM_LOCOMOTIVE, DyeColor.RED,
             of(30, Items.IRON_INGOT), of(8, Items.COPPER_INGOT), of(1, Items.FURNACE), of(1, Items.CAULDRON)),
@@ -34,13 +36,19 @@ public enum TrainBlueprint {
     TANK_CAR("tank_car", ModEntities.TANK_CAR, DyeColor.BLACK,
             of(20, Items.IRON_INGOT), of(4, Items.COPPER_INGOT), of(2, Items.CAULDRON)),
     IRON_PASSENGER_CAR("iron_passenger_car", ModEntities.IRON_PASSENGER_CAR, DyeColor.RED,
-            of(22, Items.IRON_INGOT), of(8, Items.GLASS_PANE), of(6, Items.LEATHER), of(4, Items.GLOWSTONE_DUST));
+            of(22, Items.IRON_INGOT), of(8, Items.GLASS_PANE), of(6, Items.LEATHER), of(4, Items.GLOWSTONE_DUST)),
+    WOODEN_PASSENGER_CAR("wooden_passenger_car", ModEntities.WOODEN_PASSENGER_CAR, null,
+            of(12, Items.IRON_INGOT), of(8, Items.GLASS_PANE), of(6, Items.LEATHER), of(4, Items.LANTERN));
 
     public record Material(Item item, int count) {}
 
     private static Material of(int count, Item item) {
         return new Material(item, count);
     }
+
+    private static final int PLANKS = 32;
+    // no car comes in more variants than this
+    public static final int MOST_VARIANTS = 16;
 
     private final String id;
     private final RegistryObject<? extends EntityType<? extends TrainCar>> type;
@@ -60,9 +68,30 @@ public enum TrainBlueprint {
         return this.type.get().getDescription();
     }
 
-    // what it is called in the files in this colour (its texture is named after that)
-    public String coloredId(DyeColor color) {
-        return TrainCar.coloredId(this.id, color, this.plain);
+    // ---- its variants ---------------------------------------------------------------------------
+    //
+    // (their numbers are those of TrainCar.getVariant)
+
+    public boolean isWooden() {
+        return this.plain == null;
+    }
+
+    public int variants() {
+        return this.isWooden() ? CarWood.values().length : DyeColor.values().length;
+    }
+
+    public Component variantName(int variant) {
+        return this.isWooden() ? CarWood.byNumber(variant).getName() : Component.translatable("color.minecraft." + DyeColor.byId(variant).getName());
+    }
+
+    // the colour that stands for it in a list
+    public int variantColor(int variant) {
+        return this.isWooden() ? CarWood.byNumber(variant).rgb : DyeColor.byId(variant).getTextColor();
+    }
+
+    // what this variant is called in the files (its texture is named after that)
+    public String variantId(int variant) {
+        return this.isWooden() ? CarWood.byNumber(variant).carId() : TrainCar.coloredId(this.id, DyeColor.byId(variant), this.plain);
     }
 
     public TrainCar create(Level level) {
@@ -97,22 +126,23 @@ public enum TrainBlueprint {
         return count;
     }
 
-    // what a car takes in this colour
-    public List<Material> materials(DyeColor color) {
+    // what this variant of the car takes
+    public List<Material> materials(int variant) {
         List<Material> all = new ArrayList<>(this.materials);
-        all.add(of(1, DyeItem.byColor(color)));
+        if (this.isWooden()) all.add(0, of(PLANKS, CarWood.byNumber(variant).planks));
+        else all.add(of(1, DyeItem.byColor(DyeColor.byId(variant))));
         return all;
     }
 
-    public boolean isAffordable(Inventory inventory, DyeColor color) {
-        for (Material material : this.materials(color)) {
+    public boolean isAffordable(Inventory inventory, int variant) {
+        for (Material material : this.materials(variant)) {
             if (count(inventory, material.item) < material.count) return false;
         }
         return true;
     }
 
-    public void takeMaterials(Inventory inventory, DyeColor color) {
-        for (Material material : this.materials(color)) {
+    public void takeMaterials(Inventory inventory, int variant) {
+        for (Material material : this.materials(variant)) {
             int left = material.count;
             for (int slot = 0; slot < inventory.getContainerSize() && left > 0; slot++) {
                 ItemStack stack = inventory.getItem(slot);

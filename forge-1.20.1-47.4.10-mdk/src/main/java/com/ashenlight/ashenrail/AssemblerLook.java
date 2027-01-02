@@ -15,8 +15,8 @@ import java.util.List;
 public record AssemblerLook(byte state, String name, List<Car> cars, int most, int fits) {
     public static final AssemblerLook NOTHING = new AssemblerLook(TrainAssemblerBlockEntity.TRACK_MISSING, "", List.of(), 0, 0);
 
-    // entity: its entity id. blueprint, color: their numbers (blueprint -1: one that cannot be built)
-    public record Car(int entity, byte blueprint, byte color) {}
+    // entity: its entity id. blueprint, variant: their numbers (blueprint -1: one that cannot be built)
+    public record Car(int entity, byte blueprint, byte variant) {}
 
     public boolean fits(TrainBlueprint blueprint) {
         return (this.fits >> blueprint.ordinal() & 1) != 0;
@@ -28,7 +28,7 @@ public record AssemblerLook(byte state, String name, List<Car> cars, int most, i
         buffer.writeCollection(this.cars, (to, car) -> {
             to.writeVarInt(car.entity);
             to.writeByte(car.blueprint);
-            to.writeByte(car.color);
+            to.writeByte(car.variant);
         });
         buffer.writeVarInt(this.most);
         buffer.writeVarInt(this.fits);

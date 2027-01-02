@@ -329,5 +329,12 @@ public class OverlapCheck {
             }
             check(vehicle, faces, textures.resolve(vehicle + "_texture.png"));
         }
+
+        // the wooden passenger cars are one model, but each leaves other parts of it see-through
+        for (String wood : new String[]{"oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "bamboo", "crimson", "warped"}) {
+            String vehicle = wood + "_passenger_car";
+            if (!asked.isEmpty() && !asked.contains(vehicle) && !asked.contains("wooden_passenger_car")) continue;
+            check(vehicle, out.resolve("wooden_passenger_car_faces.txt"), textures.resolve(vehicle + "_texture.png"));
+        }
     }
 }

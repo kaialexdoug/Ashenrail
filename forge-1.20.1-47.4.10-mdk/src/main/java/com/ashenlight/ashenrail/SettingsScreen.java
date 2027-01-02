@@ -70,6 +70,13 @@ public class SettingsScreen extends Screen {
         place(cars);
         this.savers.add(() -> CommonConfig.MAX_TRAIN_CARS.set(cars.getValueInt()));
 
+        ForgeSlider curve = new ForgeSlider(nextX(), nextY(), BUTTON_WIDTH, BUTTON_HEIGHT,
+                Component.translatable("options.ashenrail.curve_speed"), Component.translatable("options.ashenrail.kilometers_per_hour"),
+                0.0d, CommonConfig.MOST_CURVE_SPEED, CommonConfig.CURVE_SPEED.get(), 1.0d, 0, true);
+        curve.setTooltip(Tooltip.create(Component.translatable("options.ashenrail.curve_speed.tooltip")));
+        place(curve);
+        this.savers.add(() -> CommonConfig.CURVE_SPEED.set(curve.getValueInt()));
+
         int rows = (this.placed + 1) / 2;
         this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> this.onClose())
                 .bounds(this.width / 2 - 100, Math.min(TOP + rows * ROW + 12, this.height - 28), 200, BUTTON_HEIGHT)

@@ -4,7 +4,6 @@ import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -20,7 +19,6 @@ import java.util.Locale;
 //
 // It says the speed in the unit that the driver's display does (see ClientConfig.SPEED_UNIT).
 final class SpeedLimitSlider extends AbstractSliderButton {
-    private static final Component EXPLANATION = Component.translatable("gui.ashenrail.train_menu.speed_limit.tooltip");
     private static final ResourceLocation LOOK = new ResourceLocation("textures/gui/slider.png");
     private static final int HANDLE_WIDTH = 8, WRITING = 0xFFFFFF, WRITING_IDLE = 0xA0A0A0;
     // for how long it shows what was asked for, in milliseconds
@@ -34,7 +32,6 @@ final class SpeedLimitSlider extends AbstractSliderButton {
     SpeedLimitSlider(TrainCar car, int x, int y, int width, int height) {
         super(x, y, width, height, CommonComponents.EMPTY, 0.0d);
         this.car = car;
-        this.setTooltip(Tooltip.create(EXPLANATION));
         this.refresh();
     }
 

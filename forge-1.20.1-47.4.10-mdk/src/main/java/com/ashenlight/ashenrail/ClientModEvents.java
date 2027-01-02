@@ -127,7 +127,8 @@ public class ClientModEvents {
         event.registerLayerDefinition(TenderModel.LAYER_LOCATION, TenderParts::createBodyLayer);
         event.registerLayerDefinition(ElectricLocomotiveModel.LAYER_LOCATION, ElectricLocomotiveParts::createBodyLayer);
         event.registerLayerDefinition(DieselLocomotiveModel.LAYER_LOCATION, DieselLocomotiveParts::createBodyLayer);
-        event.registerLayerDefinition(IronPassengerCarModel.LAYER_LOCATION, IronPassengerCarParts::createBodyLayer);
+        event.registerLayerDefinition(PassengerCarModel.IRON, IronPassengerCarParts::createBodyLayer);
+        event.registerLayerDefinition(PassengerCarModel.WOODEN, WoodenPassengerCarParts::createBodyLayer);
         event.registerLayerDefinition(FreightCarModel.BOX_CAR, BoxCarParts::createBodyLayer);
         event.registerLayerDefinition(FreightCarModel.TANK_CAR, TankCarParts::createBodyLayer);
     }
@@ -140,6 +141,7 @@ public class ClientModEvents {
         event.registerEntityRenderer(ModEntities.ELECTRIC_LOCOMOTIVE.get(), TrainCarRenderer::new);
         event.registerEntityRenderer(ModEntities.DIESEL_LOCOMOTIVE.get(), TrainCarRenderer::new);
         event.registerEntityRenderer(ModEntities.IRON_PASSENGER_CAR.get(), TrainCarRenderer::new);
+        event.registerEntityRenderer(ModEntities.WOODEN_PASSENGER_CAR.get(), TrainCarRenderer::new);
         event.registerEntityRenderer(ModEntities.BOX_CAR.get(), TrainCarRenderer::new);
         event.registerEntityRenderer(ModEntities.TANK_CAR.get(), TrainCarRenderer::new);
 

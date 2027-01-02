@@ -61,7 +61,7 @@ public class TrainMapSync extends SavedData {
 
         TrainMapSync map = get(level);
         float x = (float) car.getX(), z = (float) car.getZ(), yaw = car.getYRot();
-        byte color = (byte) (car.getPlainColor() == null ? -1 : car.getColor().getId());
+        byte color = (byte) (car.getMapColor() == null ? -1 : car.getMapColor().getId());
 
         TrainMapMessage.Car known = map.cars.get(car.getUUID());
         String train = car.getTrainName();

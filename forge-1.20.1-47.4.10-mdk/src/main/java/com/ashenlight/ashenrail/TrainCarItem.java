@@ -6,7 +6,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
@@ -19,13 +18,13 @@ import java.util.function.Consumer;
 
 public class TrainCarItem extends Item {
     private final RegistryObject<? extends EntityType<? extends TrainCar>> registryObject;
-    // the colour of the car this item puts on the track, or null for a car without colours
-    private final DyeColor color;
+    // the colour of the car this item puts on the track, or its wood (see TrainCar.getVariant)
+    private final int variant;
 
-    public TrainCarItem(RegistryObject<? extends EntityType<? extends TrainCar>> registryObject, DyeColor color, Properties properties) {
+    public TrainCarItem(RegistryObject<? extends EntityType<? extends TrainCar>> registryObject, int variant, Properties properties) {
         super(properties);
         this.registryObject = registryObject;
-        this.color = color;
+        this.variant = variant;
     }
 
     // The item is drawn as the car itself, in three dimensions (see TrainCarItemRenderer; its
@@ -64,7 +63,7 @@ public class TrainCarItem extends Item {
                 TrainCar trainCar = registryObject.get().create(level);
 
                 if (trainCar == null) return InteractionResult.PASS;
-                if (this.color != null) trainCar.setColor(this.color);
+                trainCar.setVariant(this.variant);
 
                 // the middle of the clicked track block, or the clicked spot on a curve
                 Vec3 spawnPos = edge.isCurve() ? context.getClickLocation() : Vec3.atBottomCenterOf(pos);

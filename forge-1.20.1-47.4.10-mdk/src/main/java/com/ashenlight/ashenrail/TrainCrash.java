@@ -21,13 +21,15 @@ import java.util.List;
 
 // Trains coming off the track. Server only.
 //
-// Two things derail a train. Running into another car faster than couplers can take
+// Three things derail a train. Running into another car faster than couplers can take
 // (TrainCar.COUPLING_SPEED_LIMIT): every car of the train that ran into it derails, and so
 // does the car it struck - with the whole of that car's train, if that train was coming to
 // meet it. And running off the end of the line: the car that ran off it derails - and the
 // rest of its train with it, if the train was going faster than that limit. Slower, and the rest
 // rolls on, up against the one that derailed or off the end after it. What has run off the line
 // does not stop there: it goes on as fast as it was going, until it comes to rest (see CarSlide).
+// And taking a curve too fast (see CurveDerail): the cars that are too fast for it fall over
+// outward and slide off the track on their sides; the rest of the train stays on it, derailed.
 //
 // What derailing does to a car is in TrainCar (see "derailing" there). This is the crash
 // itself: the bang, the smoke that bursts out of every car that derails, and what it does to
@@ -41,7 +43,7 @@ public final class TrainCrash {
     // Whoever is in a car that derails, or right up against it, is hurt the most. Further off
     // it is less, evenly, down to nothing at DAMAGE_REACH blocks from the car.
     //
-    // (In half hearts; speeds are in blocks per tick: a train's top speed is 0.4.)
+    // (In half hearts; speeds are in blocks per tick.)
 
     public static final double DAMAGE_REACH = 3.0d;
 
@@ -77,7 +79,7 @@ public final class TrainCrash {
                 .orElseGet(() -> level.damageSources().generic());
     }
 
-    // ---- the two ways a train derails -----------------------------------------------------------
+    // ---- the ways a train derails -----------------------------------------------------------
 
     // a train going slower than this, in blocks per tick, is standing
     private static final double STANDING = 1.0e-3d;
@@ -102,7 +104,7 @@ public final class TrainCrash {
 
         // (where the two met: at the faces of their couplers)
         Vec3 where = leading.position().lerp(struck.position(), leading.getCouplerReach() / TrainCar.getSpacingBetweenCars(leading, struck));
-        wreck(cars, where, speed);
+        wreck(cars, cars, where, speed);
     }
 
     // `cars`, which are all in one train, have run off the end of the line at `speed` blocks per
@@ -113,7 +115,7 @@ public final class TrainCrash {
         // (which way round each is, while it is still in the train)
         double[] facing = off.stream().mapToDouble(TrainCar::getTrainFacing).toArray();
 
-        wreck(off, first.position(), Math.abs(speed));
+        wreck(off, off, first.position(), Math.abs(speed));
 
         // (all of them leave the track before any of them moves: they go together)
         for (int i = 0; i < facing.length; i++) off.get(i).leaveTrack(speed * facing[i]);
@@ -124,11 +126,30 @@ public final class TrainCrash {
     // CarSlide): it derails as well, and goes on as it was going
     public static void struckByWreck(TrainCar car, double speed) {
         double own = car.groundSpeed().dot(CarCollision.forward(car));
-        wreck(List.of(car), car.position(), speed);
+        wreck(List.of(car), List.of(car), car.position(), speed);
         car.leaveTrack(own);
     }
 
-    private static void wreck(List<TrainCar> cars, Vec3 where, double speed) {
+    // `over`, some of the cars of `train`, have gone over in a curve that the train took too fast, at
+    // `speed` blocks per tick (positive = toward the front of the train). They fall to the outside of it
+    // and slide on; the others stay where they are. Whoever is not in or near a car that falls is not
+    // hurt.
+    public static void tipOver(List<TrainCar> train, List<TrainCar> over, double speed) {
+        // (which way round each is, and where the outside of its curve, while it is still on it)
+        double[] facing = over.stream().mapToDouble(TrainCar::getTrainFacing).toArray();
+        int[] side = over.stream().mapToInt(CurveDerail::outside).toArray();
+
+        wreck(train, over, over.get(0).position(), Math.abs(speed));
+
+        for (TrainCar car : train) car.standFast();
+        for (int i = 0; i < facing.length; i++) {
+            over.get(i).leaveTrack(speed * facing[i]);
+            over.get(i).tipOver(side[i]);
+        }
+    }
+
+    // `harmful`: those of the cars that hurt whoever is in them or near them
+    private static void wreck(List<TrainCar> cars, List<TrainCar> harmful, Vec3 where, double speed) {
         // (a car that is off the track already cannot come off it again)
         List<TrainCar> wrecked = new ArrayList<>();
         for (TrainCar car : cars) {
@@ -143,9 +164,12 @@ public final class TrainCrash {
         level.playSound(null, where.x, where.y + 1.0d, where.z, SoundEvents.GENERIC_EXPLODE, SoundSource.NEUTRAL,
                 4.0f, (1.0f + (random.nextFloat() - random.nextFloat()) * 0.2f) * 0.7f);
 
+        for (TrainCar car : wrecked) burst(level, car);
+
+        wrecked.retainAll(harmful);
+        if (wrecked.isEmpty()) return;
         AABB around = null;
         for (TrainCar car : wrecked) {
-            burst(level, car);
             around = around == null ? car.getBoundingBox() : around.minmax(car.getBoundingBox());
         }
 

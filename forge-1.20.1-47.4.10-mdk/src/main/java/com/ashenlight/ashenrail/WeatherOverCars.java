@@ -91,14 +91,14 @@ public class WeatherOverCars extends DimensionSpecialEffects.OverworldEffects {
         double clear = CLEAR + (shaders ? CLEAR_FOR_SHADERS : 0.0d);
 
         for (TrainCar car : level.getEntitiesOfClass(TrainCar.class, around)) {
-            if (car.getCovers().isEmpty()) continue;
+            if (car.getCoversNow().isEmpty()) continue;
 
             // (where the car is drawn in this frame, between its last tick and this one)
             Vec3 at = car.getPosition(partialTick);
             double yaw = Math.toRadians(Mth.lerp(partialTick, car.yRotO, car.getYRot()));
             double lean = Math.abs(Math.sin(Math.toRadians(car.getLean(partialTick))));
 
-            for (TrainCar.Cover cover : car.getCovers()) {
+            for (TrainCar.Cover cover : car.getCoversNow()) {
                 // (a car that leans has its roof a little to one side)
                 double aside = Math.max(0.0d, cover.height() - LEAN_LINE) * lean;
                 places.add(new DryPlace(at.x, at.z, -Math.sin(yaw), Math.cos(yaw),

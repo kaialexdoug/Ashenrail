@@ -23,6 +23,19 @@ public final class CommonConfig {
 
     static {
         BUILDER.pop();
+        BUILDER.push("derailing");
+    }
+
+    public static final int MOST_CURVE_SPEED = 200;
+
+    public static final ForgeConfigSpec.IntValue CURVE_SPEED = BUILDER
+            .comment("The fastest a train can go round a curve with a radius of 10 blocks without derailing, in km/h.",
+                    "The tighter a curve, the slower it has to be taken: with 40, a curve of 5 blocks can be taken at 28 km/h,",
+                    "one of 10 blocks at 40 km/h, and one of 20 blocks at 57 km/h. 0: trains never derail in curves.")
+            .defineInRange("curveSpeed", 40, 0, MOST_CURVE_SPEED);
+
+    static {
+        BUILDER.pop();
     }
 
     static final ForgeConfigSpec SPEC = BUILDER.build();

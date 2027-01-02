@@ -26,7 +26,7 @@ import java.util.List;
 // of its cars from the front to the rear, each with buttons to move it forward or back and to take it out.
 // On the right is the car to add: its name between two arrows, which go through all the cars there are;
 // the car itself, which turns round in a black box, where the mouse can take hold of it; two more arrows
-// for its colour; what it is made of; and the button that adds it. The player's things are below that.
+// for its variant, which is its colour or its wood; what it is made of; and the button that adds it. The player's things are below that.
 //
 // The picture of the panel is made by model_tools/TrainAssemblerBuilder.java, where the same numbers are.
 public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssemblerMenu> {
@@ -47,7 +47,7 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
     // the car to add
     private static final int ARROW_WIDTH = 12, ARROW_HEIGHT = 14;
     private static final int CAR_X = 178, CAR_WIDTH = 162;
-    private static final int CAR_Y = 7, COLOR_Y = 84;
+    private static final int CAR_Y = 7, VARIANT_Y = 84;
     private static final int VIEW_Y = 23, VIEW_HEIGHT = 59;
     private static final int NEEDS_Y = 101, NEEDS_ROWS = 3, NEEDS_ROW = 11, NEEDS_COLUMNS = 2;
     private static final int ADD_Y = 137, ADD_HEIGHT = 16;
@@ -71,7 +71,8 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
 
     // what was looked at last is there again when the menu is opened the next time
     private static TrainBlueprint blueprint = TrainBlueprint.STEAM_LOCOMOTIVE;
-    private static DyeColor color = DyeColor.RED;
+    // (the colour for the next car that comes in colours, and the wood for the next wooden one)
+    private static int color = DyeColor.RED.getId(), wood = 0;
 
     private EditBox name;
     // the train's name as the server last told it
@@ -117,12 +118,21 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
             blueprint = next(TrainBlueprint.values(), blueprint, by);
             this.needsRolled = 0;
         });
-        this.addArrows(COLOR_Y, by -> color = next(DyeColor.values(), color, by));
+        this.addArrows(VARIANT_Y, by -> {
+            int next = Math.floorMod(variant() + by, blueprint.variants());
+            if (blueprint.isWooden()) wood = next;
+            else color = next;
+        });
 
         this.add = this.addRenderableWidget(Button.builder(ADD, pressed ->
-                        NetworkPacket.CHANNEL.sendToServer(AssemblerRequest.add(this.menu.containerId, blueprint, color)))
+                        NetworkPacket.CHANNEL.sendToServer(AssemblerRequest.add(this.menu.containerId, blueprint, variant())))
                 .bounds(this.leftPos + CAR_X, this.topPos + ADD_Y, CAR_WIDTH, ADD_HEIGHT).build());
         this.refreshButton();
+    }
+
+    // the variant that is chosen for the car that is shown (see TrainCar.getVariant)
+    private static int variant() {
+        return blueprint.isWooden() ? wood : color;
     }
 
     private interface Step {
@@ -181,7 +191,7 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
         Component problem = this.problem();
         this.add.setMessage(problem == null ? ADD : problem);
 
-        Component reason = problem == null && !this.isFree() && !blueprint.isAffordable(this.minecraft.player.getInventory(), color) ? NOT_ENOUGH : null;
+        Component reason = problem == null && !this.isFree() && !blueprint.isAffordable(this.minecraft.player.getInventory(), variant()) ? NOT_ENOUGH : null;
         this.add.active = problem == null && reason == null;
         if (reason != this.shownReason) {
             this.add.setTooltip(reason == null ? null : Tooltip.create(reason));
@@ -214,8 +224,14 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
         return row < this.cars().size() && down >= 0 && down < ICON_HEIGHT ? row * 3 + (int) x / ICON_WIDTH : -1;
     }
 
+    // what a car of the list was built by, or null
+    private static TrainBlueprint blueprintOf(AssemblerLook.Car car) {
+        return car.blueprint() >= 0 && car.blueprint() < TrainBlueprint.values().length ? TrainBlueprint.values()[car.blueprint()] : null;
+    }
+
     private static Component nameOf(AssemblerLook.Car car, Entity entity) {
-        if (car.blueprint() >= 0 && car.blueprint() < TrainBlueprint.values().length) return TrainBlueprint.values()[car.blueprint()].getName();
+        TrainBlueprint made = blueprintOf(car);
+        if (made != null) return made.getName();
         return entity == null ? Component.literal("?") : entity.getType().getDescription();
     }
 
@@ -230,11 +246,12 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
             int row = i + this.rolled, y = top + i * ROW;
             AssemblerLook.Car car = cars.get(row);
 
-            // a plate, lighter at the top, with a strip of the car's colour at its left end
+            // a plate, lighter at the top, with a strip of the car's colour, or its wood's, at its left end
+            TrainBlueprint made = blueprintOf(car);
             graphics.fill(left, y, left + ROW_WIDTH, y + ROW - 1, 0xFF5B5B5B);
             graphics.fill(left, y, left + ROW_WIDTH, y + 1, 0xFF787878);
             graphics.fill(left + 1, y + 2, left + 5, y + ROW - 2, 0xFF1E1E1E);
-            graphics.fill(left + 2, y + 3, left + 4, y + ROW - 3, 0xFF000000 | DyeColor.byId(car.color()).getTextColor());
+            graphics.fill(left + 2, y + 3, left + 4, y + ROW - 3, 0xFF000000 | (made == null ? FAINT : made.variantColor(car.variant())));
 
             Component says = Component.translatable("gui.ashenrail.assembler.car", row + 1, nameOf(car, this.minecraft.level.getEntity(car.entity())));
             FittedText.draw(graphics, this.font, says, left + 8, y + 4, ICONS_X - 10, false, ON_DARK);
@@ -277,7 +294,7 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
         this.drawList(graphics, mouseX, mouseY);
 
         // what the car is made of
-        List<TrainBlueprint.Material> needs = blueprint.materials(color);
+        List<TrainBlueprint.Material> needs = blueprint.materials(variant());
         this.needsRolled = Mth.clamp(this.needsRolled, 0, mostNeedsRolled(needs));
         for (int i = 0; i < NEEDS_ROWS * NEEDS_COLUMNS && i + this.needsRolled * NEEDS_COLUMNS < needs.size(); i++) {
             TrainBlueprint.Material material = needs.get(i + this.needsRolled * NEEDS_COLUMNS);
@@ -298,7 +315,7 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
         this.turnCar();
         int x = this.leftPos + CAR_X, y = this.topPos + VIEW_Y;
         graphics.enableScissor(x + 1, y + 1, x + CAR_WIDTH - 1, y + VIEW_HEIGHT - 1);
-        TrainCarItemRenderer.drawInMenu(graphics, blueprint.coloredId(color), x + CAR_WIDTH / 2, y + VIEW_HEIGHT / 2, CAR_SIZE, this.yaw, this.pitch);
+        TrainCarItemRenderer.drawInMenu(graphics, blueprint.variantId(variant()), x + CAR_WIDTH / 2, y + VIEW_HEIGHT / 2, CAR_SIZE, this.yaw, this.pitch);
         graphics.disableScissor();
     }
 
@@ -315,7 +332,7 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
 
         int room = CAR_WIDTH - 2 * (ARROW_WIDTH + 2), middle = CAR_X + CAR_WIDTH / 2;
         FittedText.draw(graphics, this.font, blueprint.getName(), middle, CAR_Y + 3, room, true, WRITING);
-        FittedText.draw(graphics, this.font, Component.translatable("color.minecraft." + color.getName()), middle, COLOR_Y + 3, room, true, WRITING);
+        FittedText.draw(graphics, this.font, blueprint.variantName(variant()), middle, VARIANT_Y + 3, room, true, WRITING);
     }
 
     @Override
@@ -327,7 +344,7 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
         if (icon >= 0 && this.canPress(icon / 3, icon % 3)) graphics.renderTooltip(this.font, ICON_TIPS[icon % 3], mouseX, mouseY);
 
         // how much of a material there is and how much it takes, in red while that is not enough
-        List<TrainBlueprint.Material> needs = blueprint.materials(color);
+        List<TrainBlueprint.Material> needs = blueprint.materials(variant());
         for (int i = 0; i < NEEDS_ROWS * NEEDS_COLUMNS && i + this.needsRolled * NEEDS_COLUMNS < needs.size(); i++) {
             int wide = CAR_WIDTH / NEEDS_COLUMNS;
             if (!this.isHovering(CAR_X + 1 + i % NEEDS_COLUMNS * wide, NEEDS_Y + i / NEEDS_COLUMNS * NEEDS_ROW, wide - 2, NEEDS_ROW - 1, mouseX, mouseY)) continue;
@@ -412,7 +429,7 @@ public class TrainAssemblerScreen extends AbstractContainerScreen<TrainAssembler
             return true;
         }
         if (this.isHovering(CAR_X, NEEDS_Y, CAR_WIDTH, NEEDS_ROWS * NEEDS_ROW, mouseX, mouseY)) {
-            this.needsRolled = Mth.clamp(this.needsRolled - (int) Math.signum(by), 0, mostNeedsRolled(blueprint.materials(color)));
+            this.needsRolled = Mth.clamp(this.needsRolled - (int) Math.signum(by), 0, mostNeedsRolled(blueprint.materials(variant())));
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, by);

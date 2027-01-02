@@ -42,8 +42,8 @@ public final class WreckSmoke {
             Vec3 forward = CarCollision.forward(car);
             Vec3 left = CarCollision.left(forward);
             double along = (random.nextDouble() - 0.5d) * car.getCarLength();
-            double across = (random.nextDouble() - 0.5d) * car.getCarWidth();
-            double up = 0.3d + random.nextDouble() * (car.getCarHeight() - 0.3d);
+            double across = (random.nextDouble() - 0.5d) * car.getWidthNow();
+            double up = 0.3d + random.nextDouble() * (car.getHeightNow() - 0.3d);
 
             level.addParticle(random.nextInt(BIG_ONE_IN) == 0 ? ParticleTypes.LARGE_SMOKE : ParticleTypes.SMOKE,
                     car.getX() + forward.x * along + left.x * across,

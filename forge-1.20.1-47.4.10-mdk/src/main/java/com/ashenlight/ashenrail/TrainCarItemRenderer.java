@@ -72,8 +72,12 @@ public class TrainCarItemRenderer extends BlockEntityWithoutLevelRenderer {
             root = layers.bakeLayer(DieselLocomotiveModel.LAYER_LOCATION);
             model = new DieselLocomotiveModel<>(root);
         } else if (car.endsWith("iron_passenger_car")) {
-            root = layers.bakeLayer(IronPassengerCarModel.LAYER_LOCATION);
-            model = new IronPassengerCarModel<>(root);
+            root = layers.bakeLayer(PassengerCarModel.IRON);
+            model = new PassengerCarModel<>(root);
+        } else if (car.endsWith("passenger_car")) {
+            // (any of the wooden ones: "oak_passenger_car")
+            root = layers.bakeLayer(PassengerCarModel.WOODEN);
+            model = new PassengerCarModel<>(root);
         } else if (car.endsWith("box_car")) {
             root = layers.bakeLayer(FreightCarModel.BOX_CAR);
             model = new FreightCarModel<>(root);

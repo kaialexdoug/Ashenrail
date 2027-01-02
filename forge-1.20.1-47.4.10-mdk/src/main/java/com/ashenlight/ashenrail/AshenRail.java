@@ -119,6 +119,8 @@ public class AshenRail
     // (and the iron passenger car: "iron_passenger_car" is the red one)
     public static final Map<DyeColor, RegistryObject<Item>> IRON_PASSENGER_CAR_ITEMS = inEveryColor("iron_passenger_car", ModEntities.IRON_PASSENGER_CAR, DyeColor.RED);
     public static final RegistryObject<Item> IRON_PASSENGER_CAR_ITEM = IRON_PASSENGER_CAR_ITEMS.get(DyeColor.RED);
+    // (the wooden passenger cars come in every wood instead: "oak_passenger_car")
+    public static final Map<CarWood, RegistryObject<Item>> WOODEN_PASSENGER_CAR_ITEMS = inEveryWood(ModEntities.WOODEN_PASSENGER_CAR);
     // (and the steam locomotive's tender: "tender" is the red one, as the locomotive's plain one is)
     public static final Map<DyeColor, RegistryObject<Item>> TENDER_ITEMS = inEveryColor("tender", ModEntities.TENDER, DyeColor.RED);
     // (and the other freight cars: "box_car" is the red one, and "tank_car" the black one)
@@ -206,7 +208,16 @@ public class AshenRail
         Map<DyeColor, RegistryObject<Item>> items = new EnumMap<>(DyeColor.class);
         for (DyeColor color : DyeColor.values()) {
             items.put(color, ITEMS.register(TrainCar.coloredId(car, color, plain),
-                    () -> new TrainCarItem(type, color, new Item.Properties().stacksTo(1))));
+                    () -> new TrainCarItem(type, color.getId(), new Item.Properties().stacksTo(1))));
+        }
+        return items;
+    }
+
+    // ... and once for each wood
+    private static Map<CarWood, RegistryObject<Item>> inEveryWood(RegistryObject<? extends EntityType<? extends TrainCar>> type) {
+        Map<CarWood, RegistryObject<Item>> items = new EnumMap<>(CarWood.class);
+        for (CarWood wood : CarWood.values()) {
+            items.put(wood, ITEMS.register(wood.carId(), () -> new TrainCarItem(type, wood.ordinal(), new Item.Properties().stacksTo(1))));
         }
         return items;
     }

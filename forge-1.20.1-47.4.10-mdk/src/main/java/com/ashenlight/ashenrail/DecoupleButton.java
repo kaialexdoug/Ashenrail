@@ -2,7 +2,6 @@ package com.ashenlight.ashenrail;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
@@ -14,15 +13,11 @@ import net.minecraft.util.Mth;
 final class DecoupleButton {
     private final TrainCar car;
     private final boolean front;
-    private final Tooltip lets, none;
     private Button button;
 
     DecoupleButton(TrainCar car, boolean front) {
         this.car = car;
         this.front = front;
-        String end = "gui.ashenrail.train_menu.decouple." + (front ? "front" : "back");
-        this.lets = Tooltip.create(Component.translatable(end + ".tooltip"));
-        this.none = Tooltip.create(Component.translatable(end + ".none"));
     }
 
     Button makeButton(int x, int y, int width, int height) {
@@ -34,9 +29,7 @@ final class DecoupleButton {
     }
 
     void refresh() {
-        boolean coupled = this.car.getCoupledCar(this.isAtNose()) != null;
-        if (this.button.active != coupled || this.button.getTooltip() == null) this.button.setTooltip(coupled ? this.lets : this.none);
-        this.button.active = coupled;
+        this.button.active = this.car.getCoupledCar(this.isAtNose()) != null;
     }
 
     // whether the end of the car that this button is for, as its rider looks now, is its nose

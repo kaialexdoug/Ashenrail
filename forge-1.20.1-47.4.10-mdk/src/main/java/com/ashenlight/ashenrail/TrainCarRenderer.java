@@ -24,7 +24,8 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
     private final TenderModel tenderModel;
     private final ElectricLocomotiveModel electricLocomotiveModel;
     private final DieselLocomotiveModel dieselLocomotiveModel;
-    private final IronPassengerCarModel ironPassengerCarModel;
+    private final PassengerCarModel ironPassengerCarModel;
+    private final PassengerCarModel woodenPassengerCarModel;
     private final FreightCarModel boxCarModel;
     private final FreightCarModel tankCarModel;
 
@@ -39,7 +40,8 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
         this.tenderModel = new TenderModel(context.bakeLayer(TenderModel.LAYER_LOCATION));
         this.electricLocomotiveModel = new ElectricLocomotiveModel(context.bakeLayer(ElectricLocomotiveModel.LAYER_LOCATION));
         this.dieselLocomotiveModel = new DieselLocomotiveModel(context.bakeLayer(DieselLocomotiveModel.LAYER_LOCATION));
-        this.ironPassengerCarModel = new IronPassengerCarModel(context.bakeLayer(IronPassengerCarModel.LAYER_LOCATION));
+        this.ironPassengerCarModel = new PassengerCarModel(context.bakeLayer(PassengerCarModel.IRON));
+        this.woodenPassengerCarModel = new PassengerCarModel(context.bakeLayer(PassengerCarModel.WOODEN));
         this.boxCarModel = new FreightCarModel(context.bakeLayer(FreightCarModel.BOX_CAR));
         this.tankCarModel = new FreightCarModel(context.bakeLayer(FreightCarModel.TANK_CAR));
     }
@@ -60,6 +62,7 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
             case "electric_locomotive" -> this.electricLocomotiveModel;
             case "diesel_locomotive" -> this.dieselLocomotiveModel;
             case "iron_passenger_car" -> this.ironPassengerCarModel;
+            case "wooden_passenger_car" -> this.woodenPassengerCarModel;
             case "box_car" -> this.boxCarModel;
             case "tank_car" -> this.tankCarModel;
             default -> this.steamLocomotiveModel;
@@ -101,6 +104,19 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
         coupler.z = rest.z + out * (float) Math.cos(pose[0]);
     }
 
+    // Lays the whole car over as far as it has gone over (see "on its side" in TrainCar): about the
+    // middle of it, and up or down so that the lowest edge of it is on the ground.
+    private void tip(TrainCar car, float partialTicks, PoseStack poseStack, double origin) {
+        float tipped = car.getTipped(partialTicks);
+        if (tipped == 0.0f) return;
+
+        // (y goes down here, and a positive turn is toward the car's right)
+        double centre = origin - car.getTippedCentre();
+        poseStack.translate(0.0d, centre - car.getTippedLift(tipped), 0.0d);
+        poseStack.mulPose(Axis.ZP.rotationDegrees(-tipped));
+        poseStack.translate(0.0d, -centre, 0.0d);
+    }
+
     @Override
     public void render(TrainCar trainCar, float entityYaw, float partialTicks, PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
         // NOTE: nothing in here may move the car or its passengers. render() runs at frame rate,
@@ -117,6 +133,7 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
         poseStack.translate(0.0D, yOffset, 0.0D);
         poseStack.mulPose(Axis.ZP.rotationDegrees(180.0f));
         poseStack.mulPose(Axis.YP.rotationDegrees(entityYaw));
+        this.tip(trainCar, partialTicks, poseStack, yOffset);
 
         EntityModel<TrainCar> model = this.getModel(trainCar);
 

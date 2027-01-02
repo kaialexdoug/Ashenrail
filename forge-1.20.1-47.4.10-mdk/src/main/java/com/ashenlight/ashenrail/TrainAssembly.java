@@ -341,6 +341,9 @@ public class TrainAssembly {
         } else if (held && !couples) {
             this.assemblySpeed = step;
         }
+
+        // a curve that is too tight for how fast it goes throws it off the track
+        CurveDerail.check(this.cars, step);
     }
 }
 

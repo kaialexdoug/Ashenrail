@@ -84,7 +84,7 @@ public final class CarCollision {
     //             moving car's box reaches a little ahead of it
     public static Exit exit(TrainCar car, Entity entity, List<TrainCar> cars, int leading) {
         double bottom = car.getY() + FLOOR;
-        double top = car.getY() + car.getCarHeight();
+        double top = car.getY() + car.getHeightNow();
         if (entity.getY() >= top || entity.getY() + entity.getBbHeight() <= bottom) return null;
 
         Vec3 forward = forward(car);
@@ -97,7 +97,7 @@ public final class CarCollision {
         // (the thing is taken to be as wide every way as its own box is)
         double reach = entity.getBbWidth() / 2.0d;
         double halfLength = car.getCarLength() / 2.0d + reach;
-        double halfWidth = car.getCarWidth() / 2.0d + reach;
+        double halfWidth = car.getWidthNow() / 2.0d + reach;
 
         double toNose = halfLength + (leading > 0 ? STRIKE_AHEAD : 0.0d) - along;
         double toTail = halfLength + (leading < 0 ? STRIKE_AHEAD : 0.0d) + along;
@@ -136,7 +136,7 @@ public final class CarCollision {
             double along = (dx * forward.x + dz * forward.z) * (nose ? 1.0d : -1.0d);
             double across = dx * left.x + dz * left.z;
             // (beyond the other end, or on another line)
-            if (along <= 0.0d || Math.abs(across) > (car.getCarWidth() + other.getCarWidth()) / 2.0d) continue;
+            if (along <= 0.0d || Math.abs(across) > (car.getWidthNow() + other.getWidthNow()) / 2.0d) continue;
 
             double gap = along - (car.getCarLength() + other.getCarLength()) / 2.0d;
             if (gap < width) return true;
@@ -153,9 +153,9 @@ public final class CarCollision {
         double reach = entity.getBbWidth() / 2.0d;
 
         double along = Math.max(0.0d, Math.abs(dx * forward.x + dz * forward.z) - car.getCarLength() / 2.0d - reach);
-        double across = Math.max(0.0d, Math.abs(dx * left.x + dz * left.z) - car.getCarWidth() / 2.0d - reach);
+        double across = Math.max(0.0d, Math.abs(dx * left.x + dz * left.z) - car.getWidthNow() / 2.0d - reach);
         double below = car.getY() - (entity.getY() + entity.getBbHeight());
-        double above = entity.getY() - (car.getY() + car.getCarHeight());
+        double above = entity.getY() - (car.getY() + car.getHeightNow());
         double upright = Math.max(0.0d, Math.max(below, above));
 
         return Math.sqrt(along * along + across * across + upright * upright);

@@ -1,0 +1,6 @@
+{
+  "parent": "ashenrail:item/train_car",
+  "textures": {
+    "particle": "minecraft:block/jungle_planks"
+  }
+}

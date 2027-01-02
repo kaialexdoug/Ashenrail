@@ -9,10 +9,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 
-// How the iron passenger car moves, and how it is lit inside. The boxes themselves are in
-// IronPassengerCarParts, which is written by model_tools/PassengerCarBuilder.java.
-public class IronPassengerCarModel<T extends Entity> extends EntityModel<T> {
-	public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(new ResourceLocation(AshenRail.MODID, "iron_passenger_car"), "main");
+// How the passenger cars move, and how they are lit inside: the iron one and the wooden ones, which have the
+// same moving parts. The boxes themselves are in IronPassengerCarParts and WoodenPassengerCarParts, which are
+// written by model_tools/PassengerCarBuilder.java.
+public class PassengerCarModel<T extends Entity> extends EntityModel<T> {
+	public static final ModelLayerLocation IRON = new ModelLayerLocation(new ResourceLocation(AshenRail.MODID, "iron_passenger_car"), "main");
+	public static final ModelLayerLocation WOODEN = new ModelLayerLocation(new ResourceLocation(AshenRail.MODID, "wooden_passenger_car"), "main");
 
 	private final ModelPart bogieFront;
 	private final ModelPart bogieRear;
@@ -29,7 +31,7 @@ public class IronPassengerCarModel<T extends Entity> extends EntityModel<T> {
 	// (the item is drawn with its lights off)
 	private boolean interiorLit = false;
 
-	public IronPassengerCarModel(ModelPart root) {
+	public PassengerCarModel(ModelPart root) {
 		this.bogieFront = root.getChild("bogie_front");
 		this.bogieRear = root.getChild("bogie_rear");
 		// the first half of the axles are under the front bogie, the rest under the rear one

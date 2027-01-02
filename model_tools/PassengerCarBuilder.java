@@ -14,8 +14,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
-// Builds the iron passenger car: its box model, its texture, a preview picture, an item icon
-// and a Blockbench file. Everything about how the car looks is in this one file.
+// Builds the passenger cars, the iron one and the wooden ones: their box models, their textures, and
+// for each of the two models a preview picture and a Blockbench file. Everything about how they look is
+// in this one file.
 //
 // Run it from the AshenRail folder:
 //
@@ -28,9 +29,12 @@ import java.util.UUID;
 //     <mod>/src/main/resources/assets/ashenrail/textures/item/iron_passenger_car.png
 //     model_tools/out/iron_passenger_car_preview.png     what it looks like
 //     model_tools/out/iron_passenger_car.bbmodel         open this in Blockbench
+// and for the wooden ones WoodenPassengerCarParts.java, <wood>_passenger_car_texture.png,
+// wooden_passenger_car_preview.png and so on, and the picture wooden_passenger_car_woods.png of them all.
 //
 // To change the shape, edit build(). To change the colours or the painted details (windows,
-// doors, grilles), edit the palette and paint(). Then run it again.
+// doors, grilles), edit the palette and paint(); the designs of the wooden cars are in WOODS. Then run it
+// again.
 //
 // Measurements are in pixels (16 to a block). x is left/right, z is along the car with the
 // front at +z, and h is the height above the bottom of the track block. The top of the rails
@@ -42,7 +46,8 @@ import java.util.UUID;
 public class PassengerCarBuilder {
     static final String MOD = "forge-1.20.1-47.4.10-mdk";
     static final int TEX_W = 512;
-    static final int TEX_H = 256;
+    // (the wooden cars have more parts, and need a taller one)
+    static int TEX_H = 256;
 
     // ------------------------------------------------------------------------------------
     // the model
@@ -178,25 +183,28 @@ public class PassengerCarBuilder {
     static final double SIDEFRAME_TOP = 10.5;
 
     // The body stands on the floor: one long room, with four windows in each side wall and a
-    // door in each end wall. The foot of the walls is painted, and the rest is bare iron.
+    // door in each end wall. Of the iron car's walls the foot is painted, and the rest is bare iron, with
+    // one dark band all round for the windows.
     static final double FLOOR_H = 14.0;
     static final double BODY_END = 30.0;     // the end walls
     static final double BODY_X = 11.0;       // half the width of the body
-    static final double PAINT_TOP = 23.0;    // how high the paint reaches on the walls
+    static final double PAINT_TOP = 22.0;    // how high the paint reaches on the walls
     static final double WALL_TOP = 36.0;     // as high as the locomotives' walls
-    static final double ROOF_TOP = 38.0;
+    static final double BAND_LOW = 24.0, BAND_HIGH = 35.0;
 
-    // the raised strip along the middle of the roof: half its width, how far it reaches toward
-    // each end, and its top
-    static final double RAISED_X = 6.0;
-    static final double RAISED_END = 26.0;
-    static final double RAISED_TOP = 40.0;
+    // The iron car's roof is flush with its walls: a slab as big as the body, a smaller one on it, which
+    // rounds its edges off, and two flat boxes for the air conditioning.
+    static final double ROOF_TOP = 38.0;
+    static final double RAISED_X = 9.0;
+    static final double RAISED_END = 29.0;
+    static final double RAISED_TOP = 39.0;
+    static final double COOLER_X = 5.0, COOLER_FROM = 7.0, COOLER_TO = 19.0, COOLER_TOP = 40.0;
 
     // the four windows of each side wall: the middle of each, half the width of its glass, and
     // the lower and upper edges of the glass
     static final double[] WINDOW_Z = {-21.0, -7.0, 7.0, 21.0};
-    static final double WINDOW_HALF = 4.0;
-    static final double WINDOW_LOW = 26.0, WINDOW_HIGH = 34.0;
+    static final double WINDOW_HALF = 5.0;
+    static final double WINDOW_LOW = 25.0, WINDOW_HIGH = 34.0;
 
     // The four seats, one behind the other down the middle of the car, all facing its front:
     // the middle of each, the front one first. They are as far forward as they can be: a
@@ -209,8 +217,10 @@ public class PassengerCarBuilder {
 
     // The lamps on the ceiling: the middle of each, the front one first. Each is a little
     // ahead of a seat - over the knees of whoever sits there, and clear of their head, which
-    // reaches the ceiling.
+    // reaches the ceiling. (These are the wooden cars'. The iron car has two long strips of light, one on
+    // each side of the heads.)
     static final double[] LAMP_Z = {25.0, 11.0, -3.0, -17.0};
+    static final double STRIP_X = 5.0, STRIP_WIDE = 2.0, STRIP_END = 26.0;
 
     // The lining: the inside of the car as it is seen, lit or not. It is the
     // walls, the floor and the ceiling over again, this far inside them, and the game draws it
@@ -288,10 +298,8 @@ public class PassengerCarBuilder {
         // the walls: one hollow shell, with the windows left out of it
         box(body, "shell", "shell", -BODY_X, FLOOR_H, -BODY_END, BODY_X, WALL_TOP, BODY_END);
 
-        // the roof: a slab that stands out a little past the walls all round, and a raised
-        // strip along the middle of it
-        box(body, "roof", "roof", -12.0, WALL_TOP, -31.0, 12.0, ROOF_TOP, 31.0);
-        box(body, "raised", "raised", -RAISED_X, ROOF_TOP, -RAISED_END, RAISED_X, RAISED_TOP, RAISED_END);
+        if (WOOD == null) ironRoof(body);
+        else woodenRoof(body);
 
         // What is inside the car is in three parts of its own, so that the game can draw it lit
         // while the car's lights are on: what stands in it, its lining, and its lamps.
@@ -308,11 +316,29 @@ public class PassengerCarBuilder {
         // the lining (see LINING)
         Part glow = part("glow", body, 0.0, 0.0, 0.0);
         box(glow, "lining", "lining", -BODY_X, FLOOR_H, -BODY_END, BODY_X, WALL_TOP, BODY_END).inflate = -LINING;
+        // Its floor is a sheet of its own, whose upper side is painted. (The game shades a side by the way it
+        // faces: the lining's own floor is the underside of a box, and would be nearly black.)
+        box(glow, "floorsheet", "floorsheet", -BODY_X, FLOOR_H + LINING, -BODY_END, BODY_X, FLOOR_H + LINING, BODY_END);
 
-        // the lamps: a flat fitting on the ceiling over each seat
+        // the lamps: a flat fitting on the ceiling over each seat, or the two strips
         Part lamps = part("lights_inside", body, 0.0, 0.0, 0.0);
-        for (double lamp : LAMP_Z) {
-            box(lamps, "ceilinglamp", "ceilinglamp", -2.0, WALL_TOP - 1.0, lamp - 1.0, 2.0, WALL_TOP, lamp + 1.0).inflate = -0.02;
+        if (WOOD == null) {
+            for (int side = -1; side <= 1; side += 2) {
+                sideBox(lamps, "lightstrip", side, STRIP_X, WALL_TOP - 1.0, -STRIP_END, STRIP_X + STRIP_WIDE, WALL_TOP, STRIP_END).inflate = -0.02;
+                // (the light itself is the upper side of a sheet, for the same reason as the floor. It closes the
+                // fitting below: any higher, the edge of the fitting would hide it from across the car.)
+                sideBox(lamps, "tube", side, STRIP_X, WALL_TOP - 0.95, -STRIP_END, STRIP_X + STRIP_WIDE, WALL_TOP - 0.95, STRIP_END);
+            }
+        } else {
+            for (double lamp : LAMP_Z) {
+                box(lamps, "ceilinglamp", "ceilinglamp", -2.0, WALL_TOP - 1.0, lamp - 1.0, 2.0, WALL_TOP, lamp + 1.0).inflate = -0.02;
+            }
+            // and the carriage lamps at its corners, which shine when the others do
+            // (a hair away from the wall, or their backs and the wall would flicker)
+            for (int corner = 0; corner < 4; corner++) {
+                boolean right = (corner & 1) == 0, rear = corner > 1;
+                box(lamps, "lantern", "lantern", right ? 10.0 : -12.0, 27.0, rear ? 30.05 : -31.05, right ? 12.0 : -10.0, 30.0, rear ? 31.05 : -30.05);
+            }
         }
 
         for (int end = -1; end <= 1; end += 2) {
@@ -337,6 +363,29 @@ public class PassengerCarBuilder {
             addCoupler(end, 32.0);
         }
     }
+
+    static void ironRoof(Part body) {
+        box(body, "roof", "roof", -BODY_X, WALL_TOP, -BODY_END, BODY_X, ROOF_TOP, BODY_END);
+        box(body, "raised", "raised", -RAISED_X, ROOF_TOP, -RAISED_END, RAISED_X, RAISED_TOP, RAISED_END);
+        for (int end = -1; end <= 1; end += 2) {
+            box(body, "cooler", "cooler", -COOLER_X, RAISED_TOP, end > 0 ? COOLER_FROM : -COOLER_TO, COOLER_X, COOLER_TOP, end > 0 ? COOLER_TO : -COOLER_FROM);
+        }
+    }
+
+    // The wooden cars' roof stands out past the walls all round, and is arched, in three steps. On it is a
+    // raised strip with little panes, or an ornament along the ridge, and an ornamental board hangs
+    // from its edge. Not every wood has all of these (see WOODS).
+    static void woodenRoof(Part body) {
+        box(body, "eaves", "eaves", -13.0, WALL_TOP, -32.0, 13.0, 37.0, 32.0);
+        box(body, "arch1", "arch1", -11.0, 37.0, -31.0, 11.0, 38.0, 31.0);
+        box(body, "arch2", "arch2", -8.0, 38.0, -30.0, 8.0, 39.0, 30.0);
+        box(body, "clere", "clere", -5.0, 39.0, -25.0, 5.0, 41.0, 25.0);
+        box(body, "crest", "crest", 0.0, 39.0, -28.0, 0.0, 42.0, 28.0);
+        for (int side = -1; side <= 1; side += 2) {
+            box(body, "valance", "valance", side * 12.5, 34.0, -31.0, side * 12.5, 36.0, 31.0);
+            box(body, "valance_end", "valance_end", -12.0, 34.0, side * 31.5, 12.0, 36.0, side * 31.5);
+        }
+    }
     // ------------------------------------------------------------------------------------
     // colours
     // ------------------------------------------------------------------------------------
@@ -349,7 +398,9 @@ public class PassengerCarBuilder {
     // ore car's iron: brown, rough, and nearly black. (RollingStockBuilder.java has the same shades.)
     static final int[] GRIME = {0x686060, 0x5A5152, 0x4A4142, 0x3E3637, 0x342D2D, 0x292424};
     static final int[] OAK = {0xC8A265, 0xB8945F, 0xA6844F, 0x8F7040, 0x6E5530};    // piston top
-    static final int[] FLOOR = {0x94753F, 0x856838, 0x735A30, 0x5C4726};          // planks in the shade
+    static final int[] STEEL = {0xDDE1E4, 0xCCD1D5, 0xBCC2C7, 0xA5ABB1, 0x868C93};   // smooth steel sheet
+    static final int[] BAND = {0x3B4148, 0x2B3036, 0x22262B, 0x1A1D21};           // dark glass
+    static final int FLOOR = 0x8B9095;                                            // smooth flooring
     static final int[] LAMP = {0xFFFBE0, 0xFFE98A, 0xF2C04E, 0xB98A2E};
     static final int[] TAIL = {0xFF4332, 0xE5382A, 0xC42B1F};   // a tail lamp's glass (top, bottom), and its sides
     static final int REDSTONE = 0xB3261A;
@@ -507,59 +558,503 @@ public class PassengerCarBuilder {
         return gloss(light, white + sheen(a, b));
     }
 
-    // one pixel of the floor: boards laid along the car
-    static int floorBoard(int ix, int iz) {
-        if (Math.floorMod(ix + 1, 4) == 0) return solid(FLOOR[3]);                            // between two boards
-        if (Math.floorMod(iz + Math.floorDiv(ix + 1, 4) * 9, 20) == 0) return solid(FLOOR[3]);   // where a board ends
-        return shade(FLOOR, 1, ix, iz, 14);
+    // One pixel of the floor. The iron car's is one smooth gray sheet: soft clouds of a slightly lighter and
+    // darker gray, a very fine fleck, and a darker edge along the walls.
+    static int floor(int ix, int iz) {
+        if (WOOD != null) return woodenFloor(ix, iz);
+        double cloud = (soft(ix / 5.0, iz / 7.0, 14) - 0.5) * 14.0 + (soft(ix / 2.0, iz / 2.5, 15) - 0.5) * 7.0;
+        double fleck = noise(ix, iz, 16) > 0.93 ? 6.0 : (noise(ix, iz, 17) > 0.95 ? -6.0 : 0.0);
+        boolean edge = ix < -10 || ix > 9 || iz < -29 || iz > 28;
+        return lighter(FLOOR, (int) Math.round(cloud + fleck) - (edge ? 26 : 0));
     }
 
-    // one pixel of the ceiling
+    // noise without hard edges: the four corners of the square that a spot is in, blended
+    static double soft(double a, double b, int seed) {
+        int ia = (int) Math.floor(a), ib = (int) Math.floor(b);
+        double s = a - ia, t = b - ib;
+        s = s * s * (3.0 - 2.0 * s);
+        t = t * t * (3.0 - 2.0 * t);
+        return (noise(ia, ib, seed) * (1.0 - s) + noise(ia + 1, ib, seed) * s) * (1.0 - t)
+                + (noise(ia, ib + 1, seed) * (1.0 - s) + noise(ia + 1, ib + 1, seed) * s) * t;
+    }
+
+    // one pixel of the ceiling: pale panels, with a seam over each post between the windows
     static int ceiling(int ix, int iz) {
-        return shade(DARK, 4, ix, iz, 21);
+        if (WOOD != null) return woodenCeiling(ix, iz);
+        if (Math.floorMod(iz, 14) == 0 || ix == -1 || ix == 0) return solid(STEEL[3]);
+        return sheet(2, ix, iz);
     }
 
-    // one pixel of a side wall: paint along its foot, bare iron above it, and four windows
+    // smooth steel: one shade, with next to no grain
+    static int sheet(int level, int a, int b) {
+        return lighter(STEEL[level], (int) Math.round((soft(a / 4.0, b / 4.0, 23) - 0.5) * 8.0 + (noise(a, b, 24) - 0.5) * 6.0));
+    }
+
+    // The dark band all round the car that its windows are in: it shines a little along its upper edge, as
+    // glass does.
+    static int band(int a, int ih) {
+        if (ih == (int) BAND_LOW || ih == (int) BAND_HIGH - 1) return solid(BAND[2]);
+        return solid(BAND[Math.floorMod(a + ih, 9) < 2 ? 0 : 1]);
+    }
+
+    // one pixel of a side wall: paint along its foot, steel above it, and the band with four windows
     static int wallSide(int iz, int ih, double z, double h) {
+        if (WOOD != null) return woodenSide(iz, ih, z, h);
         if (h < PAINT_TOP) return painted(iz, ih);
-        if (ih == (int) PAINT_TOP) return calm(IRON, 0, iz, ih, 71);                 // a bright line along the paint's edge
-        if (ih == 35) return calm(IRON, 0, iz, ih, 8);                               // bright lip under the roof
+        if (ih == (int) PAINT_TOP) return solid(STEEL[0]);                           // a bright line along the paint's edge
+        if (ih == 35) return solid(STEEL[1]);
 
-        for (double window : WINDOW_Z) {
-            double away = Math.abs(z - window);
-            if (away < WINDOW_HALF && between(h, WINDOW_LOW, WINDOW_HIGH)) return CLEAR;
-            if (away < WINDOW_HALF + 1.0 && between(h, WINDOW_LOW - 1.0, WINDOW_HIGH + 1.0)) return shade(DARK, 2, iz, ih, 6);   // its frame
+        if (between(h, BAND_LOW, BAND_HIGH)) {
+            for (double window : WINDOW_Z) {
+                double away = Math.abs(z - window);
+                // (the corners of the glass are rounded off)
+                boolean corner = away > WINDOW_HALF - 1.0 && (ih == (int) WINDOW_LOW || ih == (int) WINDOW_HIGH - 1);
+                if (away < WINDOW_HALF && between(h, WINDOW_LOW, WINDOW_HIGH) && !corner) return CLEAR;
+            }
+            if (Math.abs(z) < 28.0) return band(iz, ih);
         }
-
-        // a small grille high up between the first two windows, and between the last two
-        if (between(Math.abs(z), 13.0, 15.0) && between(h, 29.0, 33.0)) return solid(ih % 2 == 0 ? DARK[3] : IRON[3]);
-        // a row of rivets over the paint
-        if (ih == 24 && Math.floorMod(iz, 4) == 1) return solid(IRON[3]);
-        return calm(IRON, 1, iz, ih, 10);
+        return sheet(Math.abs(z) > 29.0 ? 3 : 2, iz, ih);
     }
 
-    // one pixel of an end wall: a door in the middle with a window in it, and on each side of
-    // the door a narrow window over a patch of paint
+    // one pixel of an end wall: a door in the middle with a tall window in it, and the band with a window
+    // on each side of the door
     static int wallEnd(int ix, int ih, double x, double h) {
+        if (WOOD != null) return woodenEnd(ix, ih, x, h);
         double away = Math.abs(x);
         int ia = (int) Math.floor(away);
-        if (ih == 35) return calm(IRON, 0, ix, ih, 8);                               // bright lip under the roof
 
         if (away < 4.0 && h < 34.0) {
-            if (ia == 3 || ih == 33) return solid(IRON[4]);                          // the door's edges
-            if (away < 2.0 && between(h, 26.0, 32.0)) return CLEAR;                  // its window
-            if (between(h, 25.0, 33.0)) return shade(DARK, 2, ix, ih, 6);            // the window's frame
-            if (ix == 1 && between(h, 20.0, 22.0)) return solid(IRON[0]);            // handle
+            if (ia == 3 || ih == 33) return solid(STEEL[4]);                         // the door's edges
+            boolean corner = ia == 1 && (ih == 21 || ih == 31);
+            if (away < 2.0 && between(h, 21.0, 32.0) && !corner) return CLEAR;       // its window
+            if (between(h, 20.0, 33.0)) return solid(BAND[2]);                       // the window's rubber seal
             if (ih == 14) return shade(DARK, 3, ix, ih, 50);                         // kick plate
-            if (ih == 19 || ih == 23) return calm(IRON, 3, ix, ih, 51);              // pressed panels
-            return calm(IRON, 2, ix, ih, 72);
+            if (ih == 18 && ia < 2) return solid(STEEL[0]);                          // handle
+            return sheet(2, ix, ih);
         }
 
         if (h < PAINT_TOP) return painted(ix, ih);
-        if (ih == (int) PAINT_TOP) return calm(IRON, 0, ix, ih, 71);                 // the bright line, come round the corner
-        if (between(away, 6.0, 9.0) && between(h, WINDOW_LOW, WINDOW_HIGH)) return CLEAR;
-        if (between(away, 5.0, 10.0) && between(h, WINDOW_LOW - 1.0, WINDOW_HIGH + 1.0)) return shade(DARK, 2, ix, ih, 6);
-        return calm(IRON, 1, ix, ih, 10);
+        if (ih == (int) PAINT_TOP) return solid(STEEL[0]);                           // the bright line, come round the corner
+        if (ih == 35) return solid(STEEL[1]);
+        if (between(h, BAND_LOW, BAND_HIGH) && away < 10.0 && away >= 4.0) {
+            if (between(away, 5.0, 9.0) && between(h, WINDOW_LOW, WINDOW_HIGH)) return CLEAR;
+            return band(ix, ih);
+        }
+        return sheet(ia == 10 ? 3 : 2, ix, ih);
+    }
+
+    // ------------------------------------------------------------------------------------
+    // the wooden cars
+    //
+    // There is one of every wood. They are one model: what is different from wood to wood is how it
+    // is painted, and which of its ornaments are there at all - a part that a wood does not have is
+    // left see-through. Each is made after the door of its wood in the game: its boards and panels,
+    // its windows and its own doors are what that door has.
+    // ------------------------------------------------------------------------------------
+
+    enum Boards { PANELS, PLANKS, SMOOTH, ARCHES, SLATS, TALL_PANELS, NESTED, PAINTED, CANES, BROAD, VINES }
+
+    static final class Wood {
+        final String name;
+        final Boards boards;
+        // the wood itself, lightest first (six shades); its trim (three); and its roof (four)
+        final int[] shades, trim, roof;
+        final int cushion;
+        // what is on its roof: a raised strip with little panes, or an ornament along the ridge
+        boolean raised = false, thatched = false;
+        String[] crest = null;
+        // the board that hangs from the edge of the roof: two rows, over and over
+        String[] valance;
+        // A window, from its top down and ten wide: '.' is open, 'w' the wall, '#' its frame, '+' the
+        // light edge of that, 'p' and 'q' a pale pane and its bars, 't' trim.
+        String[] window;
+        boolean roundTop = false;
+        // The door at each end, eight wide and twenty high: '.' is open, 0 to 5 the shades of the
+        // wood, t, T and d the trim, i and I iron, k and K brass, p and q as above.
+        String[] door;
+
+        Wood(String name, Boards boards, int cushion, int[] shades, int[] trim, int[] roof) {
+            this.name = name;
+            this.boards = boards;
+            this.cushion = cushion;
+            this.shades = shades;
+            this.trim = trim;
+            this.roof = roof;
+        }
+
+        Wood raised() { this.raised = true; return this; }
+        Wood thatched() { this.thatched = true; return this; }
+        Wood crest(String... rows) { this.crest = rows; return this; }
+        Wood valance(String... rows) { this.valance = rows; return this; }
+        Wood window(boolean roundTop, String... rows) { this.roundTop = roundTop; this.window = rows; return this; }
+        Wood door(String... rows) { this.door = rows; return this; }
+    }
+
+    static int[] shades(int... rgb) {
+        return rgb;
+    }
+
+    static final Wood[] WOODS = {
+            // small panes and square panels
+            new Wood("oak", Boards.PANELS, 0x3F6338, shades(0xC6A164, 0xB8945F, 0xA88652, 0x957443, 0x7B5E35, 0x5F4827),
+                    shades(0x8A6A3C, 0x6E522C, 0x543D20), shades(0x6B5F52, 0x5C5146, 0x4D443B, 0x3E3630)).raised()
+                    .valance("####", "##..")
+                    .window(false, "##########", "#...##...#", "#...##...#", "##########", "#........#", "#........#", "#........#", "#........#", "#........#", "#........#", "++++++++++")
+                    .door("11111112", "14444442", "1..44..2", "1..44..2", "1..44..2", "14444442", "1..44..2", "1..44..2", "12222222", "15545542",
+                            "15215212", "14114112", "12222k22", "15545542", "15215212", "14114112", "12222222", "15545542", "14114112", "33333334"),
+            // upright planks held together by iron bands
+            new Wood("spruce", Boards.PLANKS, 0x7A2A26, shades(0x8D6A3D, 0x80603A, 0x735433, 0x64482A, 0x523A21, 0x3E2B18),
+                    shades(0x6B6E73, 0x4A4D52, 0x2F3135), shades(0x564C42, 0x483F37, 0x3B342D, 0x2E2823))
+                    .crest("..#...", ".###..", "######").valance("######", "#.##.#")
+                    .window(false, "iIiiIiiIii", "4444444444", "4........4", "4........4", "4........4", "4........4", "4........4", "4........4", "4........4", "4........4", "iIiiIiiIii")
+                    .door("44444444", "32413243", "iIiIiIiI", "3i4444i3", "3i....i3", "3i....i3", "3i....i3", "3i4444i3", "32413243", "iIiIiIiI",
+                            "32413243", "3241II43", "3241II43", "32413243", "32413243", "32413243", "iIiIiIiI", "32413243", "32413243", "55555555"),
+            // smooth boards, and a paper screen over each window
+            new Wood("birch", Boards.SMOOTH, 0x3F7078, shades(0xE0D39A, 0xD5C688, 0xC8B77A, 0xB5A46C, 0x998858, 0x776A44),
+                    shades(0x6A5137, 0x4E3A26, 0x372818), shades(0x8C8474, 0x7D7566, 0x6C6558, 0x5A5449))
+                    .valance("########", "#..##..#")
+                    .window(false, "##########", "#ppqppqpp#", "#qqqqqqqq#", "#ppqppqpp#", "#........#", "#........#", "#........#", "#........#", "#........#", "#........#", "##########")
+                    .door("11111112", "14444442", "14pqpq42", "14qqqq42", "14....42", "14....42", "14....42", "14....42", "14qqqq42", "14pqpq42",
+                            "14444442", "12122212", "122122T2", "12122212", "12212212", "12122112", "12212212", "12122212", "12222212", "33333334"),
+            // a fan of bars under a round arch
+            new Wood("jungle", Boards.ARCHES, 0x3C6B45, shades(0xC79A74, 0xB88764, 0xA97B57, 0x946845, 0x754F34, 0x553825),
+                    shades(0x7D5537, 0x5E3F28, 0x432B1B), shades(0x66704E, 0x566043, 0x475038, 0x38402C))
+                    .crest("......", ".#..#.", "######").valance("#######", "##...##")
+                    .window(true, "ww######ww", "w#.#..#.#w", "#..#..#..#", "##########", "#........#", "#........#", "#........#", "#........#", "#........#", "#........#", "++++++++++")
+                    .door("11444411", "14.44.41", "4..44..4", "4..44..4", "44444444", "21144112", "214..412", "214..412", "21444412", "32222223",
+                            "24111142", "241111I2", "24111142", "24111142", "24222242", "32444423", "21111112", "12111121", "22333322", "44444444"),
+            // tall narrow lights, with slats under them
+            new Wood("acacia", Boards.SLATS, 0xC58A2C, shades(0xCB7748, 0xBC663A, 0xAC5B33, 0x974F2B, 0x783D21, 0x592C17),
+                    shades(0x86431F, 0x693216, 0x4B220E), shades(0x807970, 0x716A62, 0x605A53, 0x4E4944)).raised()
+                    .valance("####", ".##.")
+                    .window(false, "##########", "#..#..#..#", "#..#..#..#", "#..#..#..#", "#..#..#..#", "#..#..#..#", "#..#..#..#", "#..#..#..#", "#..#..#..#", "#..#..#..#", "++++++++++")
+                    .door("11111112", "14444442", "1.4..4.2", "1.4..4.2", "1.4..4.2", "1.4..4.2", "1.4..4.2", "1.4..4.2", "1.4..4.2", "12222222",
+                            "12222iI2", "14444442", "15455452", "15455452", "15455452", "15455452", "15455452", "15455452", "12222222", "33333334"),
+            // tall panels and brass
+            new Wood("dark_oak", Boards.TALL_PANELS, 0x6E1F2A, shades(0x6B4826, 0x573A1E, 0x493118, 0x3C2813, 0x2E1E0E, 0x201409),
+                    shades(0xD9B24A, 0xB08A30, 0x7C5F1F), shades(0x47403B, 0x3A3430, 0x2E2926, 0x23201E)).raised()
+                    .valance("####", "#..#")
+                    .window(false, "##########", "#...##...#", "#...##...#", "#...##...#", "#...##...#", "#...##...#", "#...##...#", "#...##...#", "#...##...#", "#...##...#", "tttttttttt")
+                    .door("22222223", "25555553", "2..55..3", "2..55..3", "2..55..3", "2..55..3", "2..55..3", "2..55..3", "2..55..3", "22222223",
+                            "22222k23", "25555553", "25425423", "25425423", "25425423", "25425423", "25425423", "25425423", "23333333", "44444444"),
+            // one frame inside another, round a diamond
+            new Wood("mangrove", Boards.NESTED, 0x2E5148, shades(0x96573F, 0x874836, 0x783A33, 0x672B2A, 0x521D20, 0x3B1216),
+                    shades(0xB0703F, 0x8A4E2C, 0x5C2E1C), shades(0x5A4B48, 0x4B3E3C, 0x3D3230, 0x302725)).raised()
+                    .valance("######", ".####.")
+                    .window(true, "w########w", "###....###", "##......##", "#........#", "#........#", "#........#", "#........#", "#........#", "#........#", "#........#", "tttttttttt")
+                    .door("22222222", "24444442", "244..442", "24....42", "24....42", "24....42", "24....42", "24....42", "24444442", "22222222",
+                            "25555552", "25333352", "253tt352", "25t44t52", "253tt3k2", "25333352", "25555552", "22222222", "23333332", "44444444"),
+            // a lattice with flowers cut out of it
+            new Wood("cherry", Boards.PAINTED, 0xB4566B, shades(0xF1D9D4, 0xE8C6C0, 0xE2B3AD, 0xD89C97, 0xC47F7B, 0x9E5D5C),
+                    shades(0xFBF1EE, 0xECD9D5, 0xC9ACA8), shades(0x94858A, 0x837579, 0x706367, 0x5D5256)).raised()
+                    .valance("#####", ".###.")
+                    .window(false, "##########", "#.#.##.#.#", "##.#..#.##", "#.#.##.#.#", "#........#", "#........#", "#........#", "#........#", "#........#", "#........#", "tttttttttt")
+                    .door("00000001", "11111112", "1.3..3.1", "13.33.31", "1.3..3.1", "13.33.31", "1.3..3.1", "13.33.31", "11111111", "33333333",
+                            "02332320", "023tt320", "023tt320", "02332320", "02323320", "02332320", "02323320", "02332320", "02323320", "44444444"),
+            // canes, and a roof of straw
+            new Wood("bamboo", Boards.CANES, 0x54803A, shades(0xF0DC84, 0xE0CA68, 0xCFB951, 0xB8A448, 0x94823A, 0x6F602A),
+                    shades(0x9C8A3E, 0x7C6C2E, 0x5A4E20), shades(0xC2AC62, 0xAF9953, 0x9A8546, 0x7F6D39)).thatched()
+                    .valance("#.##.", "#..#.")
+                    .window(false, "##########", "#.#.##.#.#", "##......##", "#........#", "##......##", "#........#", "##......##", "#........#", "##......##", "#........#", "++++++++++")
+                    .door("11111112", "13333332", "13333332", "13....32", "1......2", "13....32", "1......2", "13....32", "13333332", "11011101",
+                            "22222222", "13000k32", "13000032", "13000032", "13333332", "11111111", "14444442", "10110112", "11011012", "44444444"),
+            // broad planks, and pointed windows
+            new Wood("crimson", Boards.BROAD, 0x8A2F27, shades(0x93456A, 0x823C5A, 0x6F354F, 0x5B2D41, 0x452332, 0x301823),
+                    shades(0x5A2A3C, 0x3E1B29, 0x28101A), shades(0x4E3039, 0x41272F, 0x342026, 0x28181D))
+                    .crest(".#....", ".##..#", "######").valance("######", "..##..")
+                    .window(true, "wwww##wwww", "www#..#www", "ww#....#ww", "w#......#w", "#........#", "#........#", "#........#", "#........#", "#........#", "#........#", "##########")
+                    .door("11111111", "33333333", "10....01", "1......1", "1......1", "1......1", "10....01", "44444444", "11011101", "00100110",
+                            "11011011", "44444554", "11101551", "01110111", "11011101", "44444444", "10110110", "01101011", "11011011", "55555555"),
+            // round windows, and vines that glow
+            new Wood("warped", Boards.VINES, 0x74396A, shades(0x449B98, 0x398382, 0x2F706D, 0x285C55, 0x1E4642, 0x133130),
+                    shades(0x2FD0AE, 0x1FA68C, 0x146B60), shades(0x2C4A49, 0x233D3C, 0x1B302F, 0x142423))
+                    .crest("..##..", "#...#.", "######").valance("######", "#.#...")
+                    .window(true, "www####www", "ww#....#ww", "w#......#w", "#........#", "#........#", "#........#", "#........#", "#........#", "w#......#w", "ww#....#ww", "www####www")
+                    .door("t1221t31", "1t22t132", "t24..421", "1t....41", "14....4t", "14....t1", "124..4t1", "12444t21", "1322t231", "132t1231",
+                            "13t2123k", "1t22123k", "t322t231", "1t2t1t31", "13t212t1", "1322123t", "132212t1", "1322tt31", "13tt1231", "55555555"),
+    };
+
+    // the wood that is being painted, or null for the iron car
+    static Wood WOOD = null;
+    // what paintWooden paints
+    static final List<String> WOODEN = List.of("eaves", "arch1", "arch2", "clere", "crest", "valance", "valance_end", "lantern",
+            "seatpost", "seat", "seatback", "ceilinglamp");
+
+    static final int[] BRASS = {0xE8C560, 0xC79C38, 0x8F6C22};
+    static final int[] PAPER = {0xF7F1DE, 0xE6DDC4, 0xBFB08C};
+    static final int[] GLOW = {0xFFE9A8, 0xF2BE58};
+
+    // one pixel of wood, about this light, with a fine grain that runs along it
+    static int grainOf(int level, int along, int across, int seed) {
+        int rgb = WOOD.shades[Math.max(0, Math.min(5, level))];
+        double streak = noise(Math.floorDiv(along, 3), across, seed) * 0.6 + noise(along, across, seed + 7) * 0.4;
+        int by = (int) Math.round((streak - 0.5) * 16.0);
+        return lighter(rgb, by);
+    }
+
+    static int lighter(int rgb, int by) {
+        int colour = 0;
+        for (int shift = 16; shift >= 0; shift -= 8) colour = (colour << 8) | Math.max(0, Math.min(255, ((rgb >> shift) & 255) + by));
+        return solid(colour);
+    }
+
+    static int trim(int level, int a, int b) {
+        return lighter(WOOD.trim[Math.max(0, Math.min(2, level))], (int) Math.round((noise(a, b, 91) - 0.5) * 10.0));
+    }
+
+    // a letter of a door or a window (see Wood)
+    static int letter(char c, int a, int ih) {
+        if (c >= '0' && c <= '5') return grainOf(c - '0', ih, a, 80);
+        switch (c) {
+            case '.': return CLEAR;
+            case '#': return grainOf(4, ih + a, a, 81);
+            case '+': return grainOf(0, a, ih, 82);
+            case 't': return trim(0, a, ih);
+            case 'T': return trim(1, a, ih);
+            case 'd': return trim(2, a, ih);
+            case 'i': return solid(DARK[3]);
+            case 'I': return solid(DARK[0]);
+            case 'k': return solid(BRASS[0]);
+            case 'K': return solid(BRASS[1]);
+            case 'p': return solid(PAPER[Math.floorMod(a + ih, 3) == 0 ? 1 : 0]);
+            case 'q': return solid(PAPER[2]);
+            default: throw new IllegalStateException("no letter " + c);
+        }
+    }
+
+    static final int BELT = 23;       // the rail under the windows
+    static final int WALL_FOOT = 14;
+
+    // The wall under the windows: `a` along it, `ih` its height. Between the board along its foot and
+    // the rail under the windows there are eight rows, and the windows are 14 apart.
+    static int boards(int a, int ih) {
+        int row = ih - WALL_FOOT - 1;            // 0 to 7, from the foot up
+        int seven = Math.floorMod(a, 7), fourteen = Math.floorMod(a, 14);
+        switch (WOOD.boards) {
+            case PANELS: {
+                // square panels, sunk into the wall: dark under their upper edge, light on the lower one
+                if (seven == 0 || row == 0 || row == 7) return grainOf(1, a, ih, 1);
+                if (row == 6 || seven == 1) return grainOf(4, a, ih, 1);
+                if (row == 1 || seven == 6) return grainOf(0, a, ih, 1);
+                return grainOf(2, ih, a, 1);
+            }
+            case PLANKS: {
+                if (row == 1 || row == 6) return solid(Math.floorMod(a, 4) == 1 ? DARK[0] : (noise(a, ih, 5) < 0.3 ? DARK[2] : DARK[3]));
+                int plank = Math.floorDiv(a, 3);
+                if (Math.floorMod(a, 3) == 0) return grainOf(5, ih, a, 2);
+                return grainOf(1 + (int) (noise(plank, 0, 3) * 2.99), ih, a, 2);
+            }
+            case SMOOTH: {
+                // wide smooth boards with a thin dark line round each
+                if (fourteen == 0) return trim(1, a, ih);
+                if (fourteen == 1 || fourteen == 13 || row == 0 || row == 7) return grainOf(1, a, ih, 3);
+                if (row == 1 || row == 6 || fourteen == 2 || fourteen == 12) return grainOf(3, a, ih, 3);
+                return grainOf(noise(a, 0, 33) < 0.3 ? 1 : 0, ih, a, 3);
+            }
+            case ARCHES: {
+                // a row of blind arches
+                String[] arch = {"#.....#", "#.....#", "#.....#", "#.....#", "#.....#", "#.....#", ".#...#.", "..###.."};
+                boolean line = arch[row].charAt(seven) == '#';
+                if (line) return grainOf(4, a, ih, 4);
+                boolean inside = row < 7 && seven > 0 && seven < 6 && !(row == 6 && (seven == 1 || seven == 5));
+                return grainOf(inside ? 2 : 1, inside ? ih : a, inside ? a : ih, 4);
+            }
+            case SLATS: {
+                if (row == 0 || row == 7) return grainOf(1, a, ih, 5);
+                int slat = Math.floorMod(a, 4);
+                return grainOf(slat == 0 ? 5 : (slat == 1 ? 3 : (slat == 2 ? 1 : 2)), ih, a, 5);
+            }
+            case TALL_PANELS: {
+                if (row == 0 || row == 7) return grainOf(1, a, ih, 6);
+                int[] across = {1, 5, 4, 4, 3, 1, 5};
+                return grainOf(across[seven], ih, a, 6);
+            }
+            case NESTED: {
+                // one frame inside another, and a diamond in the middle
+                int fromSide = Math.min(fourteen, 14 - fourteen), fromEdge = Math.min(row, 7 - row);
+                int ring = Math.min(fromSide, fromEdge);
+                double diamond = Math.abs(fourteen - 7.0) * 0.5 + Math.abs(row - 3.5);
+                if (fourteen >= 4 && fourteen <= 10 && diamond < 1.6) return trim(diamond < 0.9 ? 2 : 0, a, ih);
+                return grainOf(ring == 0 ? 1 : (ring == 1 ? 4 : (ring == 2 ? 2 : 3)), a, ih, 7);
+            }
+            case PAINTED: {
+                // upright boards, and here and there a petal
+                if (row == 4) return trim(0, a, ih);
+                if (row == 3) return grainOf(4, a, ih, 8);
+                int board = Math.floorDiv(a, 2);
+                if (row != 0 && row != 7 && noise(a, ih, 88) > 0.965) return solid(0xFBEDEA);
+                return grainOf(Math.floorMod(a, 4) == 0 ? 3 : (Math.floorMod(board, 2) == 0 ? 1 : 2), ih, a, 8);
+            }
+            case CANES: {
+                // canes lying on each other, two rows each, with a knot now and then
+                int cane = Math.floorDiv(ih, 2);
+                boolean upper = Math.floorMod(ih, 2) == 1;
+                int knot = Math.floorMod(a + cane * 5, 11);
+                if (knot == 0) return grainOf(upper ? 3 : 5, a, ih, 9);
+                if (knot == 1) return grainOf(0, a, ih, 9);
+                return grainOf(upper ? (noise(Math.floorDiv(a, 4), cane, 10) < 0.35 ? 0 : 1) : 4, a, ih, 9);
+            }
+            case BROAD: {
+                // broad planks, three rows each
+                int plank = Math.floorDiv(row + 1, 3), within = Math.floorMod(row + 1, 3);
+                if (within == 0) return grainOf(5, a, ih, 11);
+                if (Math.floorMod(a + plank * 11, 24) == 0) return grainOf(5, a, ih, 11);
+                return grainOf(within == 2 ? 0 : (noise(Math.floorDiv(a, 3), plank, 12) < 0.3 ? 2 : 1), a, ih, 11);
+            }
+            default: {
+                // VINES: upright boards, with a vine that winds along over them
+                double vine = 3.5 + 2.6 * Math.sin(a * 2.0 * Math.PI / 14.0), other = 3.5 - 2.6 * Math.sin(a * 2.0 * Math.PI / 28.0);
+                if (Math.abs(row - vine) < 0.8) return trim(0, a, ih);
+                if (Math.abs(row - other) < 0.55) return trim(1, a, ih);
+                if (Math.floorMod(a, 4) == 0) return grainOf(4, ih, a, 13);
+                return grainOf(1 + (int) (noise(Math.floorDiv(a, 4), 1, 14) * 1.99), ih, a, 13);
+            }
+        }
+    }
+
+    // what both kinds of wall have: the board along the foot, the rail under the windows, and the trim
+    // under the roof. 0: none of these.
+    static int woodenRails(int a, int ih) {
+        if (ih == WALL_FOOT) return grainOf(5, a, ih, 70);
+        if (ih == BELT) return trim(Math.floorMod(a, 7) == 0 ? 2 : 1, a, ih);
+        if (ih == BELT - 1) return grainOf(4, a, ih, 71);
+        if (ih == 35) return trim(1, a, ih);
+        return 0;
+    }
+
+    // the posts between the windows, and at the corners
+    static int post(int a, int ih, boolean corner) {
+        if (ih == 34) return grainOf(4, a, ih, 72);
+        return grainOf(corner ? 3 : 1, ih, a, 73);
+    }
+
+    static int woodenSide(int iz, int ih, double z, double h) {
+        int rails = woodenRails(iz, ih);
+        boolean corner = Math.abs(z) > BODY_END - 2.0;
+        if (corner && ih != 35) return ih == BELT ? trim(0, iz, ih) : grainOf(Math.abs(z) > BODY_END - 1.0 ? 3 : 4, ih, iz, 74);
+        if (rails != 0) return rails;
+        if (ih < BELT) return boards(iz, ih);
+
+        for (double window : WINDOW_Z) {
+            double across = z - window + 5.0;
+            if (across < 0.0 || across >= 10.0) continue;
+            char c = WOOD.window[34 - ih].charAt((int) across);
+            return c == 'w' ? post(iz, ih, false) : letter(c, iz, ih);
+        }
+        return post(iz, ih, false);
+    }
+
+    static int woodenEnd(int ix, int ih, double x, double h) {
+        double away = Math.abs(x);
+        int ia = (int) Math.floor(away);
+        if (away < 4.0 && h < 34.0) return letter(WOOD.door[33 - ih].charAt(ix + 4), ix, ih);
+        if (ia == 4 && ih < 35) return trim(ih == 34 ? 2 : 1, ix, ih);               // round the door
+        if (ia == 10 && ih != 35) return ih == BELT ? trim(0, ix, ih) : grainOf(3, ih, ix, 74);
+
+        int rails = woodenRails(ix, ih);
+        if (rails != 0) return rails;
+        if (ih < BELT) return boards(ix < 0 ? ix + 11 : ix - 4, ih);
+
+        // a narrow window on each side of the door
+        boolean top = WOOD.roundTop && ih == 33 && ia != 7;
+        if (ia >= 6 && ia <= 8 && ih >= 25 && ih <= 33 && !top) return CLEAR;
+        if (ih == 24) return letter(WOOD.window[10].charAt(4), ix, ih);
+        return WOOD.roundTop && ih == 34 && ia != 7 ? post(ix, ih, false) : letter('#', ix, ih);
+    }
+
+    // the floor: boards along the car, in the car's own wood, worn and a little darker
+    static int woodenFloor(int ix, int iz) {
+        int board = Math.floorDiv(ix + 2, 4);
+        if (Math.floorMod(ix + 2, 4) == 0) return grainOf(5, iz, ix, 15);
+        if (Math.floorMod(iz + board * 9, 22) == 0) return grainOf(5, iz, ix, 15);
+        return grainOf(3 - (noise(board, Math.floorDiv(iz + board * 9, 22), 16) < 0.4 ? 1 : 0), iz, ix, 15);
+    }
+
+    // the ceiling: pale boards, and a rib over each post
+    static int woodenCeiling(int ix, int iz) {
+        if (Math.floorMod(iz + 1, 14) < 2) return grainOf(4, ix, iz, 17);
+        return grainOf(Math.floorMod(ix, 4) == 0 ? 3 : 1, iz, ix, 18);
+    }
+
+    // the roof from above: painted canvas, or straw
+    static int woodenRoof(int level, int ix, int iz) {
+        int rgb = WOOD.roof[Math.max(0, Math.min(3, level))];
+        if (WOOD.thatched) {
+            double straw = noise(Math.floorDiv(ix, 3), iz, 19);
+            return lighter(rgb, (int) Math.round((straw - 0.5) * 46.0));
+        }
+        // (a seam over every second window post)
+        if (Math.floorMod(iz + 1, 14) == 0) return solid(WOOD.roof[Math.min(3, level + 1)]);
+        return lighter(rgb, (int) Math.round((noise(ix, iz, 20) - 0.5) * 12.0));
+    }
+
+    static boolean pattern(String[] rows, int row, int along) {
+        return rows[row].charAt(Math.floorMod(along, rows[row].length())) == '#';
+    }
+
+    // the parts that only the wooden cars have, and those that are another colour on them
+    static int paintWooden(String material, Face face, double x, double h, double z) {
+        int ix = (int) Math.floor(x), ih = (int) Math.floor(h), iz = (int) Math.floor(z);
+        boolean side = face == Face.EAST || face == Face.WEST, top = face == Face.DOWN, under = face == Face.UP;
+        int along = side ? iz : ix;
+        // (ornaments are the same from both ends and from both sides)
+        int mirrored = (int) Math.floor(Math.abs(side ? z : x));
+
+        switch (material) {
+            case "eaves": {
+                if (top) return woodenRoof(Math.abs(x) > 12.0 || Math.abs(z) > 31.0 ? 0 : 1, ix, iz);
+                if (under) return Math.abs(x) < BODY_X && Math.abs(z) < BODY_END ? woodenCeiling(ix, iz) : grainOf(4, iz, ix, 21);
+                return WOOD.thatched ? woodenRoof(2, along, ih) : trim(0, along, ih);
+            }
+            case "arch1":
+                if (under) return CLEAR;
+                return top ? woodenRoof(1, ix, iz) : woodenRoof(2, along, ih);
+            case "arch2":
+                if (under) return CLEAR;
+                return top ? woodenRoof(Math.abs(x) < 1.0 && !WOOD.raised ? 0 : 2, ix, iz) : woodenRoof(3, along, ih);
+            case "clere": {
+                if (!WOOD.raised || under) return CLEAR;
+                if (top) return woodenRoof(Math.abs(x) >= 4.0 || Math.abs(z) >= 24.0 ? 0 : 1, ix, iz);
+                if (ih == 40) return trim(1, along, ih);
+                // little panes, with a post between each two
+                return Math.floorMod(along, 4) == 0 || !side && Math.abs(x) >= 4.0 ? trim(2, along, ih) : solid(GLOW[1]);
+            }
+            case "crest":
+                return !side || WOOD.crest == null || !pattern(WOOD.crest, 41 - ih, mirrored) ? CLEAR : trim(ih == 39 ? 1 : 0, mirrored, ih);
+            case "valance":
+                return !side || !pattern(WOOD.valance, 35 - ih, mirrored) ? CLEAR : trim(ih == 35 ? 1 : 0, mirrored, ih);
+            case "valance_end":
+                return side || top || under || !pattern(WOOD.valance, 35 - ih, mirrored) ? CLEAR : trim(ih == 35 ? 1 : 0, mirrored, ih);
+            case "lantern": {
+                if (top || under || ih == 29) return solid(BRASS[2]);
+                if (ih == 27) return solid(BRASS[1]);
+                return solid(GLOW[0]);
+            }
+
+            case "seatpost":
+                return top || under ? CLEAR : grainOf(5, ih, along, 46);
+            case "seat": {
+                if (top) return shade(PAINT, Math.abs(x) >= 2.0 || Math.abs(z - SEAT_Z[0]) >= 2.0 ? 3 : 1, ix, iz, 47);
+                if (under) return grainOf(5, iz, ix, 48);
+                return ih == 17 ? shade(PAINT, 3, along, ih, 49) : grainOf(2, along, ih, 49);
+            }
+            case "seatback": {
+                // a cushion in a wooden frame, with boards behind it
+                if (under) return CLEAR;
+                boolean frame = Math.abs(x) >= 2.0 || ih >= 26;
+                if (face == Face.SOUTH && !frame) {
+                    // (buttons in it)
+                    return Math.floorMod(ih, 3) == 0 && ix == (Math.floorMod(ih, 6) == 0 ? -1 : 0) ? solid(PAINT[4]) : shade(PAINT, 1, ix, ih, 47);
+                }
+                if (ih == 27 || top) return trim(1, along, top ? iz : ih);
+                return grainOf(frame ? 2 : 3, ih, along, 49);
+            }
+            case "ceilinglamp":
+                if (top) return CLEAR;
+                return under ? solid(LAMP[Math.abs(x) < 1.0 ? 0 : 1]) : solid(BRASS[1]);
+            default:
+                throw new IllegalStateException("no paint for " + material);
+        }
     }
 
     // ------------------------------------------------------------------------------------
@@ -581,6 +1076,7 @@ public class PassengerCarBuilder {
         boolean top = face == Face.DOWN;
         // whether the face looks toward the middle of the car, across it
         boolean inward = (face == Face.EAST && x < 0.0) || (face == Face.WEST && x > 0.0);
+        if (WOOD != null && WOODEN.contains(material)) return paintWooden(material, face, x, h, z);
 
         switch (material) {
             case "shell": {
@@ -594,7 +1090,7 @@ public class PassengerCarBuilder {
                 if (top) {
                     // the ledge outside the walls
                     if (Math.abs(x) >= BODY_X) return grime(1, ix, iz, 15);
-                    return floorBoard(ix, iz);
+                    return floor(ix, iz);
                 }
                 if (face == Face.UP) return grime(5, ix, iz, 15);
                 if (end) return CLEAR;                                           // behind the beams
@@ -607,30 +1103,40 @@ public class PassengerCarBuilder {
             }
 
             case "roof": {
-                if (top) return calm(DARK, Math.abs(x) >= 11.0 || Math.abs(z) >= 30.0 ? 0 : 1, ix, iz, 18);
-                if (face == Face.UP) {
-                    // its underside: the eaves outside the walls, and inside them the ceiling
-                    // (the lamps on it are boxes of their own)
-                    if (Math.abs(x) >= BODY_X || Math.abs(z) >= BODY_END) return shade(DARK, 3, ix, iz, 20);
-                    return ceiling(ix, iz);
-                }
-                return calm(DARK, ih == 37 ? 0 : 1, side ? iz : ix, ih, 22);
+                if (top) return sheet(3, ix, iz);
+                // (its underside is the ceiling; the lights on it are boxes of their own)
+                if (face == Face.UP) return ceiling(ix, iz);
+                // a gutter along its foot, and the sheet that bends over above it
+                return ih == 36 ? solid(STEEL[4]) : sheet(2, side ? iz : ix, ih);
             }
 
             case "raised": {
-                boolean edge = Math.abs(x) >= RAISED_X - 1.0 || Math.abs(z) >= RAISED_END - 1.0;
-                if (top) {
-                    if (edge) return calm(DARK, 1, ix, iz, 24);
-                    if (Math.floorMod(iz, 4) == 1) return calm(DARK, 3, ix, iz, 19);    // ribs
-                    return calm(DARK, 2, ix, iz, 25);
-                }
                 // (its underside lies on the roof)
                 if (face == Face.UP) return CLEAR;
-                if (ih == 39) return calm(DARK, 1, side ? iz : ix, ih, 27);            // its lip
-                // a row of small dark panes along each side, with a post under every rib
-                if (side && !edge) return solid(Math.floorMod(iz, 4) == 1 ? DARK[1] : DARK[4]);
-                return calm(DARK, 2, side ? iz : ix, ih, 27);
+                if (!top) return sheet(2, side ? iz : ix, ih);
+                // smooth sheets, with a seam over every post between the windows
+                if (Math.floorMod(iz, 14) == 0) return solid(STEEL[4]);
+                return sheet(3, ix, iz);
             }
+
+            case "cooler": {
+                if (face == Face.UP) return CLEAR;
+                if (!top) return solid(DARK[Math.floorMod(side ? iz : ix, 2) == 0 ? 1 : 3]);
+                // two round fans under a grille, in a lid
+                double fan = Math.hypot(x, Math.abs(Math.abs(z) - 13.0) - 3.0);
+                if (fan < 2.6) return solid(DARK[(ix + iz) % 2 == 0 ? 4 : 3]);
+                return solid(fan < 3.4 ? DARK[2] : DARK[0]);
+            }
+
+            case "floorsheet":
+                return top ? floor(ix, iz) : CLEAR;
+
+            case "lightstrip":
+                // the white fitting of a long tube of light, open below
+                return top || face == Face.UP ? CLEAR : solid(0xFFFFFF);
+
+            case "tube":
+                return top ? solid(Math.floorMod(iz, 13) == 0 ? STEEL[1] : 0xFFFDF2) : CLEAR;
 
             case "underbox": {
                 // a box of equipment: two doors in each side, one with a grille and one with a handle
@@ -663,20 +1169,22 @@ public class PassengerCarBuilder {
             }
 
             case "seatback": {
-                // the back of a seat: a cushion in the car's colour toward the passenger, dark
-                // iron behind. (It stands on the seat: its underside is left out.)
+                // the back of a seat: a cushion in the car's colour toward the passenger, in a smooth light
+                // shell. (It stands on the seat: its underside is left out.)
                 if (face == Face.UP) return CLEAR;
                 if (face == Face.SOUTH) return shade(PAINT, Math.abs(x) >= 2.0 || ih == 27 ? 3 : 1, ix, ih, 47);
-                if (top) return shade(DARK, 1, ix, iz, 48);
-                return shade(DARK, ih == 27 ? 1 : 2, side ? iz : ix, ih, 49);
+                if (top) return solid(STEEL[1]);
+                return sheet(ih == 27 ? 1 : 3, side ? iz : ix, ih);
             }
 
             case "lining": {
                 // The inside of the car over again, for when its lights are on (see LINING):
-                // its walls are the shell's, its floor the frame's boards, and its ceiling the
-                // underside of the roof.
+                // its walls are the shell's, and its ceiling the underside of the roof. Its floor is a
+                // sheet of its own.
                 if (top) return ceiling(ix, iz);
-                if (face == Face.UP) return floorBoard(ix, iz);
+                if (face == Face.UP) return CLEAR;
+                // (in the iron car the posts between the windows are dark outside only)
+                if (WOOD == null && !end && between(h, BAND_LOW, BAND_HIGH) && wallSide(iz, ih, z, h) != CLEAR) return sheet(1, iz, ih);
                 return end ? wallEnd(ix, ih, x, h) : wallSide(iz, ih, z, h);
             }
 
@@ -918,7 +1426,7 @@ public class PassengerCarBuilder {
         for (Part child : p.children) writePartJava(out, child, p.name);
     }
 
-    static String partsJava() {
+    static String partsJava(String name) {
         StringBuilder out = new StringBuilder();
         out.append("package com.ashenlight.ashenrail;\n\n");
         out.append("import net.minecraft.client.model.geom.PartPose;\n");
@@ -927,12 +1435,12 @@ public class PassengerCarBuilder {
         out.append("import net.minecraft.client.model.geom.builders.LayerDefinition;\n");
         out.append("import net.minecraft.client.model.geom.builders.MeshDefinition;\n");
         out.append("import net.minecraft.client.model.geom.builders.PartDefinition;\n\n");
-        out.append("// The boxes that make up the iron passenger car.\n");
+        out.append(WOOD == null ? "// The boxes that make up the iron passenger car.\n" : "// The boxes that make up the wooden passenger cars: the same ones for every wood.\n");
         out.append("//\n");
         out.append("// THIS FILE IS WRITTEN BY model_tools/PassengerCarBuilder.java - change the shape there and\n");
         out.append("// run it again, because anything edited here is overwritten. How the model moves is in\n");
-        out.append("// IronPassengerCarModel.java, which the tool never touches.\n");
-        out.append("public class IronPassengerCarParts {\n");
+        out.append("// PassengerCarModel.java, which the tool never touches.\n");
+        out.append("public class ").append(name).append(" {\n");
         out.append("\tpublic static final int AXLE_COUNT = ").append(AXLE_COUNT).append(";\n\n");
         out.append("\t// in blocks\n");
         out.append("\tpublic static final double WHEEL_RADIUS = ").append(String.format(Locale.ROOT, "%.4f", WHEEL_RADIUS / 16.0)).append("d;\n\n");
@@ -1006,7 +1514,7 @@ public class PassengerCarBuilder {
     }
 
     // the parts of the outside that a cutaway view leaves out, to show the seats
-    static final List<String> SHELL = List.of("shell", "roof", "raised", "lining");
+    static final List<String> SHELL = List.of("shell", "roof", "raised", "cooler", "lining", "eaves", "arch1", "arch2", "clere", "crest", "valance", "valance_end");
 
     static void draw(Canvas canvas, BufferedImage texture, View view, boolean shaded) {
         draw(canvas, texture, view, shaded, false);
@@ -1195,14 +1703,14 @@ public class PassengerCarBuilder {
         out.append("]}");
     }
 
-    static String blockbench(BufferedImage texture) throws Exception {
+    static String blockbench(BufferedImage texture, String name) throws Exception {
         ByteArrayOutputStream png = new ByteArrayOutputStream();
         ImageIO.write(texture, "png", png);
 
         StringBuilder out = new StringBuilder();
         out.append("{\n");
         out.append("\t\"meta\": {\"format_version\": \"4.10\", \"model_format\": \"modded_entity\", \"box_uv\": true},\n");
-        out.append("\t\"name\": \"IronPassengerCarModel\",\n");
+        out.append("\t\"name\": \"").append(name).append("\",\n");
         out.append("\t\"model_identifier\": \"\",\n");
         out.append("\t\"modded_entity_entity_class\": \"\",\n");
         out.append("\t\"modded_entity_version\": \"1.17\",\n");
@@ -1247,7 +1755,7 @@ public class PassengerCarBuilder {
         }
         out.append("\t],\n");
 
-        out.append("\t\"textures\": [{\"path\": \"\", \"name\": \"iron_passenger_car_texture.png\", \"folder\": \"\", \"namespace\": \"\", ")
+        out.append("\t\"textures\": [{\"path\": \"\", \"name\": \"").append(name).append("_texture.png\", \"folder\": \"\", \"namespace\": \"\", ")
                 .append("\"id\": \"0\", \"width\": ").append(TEX_W).append(", \"height\": ").append(TEX_H)
                 .append(", \"uv_width\": ").append(TEX_W).append(", \"uv_height\": ").append(TEX_H)
                 .append(", \"particle\": false, \"layers_enabled\": false, \"render_mode\": \"default\", \"render_sides\": \"auto\", ")
@@ -1386,27 +1894,67 @@ public class PassengerCarBuilder {
             throw new IllegalStateException("run this from the AshenRail folder (could not find " + mod + ")");
         }
 
+        iron(home, mod);
+        wooden(home, mod);
+    }
+
+    // starts on another model
+    static void clear(Wood wood) {
+        WOOD = wood;
+        TEX_H = wood == null ? 256 : 320;
+        ROOTS.clear();
+        PARTS.clear();
+        BOXES.clear();
+    }
+
+    // makes the model, and writes it: its Java file, the preview, the Blockbench file and what OverlapCheck
+    // reads. Returns its texture.
+    static BufferedImage make(Path home, Path mod, String id, String parts) throws Exception {
         build();
         layOut();
         BufferedImage texture = paintTexture();
 
-        Path java = mod.resolve("src/main/java/com/ashenlight/ashenrail/IronPassengerCarParts.java");
+        Path java = mod.resolve("src/main/java/com/ashenlight/ashenrail/" + parts + ".java");
+        Path out = home.resolve("model_tools/out");
+        Files.createDirectories(out);
+        Files.writeString(java, partsJava(parts));
+        ImageIO.write(preview(texture), "png", new File(out.toFile(), id + "_preview.png"));
+        Files.writeString(out.resolve(id + ".bbmodel"), blockbench(texture, id));
+        Files.writeString(out.resolve(id + "_faces.txt"), faces());
+
+        System.out.println(id + ": " + BOXES.size() + " boxes in " + PARTS.size() + " parts");
+        System.out.println("wrote " + java);
+        System.out.println("wrote " + out.resolve(id + "_preview.png"));
+        return texture;
+    }
+
+    // one of each on one sheet: from the front, and from the side
+    // (drawn for all of them at once)
+    static void writeSheet(Path file, List<BufferedImage> textures) throws Exception {
+        BufferedImage[] views = textures.parallelStream().map(texture -> {
+            Canvas canvas = new Canvas(760, 940, 0xFF8FB4D9);
+            draw(canvas, texture, angled(-38.0, 24.0, 9.0, 380.0, 280.0), true);
+            draw(canvas, texture, angled(-90.0, 0.0, 9.0, 380.0, 740.0), true);
+            return toImage(canvas);
+        }).toArray(BufferedImage[]::new);
+        BufferedImage sheet = new BufferedImage(4 * 570, (views.length + 3) / 4 * 705, BufferedImage.TYPE_INT_ARGB);
+        for (int i = 0; i < views.length; i++) sheet.getGraphics().drawImage(views[i], (i % 4) * 570, (i / 4) * 705, 570, 705, null);
+        ImageIO.write(sheet, "png", file.toFile());
+    }
+
+    static void iron(Path home, Path mod) throws Exception {
+        clear(null);
+        PAINT = paintShades(PLAIN_PAINT);
+        BufferedImage texture = make(home, mod, "iron_passenger_car", "IronPassengerCarParts");
+
         Path entityTexture = mod.resolve("src/main/resources/assets/ashenrail/textures/entity/iron_passenger_car_texture.png");
         Path itemTexture = mod.resolve("src/main/resources/assets/ashenrail/textures/item/iron_passenger_car.png");
-        Path out = home.resolve("model_tools/out");
-
         Files.createDirectories(itemTexture.getParent());
-        Files.createDirectories(out);
-
-        Files.writeString(java, partsJava());
         ImageIO.write(texture, "png", entityTexture.toFile());
         ImageIO.write(icon(texture), "png", itemTexture.toFile());
-        ImageIO.write(preview(texture), "png", new File(out.toFile(), "iron_passenger_car_preview.png"));
-        Files.writeString(out.resolve("iron_passenger_car.bbmodel"), blockbench(texture));
-        Files.writeString(out.resolve("iron_passenger_car_faces.txt"), faces());
 
         // the same car in each of the other colours, and a picture of them all
-        BufferedImage sheet = new BufferedImage(4 * 380, 4 * 260, BufferedImage.TYPE_INT_ARGB);
+        List<BufferedImage> all = new ArrayList<>();
         for (int i = 0; i < COLOURS.length; i++) {
             String name = (String) COLOURS[i][0];
             BufferedImage painted = texture;
@@ -1415,17 +1963,27 @@ public class PassengerCarBuilder {
                 painted = paintTexture();
                 ImageIO.write(painted, "png", entityTexture.resolveSibling(name + "_iron_passenger_car_texture.png").toFile());
             }
-            // (the front three-quarter view is the top left of the preview)
-            sheet.getGraphics().drawImage(preview(painted).getSubimage(40, 30, 760, 520), (i % 4) * 380, (i / 4) * 260, 380, 260, null);
+            all.add(painted);
         }
-        PAINT = paintShades(PLAIN_PAINT);
-        ImageIO.write(sheet, "png", new File(out.toFile(), "iron_passenger_car_colours.png"));
+        writeSheet(home.resolve("model_tools/out/iron_passenger_car_colours.png"), all);
+    }
 
-        System.out.println(BOXES.size() + " boxes in " + PARTS.size() + " parts");
-        System.out.println("wrote " + java);
-        System.out.println("wrote " + entityTexture);
-        System.out.println("wrote " + itemTexture);
-        System.out.println("wrote " + out.resolve("iron_passenger_car_preview.png"));
-        System.out.println("wrote " + out.resolve("iron_passenger_car.bbmodel"));
+    static void wooden(Path home, Path mod) throws Exception {
+        List<BufferedImage> all = new ArrayList<>();
+        for (int i = 0; i < WOODS.length; i++) {
+            Wood wood = WOODS[i];
+            PAINT = paintShades(wood.cushion);
+            BufferedImage texture;
+            if (i == 0) {
+                clear(wood);
+                texture = make(home, mod, "wooden_passenger_car", "WoodenPassengerCarParts");
+            } else {
+                WOOD = wood;
+                texture = paintTexture();
+            }
+            ImageIO.write(texture, "png", mod.resolve("src/main/resources/assets/ashenrail/textures/entity/" + wood.name + "_passenger_car_texture.png").toFile());
+            all.add(texture);
+        }
+        writeSheet(home.resolve("model_tools/out/wooden_passenger_car_woods.png"), all);
     }
 }

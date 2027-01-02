@@ -388,6 +388,22 @@ public class TrainCar extends Entity {
         this.entityData.set(COLOR, color.getId());
     }
 
+    // Which of its looks a car has: for most cars that is their colour, by the number the game has for it. A
+    // car that comes in something else than colours says so here (see WoodenPassengerCar). The train
+    // assembler and the cars' items go by this.
+    public int getVariant() {
+        return this.getColor().getId();
+    }
+
+    public void setVariant(int variant) {
+        this.setColor(DyeColor.byId(variant));
+    }
+
+    // the colour of its box on the map, or null for the one of cars without any
+    public DyeColor getMapColor() {
+        return this.getPlainColor() == null ? null : this.getColor();
+    }
+
     // A car that comes in colours takes the colour of a dye it is clicked with, as a sheep
     // does, and the dye is used up (not in creative mode). Returns null when the click is not
     // that - there is no dye in that hand, or the car has that colour already - and so means
@@ -677,6 +693,24 @@ public class TrainCar extends Entity {
 
     public double getCarHeight() {
         return 2.5d;
+    }
+
+    // The same two for the car as it is now: one that lies on its side (see "on its side") is wider
+    // than it is high. `getHeightNow` is above the car's own place, as the height is.
+    public double getWidthNow() {
+        double over = Math.toRadians(Math.abs(this.tipped));
+        return this.getCarWidth() * Math.cos(over) + (this.getCarHeight() - WHEELS) * Math.sin(over);
+    }
+
+    public double getHeightNow() {
+        double over = Math.toRadians(Math.abs(this.tipped));
+        return WHEELS + this.getCarWidth() * Math.sin(over) + (this.getCarHeight() - WHEELS) * Math.cos(over);
+    }
+
+    // what the rain falls on of the car as it is now
+    public List<Cover> getCoversNow() {
+        if (this.tipped == 0.0f) return this.getCovers();
+        return List.of(new Cover(-this.getCarLength() / 2.0d, this.getCarLength() / 2.0d, this.getWidthNow() / 2.0d, this.getHeightNow()));
     }
 
     public boolean isLocomotive() {
@@ -973,6 +1007,10 @@ public class TrainCar extends Entity {
                 passenger.yRotO = facing;
             }
 
+            // (in a car that has gone over, the seat is where that has brought it, and its rider
+            // still upright)
+            if (this.tipped != 0.0f) offset = this.tippedPlace(offset.add(0.0d, HIPS, 0.0d)).subtract(0.0d, HIPS, 0.0d);
+
             double yawRad = Math.toRadians(this.getYRot());
             double rotatedX = offset.x * Math.cos(yawRad) - offset.z * Math.sin(yawRad);
             double rotatedZ = offset.x * Math.sin(yawRad) + offset.z * Math.cos(yawRad);
@@ -1076,11 +1114,12 @@ public class TrainCar extends Entity {
         double sin = Math.abs(Math.sin(yawRad));
         double cos = Math.abs(Math.cos(yawRad));
 
-        double halfX = (sin * this.getCarLength() + cos * this.getCarWidth()) / 2.0d;
-        double halfZ = (cos * this.getCarLength() + sin * this.getCarWidth()) / 2.0d;
-        double height = 2.0d;
+        double width = this.getWidthNow();
+        double halfX = (sin * this.getCarLength() + cos * width) / 2.0d;
+        double halfZ = (cos * this.getCarLength() + sin * width) / 2.0d;
 
-        double yOffset = 0.5d;
+        double yOffset = this.tipped == 0.0f ? 0.5d : WHEELS;
+        double height = this.tipped == 0.0f ? 2.0d : this.getHeightNow() - yOffset;
 
         return new AABB(
                 x - halfX, y + yOffset, z - halfZ,
@@ -1463,9 +1502,9 @@ public class TrainCar extends Entity {
     // ---- derailing ------------------------------------------------------------------------
     //
     // A car comes off the track when its train runs into another car faster than couplers
-    // can take, or runs off the end of the line (see TrainCrash, which also makes the noise
-    // and the smoke of it). One that ran off the end of the line goes on off it until it comes to
-    // rest (see CarSlide). A derailed car stays where it came to rest, coupled to nothing.
+    // can take, runs off the end of the line, or takes a curve too fast (see TrainCrash, which also
+    // makes the noise and the smoke of it). One that ran off the end of the line goes on off it until
+    // it comes to rest, and so does one that went over in a curve (see CarSlide). A derailed car stays where it came to rest, coupled to nothing.
     // It cannot move, nothing can couple to it, a locomotive has no power, and its bogies
     // stand askew. It is still in the way of whatever comes down the line - which derails in
     // its turn, if it comes too fast. All that is left to do with it is to break it.
@@ -1505,8 +1544,8 @@ public class TrainCar extends Entity {
     // server: how the car goes on after it has left the track, or null while it is on one
     private CarSlide slide = null;
 
-    // Whether the car has left the track altogether. (One that derailed in a collision has not:
-    // it stands on the track where the two met.)
+    // Whether the car has left the track altogether. (One that derailed in a collision has not: it
+    // stands on the track where the two met. Nor has one whose train went over in a curve without it.)
     public boolean isLoose() {
         return !this.entityData.get(LOOSE).isEmpty();
     }
@@ -1544,6 +1583,7 @@ public class TrainCar extends Entity {
         where.putDouble("Y", y);
         where.putDouble("Z", z);
         where.putFloat("Yaw", this.getYRot());
+        if (this.tipped != 0.0f) where.putFloat("Tipped", this.tipped);
         this.entityData.set(LOOSE, where);
         this.placeLoose();
     }
@@ -1553,8 +1593,83 @@ public class TrainCar extends Entity {
         CompoundTag where = this.entityData.get(LOOSE);
         float yaw = this.getYRot();
         this.setYRot(yaw + Mth.wrapDegrees(where.getFloat("Yaw") - yaw));
+        this.tipped = where.getFloat("Tipped");
         this.setPos(where.getDouble("X"), where.getDouble("Y"), where.getDouble("Z"));
         this.setBoundingBox(this.makeBoundingBox(this.getX(), this.getY(), this.getZ()));
+    }
+
+    // ---- on its side ----
+    //
+    // A car that took a curve too fast falls over as it leaves the track (see CurveDerail), and
+    // slides on lying on its side. How far over it is goes with its place, in LOOSE. Its place stays
+    // under the middle of it, and `WHEELS` under the ground, as it is for a car that stands on its
+    // wheels: a car that falls moves sideways as far as falling over the edge of its floor takes it
+    // (see CarSlide).
+
+    // A car's wheels run on top of the rails, this far above its own place, which is where the track
+    // lies. Off the track they are what it stands on.
+    public static final double WHEELS = 3.0d / 16.0d;
+    // the hips of someone who sits are this far above where the game has them, in blocks
+    private static final double HIPS = 0.6d;
+
+    // how far over it is, in degrees: 0 upright, 90 on its left side, -90 on its right side
+    private float tipped = 0.0f;
+    // client: the same a tick ago
+    private float prevTipped = 0.0f;
+
+    public float getTipped() {
+        return this.tipped;
+    }
+
+    public float getTipped(float partialTicks) {
+        return Mth.lerp(partialTicks, this.prevTipped, this.tipped);
+    }
+
+    // server: puts it this far over, where it is when it is next put somewhere
+    public void setTipped(float tipped) {
+        this.tipped = tipped;
+    }
+
+    // how much higher the middle of a car is that is this far over, than upright, in blocks
+    public double getTippedLift(float tipped) {
+        double over = Math.toRadians(Math.abs(tipped));
+        double halfHeight = (this.getCarHeight() - WHEELS) / 2.0d;
+        return this.getCarWidth() / 2.0d * Math.sin(over) + halfHeight * (Math.cos(over) - 1.0d);
+    }
+
+    // how high the line is that the car is turned about, when it goes over: the middle of it
+    public double getTippedCentre() {
+        return (WHEELS + this.getCarHeight()) / 2.0d;
+    }
+
+    // where a place in the car is now (x to its left, y up, z toward its nose)
+    private Vec3 tippedPlace(Vec3 upright) {
+        double over = Math.toRadians(this.tipped);
+        double up = upright.y - this.getTippedCentre();
+        return new Vec3(upright.x * Math.cos(over) + up * Math.sin(over),
+                this.getTippedCentre() + this.getTippedLift(this.tipped) - upright.x * Math.sin(over) + up * Math.cos(over),
+                upright.z);
+    }
+
+    // server: how near the car is to going over in the curve it is in, 0 to 1 (see CurveDerail)
+    double goingOver = 0.0d;
+
+    // server: a car that has just left the track goes over to this side (1 its left, -1 its right)
+    public void tipOver(int side) {
+        if (this.slide != null) this.slide.tipOver(side);
+    }
+
+    // Server: the cars of a train that derailed in a curve, and did not go over themselves, stay on
+    // the track: for as long as the others are still sliding, those do not shove them off it.
+    private static final int STANDS_FAST_FOR = 100;
+    private long standsFastUntil = 0L;
+
+    void standFast() {
+        this.standsFastUntil = this.level().getGameTime() + STANDS_FAST_FOR;
+    }
+
+    boolean standsFast() {
+        return !this.isLoose() && this.level().getGameTime() < this.standsFastUntil;
     }
 
     // server: how the car moves over the ground, in blocks per tick
@@ -2259,6 +2374,7 @@ public class TrainCar extends Entity {
             this.bogieTurn[0] = this.prevBogieTurn[0] = turn.x();
             this.bogieTurn[1] = this.prevBogieTurn[1] = turn.y();
             this.placeLoose();
+            this.prevTipped = this.tipped;
             this.setOldPosAndRot();
         }
     }
@@ -2384,6 +2500,10 @@ public class TrainCar extends Entity {
 
     public double getPrevDistanceAlongEdge() {
         return this.prevDistanceAlongEdge;
+    }
+
+    public TrackEdge getCurrentEdge() {
+        return this.currentEdge;
     }
 
     public double getDistanceAlongEdge() {
@@ -2737,8 +2857,10 @@ public class TrainCar extends Entity {
                         TrainCrash.runOff(List.of(this), this, this.speed, room.step() - moved);
                     } else if (room.crashes()) {
                         TrainCrash.collide(List.of(this), this, room);
-                    } else if (moved != this.speed && !room.couples()) {
-                        this.speed = moved;
+                    } else {
+                        if (moved != this.speed && !room.couples()) this.speed = moved;
+                        // (and a curve that is too tight for how fast it goes throws it off)
+                        CurveDerail.check(List.of(this), moved);
                     }
                 } else if (this.isTickCoordinator()) {
                     this.assembly.tickAssembly();
@@ -2801,6 +2923,7 @@ public class TrainCar extends Entity {
             this.bogieTurn[0] = turn.x();
             this.bogieTurn[1] = turn.y();
 
+            this.prevTipped = this.tipped;
             if (this.isLoose()) {
                 placeLoose();
             } else if (this.currentEdge != null) {

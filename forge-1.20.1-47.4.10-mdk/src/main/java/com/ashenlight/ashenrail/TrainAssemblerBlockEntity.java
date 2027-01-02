@@ -14,7 +14,6 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -147,7 +146,7 @@ public class TrainAssemblerBlockEntity extends BlockEntity implements MenuProvid
         List<AssemblerLook.Car> cars = new ArrayList<>();
         for (TrainCar car : train.cars()) {
             TrainBlueprint blueprint = TrainBlueprint.of(car);
-            cars.add(new AssemblerLook.Car(car.getId(), (byte) (blueprint == null ? -1 : blueprint.ordinal()), (byte) car.getColor().getId()));
+            cars.add(new AssemblerLook.Car(car.getId(), (byte) (blueprint == null ? -1 : blueprint.ordinal()), (byte) car.getVariant()));
         }
 
         // which cars there is room for behind it
@@ -164,16 +163,16 @@ public class TrainAssemblerBlockEntity extends BlockEntity implements MenuProvid
 
     // Builds a car out of what the player carries, and couples it to the rear of the train; if there is
     // none, the car is the front of a new one. In creative mode nothing is needed for it, and nothing used up.
-    public void add(Player player, TrainBlueprint blueprint, DyeColor color) {
+    public void add(Player player, TrainBlueprint blueprint, int variant) {
         AssembledTrain train = this.train();
         if (this.stateFor(train) != READY || train.cars().size() >= CommonConfig.MAX_TRAIN_CARS.get()) return;
 
         boolean free = player.getAbilities().instabuild;
-        if (!free && !blueprint.isAffordable(player.getInventory(), color)) return;
+        if (!free && !blueprint.isAffordable(player.getInventory(), variant)) return;
 
         TrainCar car = blueprint.create(this.level);
         if (car == null) return;
-        car.setColor(color);
+        car.setVariant(variant);
 
         AssembledTrain longer = train.with(car);
         AssembledTrain.Line line = longer.lineUp(this.level, this.track, longer.cars(), true);
@@ -188,7 +187,7 @@ public class TrainAssemblerBlockEntity extends BlockEntity implements MenuProvid
         car.nameTrain(name);
         this.setNextName("");
 
-        if (!free) blueprint.takeMaterials(player.getInventory(), color);
+        if (!free) blueprint.takeMaterials(player.getInventory(), variant);
         this.makeNoise(AshenRail.ASSEMBLER_HAMMER_SOUND.get());
         this.steamIn = STEAM_AFTER;
     }
@@ -213,7 +212,7 @@ public class TrainAssemblerBlockEntity extends BlockEntity implements MenuProvid
         // (emptied before it goes, so that nothing falls out of it)
         List<ItemStack> back = new ArrayList<>(car.takeContents());
         if (blueprint != null) {
-            for (TrainBlueprint.Material material : blueprint.materials(car.getColor())) back.add(new ItemStack(material.item(), material.count()));
+            for (TrainBlueprint.Material material : blueprint.materials(car.getVariant())) back.add(new ItemStack(material.item(), material.count()));
         }
         car.discard();
 

@@ -4,6 +4,7 @@ import com.ashenlight.ashenrail.traincarvariants.BoxCar;
 import com.ashenlight.ashenrail.traincarvariants.DieselLocomotive;
 import com.ashenlight.ashenrail.traincarvariants.ElectricLocomotive;
 import com.ashenlight.ashenrail.traincarvariants.IronPassengerCar;
+import com.ashenlight.ashenrail.traincarvariants.WoodenPassengerCar;
 import com.ashenlight.ashenrail.traincarvariants.OreCar;
 import com.ashenlight.ashenrail.traincarvariants.SteamLocomotive;
 import com.ashenlight.ashenrail.traincarvariants.TankCar;
@@ -41,6 +42,10 @@ public class ModEntities {
     public static final RegistryObject<EntityType<IronPassengerCar>> IRON_PASSENGER_CAR = ENTITIES.register("iron_passenger_car", () -> EntityType.Builder.<IronPassengerCar>of(IronPassengerCar::new, MobCategory.MISC)
             .sized(1.5f, 1.5f)
             .build("iron_passenger_car"));
+
+    public static final RegistryObject<EntityType<WoodenPassengerCar>> WOODEN_PASSENGER_CAR = ENTITIES.register("wooden_passenger_car", () -> EntityType.Builder.<WoodenPassengerCar>of(WoodenPassengerCar::new, MobCategory.MISC)
+            .sized(1.5f, 1.5f)
+            .build("wooden_passenger_car"));
 
     public static final RegistryObject<EntityType<BoxCar>> BOX_CAR = ENTITIES.register("box_car", () -> EntityType.Builder.<BoxCar>of(BoxCar::new, MobCategory.MISC)
             .sized(1.5f, 1.5f)
