@@ -596,15 +596,18 @@ public class TrackGraph extends SavedData {
 
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
-                BlockPos pos = centre.offset(dx, 0, dz);
-                for (TrackEdge edge : edgesAt(level, pos)) {
-                    double nearest = edge.project(position);
-                    if (Math.abs(edge.tangentAt(nearest).dot(along)) < 0.9d) continue;
+                // (a slope can have gone up or down a little)
+                for (int dy = -1; dy <= 1; dy++) {
+                    BlockPos pos = centre.offset(dx, dy, dz);
+                    for (TrackEdge edge : edgesAt(level, pos)) {
+                        double nearest = edge.project(position);
+                        if (Math.abs(edge.tangentAt(nearest).dot(along)) < 0.9d) continue;
 
-                    double distance = edge.positionAt(nearest).distanceToSqr(position);
-                    if (distance < bestDistance) {
-                        bestDistance = distance;
-                        best = edge;
+                        double distance = edge.positionAt(nearest).distanceToSqr(position);
+                        if (distance < bestDistance) {
+                            bestDistance = distance;
+                            best = edge;
+                        }
                     }
                 }
             }
@@ -756,16 +759,22 @@ public class TrackGraph extends SavedData {
         }
         if (best == null) return false;
 
-        // (the block it was drawn from knows what track the curve is, and whether it is live)
-        level.setBlock(best, drawing, 3);
-        if (level.getBlockEntity(best) instanceof TrackCurveBlockEntity blockEntity) {
-            blockEntity.setControl(curve.edge.control, curve.layer);
-            level.sendBlockUpdated(best, drawing, drawing, 3);
-        }
+        // (the block it was drawn from knows whether it is live)
+        layAnchor(level, curve, best, drawing.getValue(TrackFillerBlock.POWERED));
 
         curve.anchor = best.immutable();
         setDirty();
         return true;
+    }
+
+    // puts down the block of a curve that it is drawn from
+    void layAnchor(Level level, TrackCurve curve, BlockPos pos, boolean live) {
+        BlockState anchor = curve.filler(pos).setValue(TrackFillerBlock.ANCHOR, true).setValue(TrackFillerBlock.POWERED, live);
+        level.setBlock(pos, anchor, 3);
+        if (level.getBlockEntity(pos) instanceof TrackCurveBlockEntity blockEntity) {
+            blockEntity.setCurve(curve);
+            level.sendBlockUpdated(pos, anchor, anchor, 3);
+        }
     }
 
     // The blocks here have just lost their track. Where a curve runs over one all the same, it
@@ -799,17 +808,14 @@ public class TrackGraph extends SavedData {
 
             curve.fillers.add(pos);
             curveByFiller.put(pos, curve.id);
-            level.setBlock(pos, AshenRail.TRACK_FILLER.get().defaultBlockState()
-                    .setValue(TrackFillerBlock.MATERIAL, curve.material)
-                    .setValue(TrackFillerBlock.ELECTRIFIED, curve.electrified)
-                    .setValue(TrackFillerBlock.BALLAST, curve.ballast), 3);
+            level.setBlock(pos, curve.filler(pos), 3);
             setDirty();
             return;
         }
     }
 
     // lays ballast under the whole of a curve, or takes it away
-    public void setBallast(Level level, TrackCurve curve, boolean ballast) {
+    public void setBallast(Level level, TrackCurve curve, BallastKind ballast) {
         curve.ballast = ballast;
         setDirty();
         for (BlockPos filler : curve.fillers) {
@@ -834,7 +840,7 @@ public class TrackGraph extends SavedData {
     }
 
     // Takes a curve out of the world: its edge, its filler blocks, and (if dropAt is given)
-    // the track items it was built from.
+    // the track items it was built from, and its ballast.
     public void removeCurve(Level level, UUID id, Vec3 dropAt) {
         TrackCurve curve = curves.remove(id);
         if (curve == null) return;
@@ -865,6 +871,9 @@ public class TrackGraph extends SavedData {
                 level.addFreshEntity(new ItemEntity(level, dropAt.x, dropAt.y, dropAt.z,
                         new ItemStack(curve.item(), count)));
             }
+        }
+        if (dropAt != null && curve.ballast != BallastKind.NONE) {
+            TrackBallast.giveBack(level, BlockPos.containing(dropAt), curve.ballast, curve.blockLength());
         }
 
         // the runs it joined were kept apart at its ends (see isContiguous); let them merge again

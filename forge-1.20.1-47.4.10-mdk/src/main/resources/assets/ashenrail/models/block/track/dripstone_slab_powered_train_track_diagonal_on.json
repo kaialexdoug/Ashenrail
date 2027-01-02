@@ -1,0 +1,6 @@
+{
+  "parent": "ashenrail:block/track/stone_slab_powered_train_track_diagonal_on",
+  "textures": {
+    "sleeper": "minecraft:block/dripstone_block"
+  }
+}

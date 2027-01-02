@@ -15,7 +15,8 @@ import java.util.UUID;
 // and each with a number.
 //
 // spot: which track the plate is on, in terms that outlast the track's edges (see TrackEdge)
-// place: the middle of the plate. along: the way the track runs there, level, one block long
+// place: the middle of the plate. along: the way the track runs there, one block along the ground (and as
+// far up or down as the track goes in that block)
 // platform: its number, if it is one of several; otherwise it does not count
 // color: how it is marked on the maps (see StationMapDots). All platforms of a station have the same one.
 public record Station(UUID id, Spot spot, Vec3 place, Vec3 along, String name, boolean platforms, int platform,
@@ -61,6 +62,7 @@ public record Station(UUID id, Spot spot, Vec3 place, Vec3 along, String name, b
         tag.putDouble("Y", this.place.y);
         tag.putDouble("Z", this.place.z);
         tag.putDouble("AlongX", this.along.x);
+        tag.putDouble("AlongY", this.along.y);
         tag.putDouble("AlongZ", this.along.z);
         tag.putString("Name", this.name);
         if (this.platforms) tag.putInt("Platform", this.platform);
@@ -74,7 +76,7 @@ public record Station(UUID id, Spot spot, Vec3 place, Vec3 along, String name, b
                 : new Spot(NbtUtils.readBlockPos(tag.getCompound("Pos")), TrackShape.byName(tag.getString("Shape")), null);
         boolean platforms = tag.contains("Platform");
         return new Station(tag.getUUID("Id"), spot, new Vec3(tag.getDouble("X"), tag.getDouble("Y"), tag.getDouble("Z")),
-                new Vec3(tag.getDouble("AlongX"), 0.0d, tag.getDouble("AlongZ")), tag.getString("Name"), platforms, platforms ? tag.getInt("Platform") : 1,
+                new Vec3(tag.getDouble("AlongX"), tag.getDouble("AlongY"), tag.getDouble("AlongZ")), tag.getString("Name"), platforms, platforms ? tag.getInt("Platform") : 1,
                 DyeColor.byName(tag.getString("Color"), COLOR));
     }
 }

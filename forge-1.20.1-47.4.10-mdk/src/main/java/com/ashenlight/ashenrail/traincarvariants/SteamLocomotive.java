@@ -389,14 +389,7 @@ public class SteamLocomotive extends TrainCar {
 
     // where the top of the chimney is
     private Vec3 chimneyTop() {
-        Vec3 offset = new Vec3(0.0d, 2.5d, 1.1d);
-
-        double yawRad = Math.toRadians(this.getYRot());
-
-        double rotatedX = offset.x * Math.cos(yawRad) - offset.z * Math.sin(yawRad);
-        double rotatedZ = offset.x * Math.sin(yawRad) + offset.z * Math.cos(yawRad);
-
-        return this.position().add(rotatedX, offset.y, rotatedZ);
+        return this.spotOn(new Vec3(0.0d, 2.5d, 1.1d));
     }
 
     // One puff of smoke: a few bits that leave the chimney together, not quite at the same
@@ -445,14 +438,10 @@ public class SteamLocomotive extends TrainCar {
     // client: a little smoke out of the firebox. It leaves with the speed of the locomotive, and
     // so rises in the cab, instead of being left behind at once by one that is moving.
     private void smokeFromFirebox() {
-        double yawRad = Math.toRadians(this.getYRot());
-        double forwardX = -Math.sin(yawRad), forwardZ = Math.cos(yawRad);
-        double aside = (this.random.nextDouble() - 0.5d) * 0.25d;
-        this.level().addParticle(ParticleTypes.SMOKE,
-                this.getX() + forwardX * FIREBOX_ALONG + forwardZ * aside,
-                this.getY() + FIREBOX_HEIGHT + (this.random.nextDouble() - 0.5d) * 0.06d,
-                this.getZ() + forwardZ * FIREBOX_ALONG - forwardX * aside,
-                this.getX() - this.xo, 0.01d, this.getZ() - this.zo);
+        Vec3 mouth = this.spotOn(new Vec3((this.random.nextDouble() - 0.5d) * 0.25d,
+                FIREBOX_HEIGHT + (this.random.nextDouble() - 0.5d) * 0.06d, FIREBOX_ALONG));
+        this.level().addParticle(ParticleTypes.SMOKE, mouth.x, mouth.y, mouth.z,
+                this.getX() - this.xo, this.getY() - this.yo + 0.01d, this.getZ() - this.zo);
     }
 
     @Override

@@ -7,20 +7,23 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 
 // A curved piece of track joining the free ends of two track blocks.
 //
 // It is not made of track blocks. The curve itself is just four bezier control points; in the
-// world it is stood in for by invisible filler blocks (so it can be walked on and broken), one
-// of which - the anchor - carries the block entity that draws it.
+// world it is stood in for by filler blocks (so it can be seen, walked on and broken), one
+// of which - the anchor - carries the block entity that tells clients its shape.
+//
+// A curve can climb as well, if its two ends are not at the same height: a slope is a curve too, even
+// if it runs straight. It leaves both ends level.
 //
 // A curve can run over other track: the line it branches from at a junction, or track it
 // crosses. The blocks it has in common with that are not its own (a block is one track's
@@ -29,6 +32,10 @@ public class TrackCurve {
     // Tighter than this and the cars visibly swing off the rails.
     public static final double MIN_RADIUS = 3.5d;
     public static final double MAX_LENGTH = 48.0d;
+    // the most a slope climbs where it is steepest: one block in five
+    public static final double MAX_GRADE = 0.2d;
+    // how gently a straight slope begins and ends, where it is long enough: as the radius of that bend
+    private static final double EASE_RADIUS = 16.0d;
 
     public final UUID id;
 
@@ -50,16 +57,17 @@ public class TrackCurve {
 
     // Which layer it is drawn on: 1, or a higher one if a curve that leaves the same track end,
     // or one that it crosses, has that already. A layer is a hair's height, there so that track
-    // running over track does not flicker (see TrackCurveRenderer).
+    // running over track does not flicker (see TrackCurveModel).
     public final int layer;
 
-    // whether it lies on ballast (see TrackBallast, and TrackGraph.setBallast)
-    public boolean ballast = false;
+    // the ballast it lies on, if it does (see TrackBallast, and TrackGraph.setBallast)
+    public BallastKind ballast = BallastKind.NONE;
 
     public final TrackEdge edge;
 
-    // every block its rails pass over, its own or not: worked out when first asked for
-    private Set<BlockPos> covered = null;
+    // every block its rails pass over, its own or not, and how high it lies in each: worked out when
+    // first asked for
+    private Map<BlockPos, Integer> covered = null;
 
     public TrackCurve(UUID id, BlockPos posA, BlockPos posB, Vec3[] control, List<BlockPos> fillers, BlockPos anchor, int cost, TrackMaterial material, boolean electrified, int layer) {
         this.id = id;
@@ -79,12 +87,30 @@ public class TrackCurve {
         return AshenRail.trackItem(this.material, this.electrified);
     }
 
+    private Map<BlockPos, Integer> covered() {
+        if (this.covered == null) this.covered = blocksAlong(this.edge);
+        return this.covered;
+    }
+
     // whether its rails pass over this block
     public boolean covers(BlockPos pos) {
-        if (this.covered == null) {
-            this.covered = new HashSet<>(blocksAlong(this.edge, this.posA.getY()));
-        }
-        return this.covered.contains(pos);
+        return this.covered().containsKey(pos);
+    }
+
+    // how many blocks of track, or of ballast, it takes
+    public int blockLength() {
+        return blockLength(this.edge);
+    }
+
+    public static int blockLength(TrackEdge edge) {
+        return Math.max(1, (int) Math.round(edge.length));
+    }
+
+    // the block that stands in for it here
+    public BlockState filler(BlockPos pos) {
+        return AshenRail.TRACK_FILLER.get().defaultBlockState()
+                .setValue(TrackFillerBlock.HEIGHT, this.covered().getOrDefault(pos, 0))
+                .setValue(TrackFillerBlock.BALLAST, this.ballast);
     }
 
     // ---- geometry -------------------------------------------------------------------------
@@ -95,12 +121,17 @@ public class TrackCurve {
     // The handle length is the one that turns the bezier into a near-perfect circular arc when
     // the two ends are placed symmetrically; anything else still comes out smooth.
     public static Vec3[] controlPoints(Vec3 endA, Vec3 outA, Vec3 endB, Vec3 outB) {
-        double chord = endA.distanceTo(endB);
+        double chord = Math.hypot(endB.x - endA.x, endB.z - endA.z);
 
         // how far the track turns between the two ends: 0 for an S-bend, 90 for a corner
         double turn = Math.acos(Mth.clamp(outA.dot(outB.scale(-1.0d)), -1.0d, 1.0d));
         double quarter = Math.cos(turn / 4.0d);
         double handle = chord / (3.0d * quarter * quarter);
+
+        // A slope that runs straight is made steady: it climbs evenly for most of its length, and only
+        // as much of each end is bent as it takes to do that gently.
+        double climb = Math.abs(endB.y - endA.y);
+        if (climb > 0.0d && turn < 1.0e-3d) handle = Math.min(handle, Math.sqrt(EASE_RADIUS * climb * 2.0d / 3.0d));
 
         return new Vec3[]{
                 endA,
@@ -134,10 +165,33 @@ public class TrackCurve {
         return tightest;
     }
 
-    // Every block the rails pass over, in order along the curve. The track is about a block
-    // wide, so each sample also claims the blocks under its left and right rail.
-    public static List<BlockPos> blocksAlong(TrackEdge edge, int y) {
-        Set<BlockPos> blocks = new LinkedHashSet<>();
+    // how steep a curve is where it is steepest: how far it climbs there for each block along the ground
+    public static double steepest(Vec3[] control) {
+        double steepest = 0.0d;
+        for (int i = 0; i <= 64; i++) {
+            double t = i / 64.0d, u = 1.0d - t;
+            Vec3 along = control[1].subtract(control[0]).scale(u * u)
+                    .add(control[2].subtract(control[1]).scale(2.0d * u * t))
+                    .add(control[3].subtract(control[2]).scale(t * t));
+            steepest = Math.max(steepest, Math.abs(along.y) / Math.max(1.0e-9d, along.horizontalDistance()));
+        }
+        return steepest;
+    }
+
+    // whether a curve bends one way first and then the other
+    public static boolean isSBend(Vec3[] control) {
+        Vec3 across = control[3].subtract(control[0]), from = control[1].subtract(control[0]), to = control[3].subtract(control[2]);
+        // (to which side of the straight line between its ends it sets out, and arrives)
+        double leaves = across.x * from.z - across.z * from.x, arrives = across.x * to.z - across.z * to.x;
+        return leaves * arrives > 1.0e-6d;
+    }
+
+    // Every block the rails pass over, in order along the curve, and how high the track lies in it (see
+    // TrackFillerBlock). The track is about a block wide, so each sample also claims the blocks under
+    // its left and right rail.
+    public static Map<BlockPos, Integer> blocksAlong(TrackEdge edge) {
+        // (for each column of blocks: the heights it has there, added up, and how many they are)
+        Map<BlockPos, double[]> columns = new LinkedHashMap<>();
 
         int steps = Math.max(1, (int) Math.ceil(edge.length * 8.0d));
         for (int i = 0; i <= steps; i++) {
@@ -148,10 +202,18 @@ public class TrackCurve {
             for (double side = -0.45d; side <= 0.451d; side += 0.45d) {
                 double x = centre.x + tangent.z * side;
                 double z = centre.z - tangent.x * side;
-                blocks.add(new BlockPos(Mth.floor(x), y, Mth.floor(z)));
+                double[] heights = columns.computeIfAbsent(new BlockPos(Mth.floor(x), 0, Mth.floor(z)), column -> new double[2]);
+                heights[0] += centre.y;
+                heights[1]++;
             }
         }
-        return new ArrayList<>(blocks);
+
+        Map<BlockPos, Integer> blocks = new LinkedHashMap<>();
+        columns.forEach((column, heights) -> {
+            int height = (int) Math.round(heights[0] / heights[1] * TrackFillerBlock.STEPS);
+            blocks.put(column.atY(Math.floorDiv(height, TrackFillerBlock.STEPS)), Math.floorMod(height, TrackFillerBlock.STEPS));
+        });
+        return blocks;
     }
 
     // ---- saving ---------------------------------------------------------------------------
@@ -167,7 +229,7 @@ public class TrackCurve {
         tag.putString("Material", this.material.getSerializedName());
         tag.putBoolean("Electrified", this.electrified);
         tag.putInt("Layer", this.layer);
-        tag.putBoolean("Ballast", this.ballast);
+        tag.putString("Ballast", this.ballast.getSerializedName());
 
         ListTag fillerList = new ListTag();
         for (BlockPos filler : this.fillers) {
@@ -200,7 +262,9 @@ public class TrackCurve {
                 // (a curve from before there were layers is on the first)
                 Math.max(1, tag.getInt("Layer"))
         );
-        curve.ballast = tag.getBoolean("Ballast");
+        // (when there was one kind, it was only saved whether there is any)
+        curve.ballast = tag.contains("Ballast", Tag.TAG_STRING) ? BallastKind.byName(tag.getString("Ballast"))
+                : tag.getBoolean("Ballast") ? BallastKind.STONE : BallastKind.NONE;
         return curve;
     }
 }

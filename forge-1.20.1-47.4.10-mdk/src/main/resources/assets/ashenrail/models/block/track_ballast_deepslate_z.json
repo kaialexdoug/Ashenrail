@@ -1,0 +1,8 @@
+{
+  "loader": "ashenrail:track_ballast",
+  "axis": "z",
+  "textures": {
+    "ballast": "ashenrail:block/track_ballast_deepslate",
+    "particle": "ashenrail:block/track_ballast_deepslate"
+  }
+}

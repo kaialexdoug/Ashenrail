@@ -57,7 +57,8 @@ public final class StationPlates {
         TextureAtlasSprite picture = minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(TEXTURE);
         int light = LevelRenderer.getLightColor(minecraft.level, BlockPos.containing(place.x, place.y + 0.1d, place.z));
         Plate plate = new Plate(event.getPoseStack(), buffers.getBuffer(RenderType.solid()), picture, light,
-                (float) (place.x - eye.x), (float) (place.y - eye.y), (float) (place.z - eye.z), (float) station.along().x, (float) station.along().z);
+                (float) (place.x - eye.x), (float) (place.y - eye.y), (float) (place.z - eye.z),
+                (float) station.along().x, (float) station.along().y, (float) station.along().z);
 
         // the top, and the four sides. (The corners go round against the clock, as seen from outside.)
         plate.corner(-1, -1, TOP, 8.0f - HALF, 8.0f + HALF, 0, 1, 0);
@@ -72,15 +73,15 @@ public final class StationPlates {
     }
 
     // x, y, z: its middle, as seen from the camera. aheadX, aheadZ: the way the track runs (and so the way
-    // that is to the right of it: -z, x).
+    // that is to the right of it: -z, x), and how far up it goes in a block.
     private record Plate(PoseStack pose, VertexConsumer out, TextureAtlasSprite picture, int light,
-                         float x, float y, float z, float aheadX, float aheadZ) {
+                         float x, float y, float z, float aheadX, float climb, float aheadZ) {
 
         // ahead, right: which corner, -1 or 1 each. u, v: where on the picture, in pixels
         void corner(float ahead, float right, float height, float u, float v, float normalX, float normalY, float normalZ) {
             float along = ahead * HALF / 16.0f, across = right * HALF / 16.0f;
             float shade = QuadLighter.calculateShade(normalX, normalY, normalZ, false);
-            this.out.vertex(this.pose.last().pose(), this.x + this.aheadX * along - this.aheadZ * across, this.y + height / 16.0f,
+            this.out.vertex(this.pose.last().pose(), this.x + this.aheadX * along - this.aheadZ * across, this.y + this.climb * along + height / 16.0f,
                             this.z + this.aheadZ * along + this.aheadX * across)
                     .color(shade, shade, shade, 1.0f)
                     .uv(this.picture.getU(u), this.picture.getV(v))

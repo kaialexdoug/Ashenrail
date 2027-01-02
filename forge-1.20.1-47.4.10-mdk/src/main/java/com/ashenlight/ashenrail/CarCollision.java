@@ -83,16 +83,15 @@ public final class CarCollision {
     //   leading - 1 if the car is moving nose first, -1 if tail first, 0 if it stands: a
     //             moving car's box reaches a little ahead of it
     public static Exit exit(TrainCar car, Entity entity, List<TrainCar> cars, int leading) {
-        double bottom = car.getY() + FLOOR;
-        double top = car.getY() + car.getHeightNow();
-        if (entity.getY() >= top || entity.getY() + entity.getBbHeight() <= bottom) return null;
-
         Vec3 forward = forward(car);
         Vec3 left = left(forward);
         double dx = entity.getX() - car.getX();
         double dz = entity.getZ() - car.getZ();
         double along = dx * forward.x + dz * forward.z;
         double across = dx * left.x + dz * left.z;
+
+        double place = car.getY() + car.getRiseAt(along);
+        if (entity.getY() >= place + car.getHeightNow() || entity.getY() + entity.getBbHeight() <= place + FLOOR) return null;
 
         // (the thing is taken to be as wide every way as its own box is)
         double reach = entity.getBbWidth() / 2.0d;
@@ -152,10 +151,11 @@ public final class CarCollision {
         double dz = entity.getZ() - car.getZ();
         double reach = entity.getBbWidth() / 2.0d;
 
+        double place = car.getY() + car.getRiseAt(dx * forward.x + dz * forward.z);
         double along = Math.max(0.0d, Math.abs(dx * forward.x + dz * forward.z) - car.getCarLength() / 2.0d - reach);
         double across = Math.max(0.0d, Math.abs(dx * left.x + dz * left.z) - car.getWidthNow() / 2.0d - reach);
-        double below = car.getY() - (entity.getY() + entity.getBbHeight());
-        double above = entity.getY() - (car.getY() + car.getHeightNow());
+        double below = place - (entity.getY() + entity.getBbHeight());
+        double above = entity.getY() - (place + car.getHeightNow());
         double upright = Math.max(0.0d, Math.max(below, above));
 
         return Math.sqrt(along * along + across * across + upright * upright);

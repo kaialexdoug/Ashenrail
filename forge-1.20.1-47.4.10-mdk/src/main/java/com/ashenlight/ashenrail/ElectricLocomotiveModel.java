@@ -84,8 +84,8 @@ public class ElectricLocomotiveModel<T extends Entity> extends EntityModel<T> {
 
 		// Each bogie points along the track under it. The body is already turned the way the
 		// locomotive as a whole points, so a bogie only needs the difference.
-		this.bogieFront.yRot = trainCar.getBogieTurn(0, partialTicks) * Mth.DEG_TO_RAD;
-		this.bogieRear.yRot = trainCar.getBogieTurn(1, partialTicks) * Mth.DEG_TO_RAD;
+		TrainCarRenderer.poseBogie(this.bogieFront, trainCar, 0, partialTicks);
+		TrainCarRenderer.poseBogie(this.bogieRear, trainCar, 1, partialTicks);
 
 		// the body leans outward in curves, and sways back upright after them
 		TrainCarRenderer.leanBody(this.wholebody, trainCar, partialTicks);

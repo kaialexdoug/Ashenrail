@@ -199,11 +199,29 @@
     },
     {
       "when": {
+        "axis": "z",
+        "ballast": "deepslate"
+      },
+      "apply": {
+        "model": "ashenrail:block/track_ballast_deepslate_z"
+      }
+    },
+    {
+      "when": {
         "cross": "z",
         "ballast": "true"
       },
       "apply": {
         "model": "ashenrail:block/track_ballast_z"
+      }
+    },
+    {
+      "when": {
+        "cross": "z",
+        "ballast": "deepslate"
+      },
+      "apply": {
+        "model": "ashenrail:block/track_ballast_deepslate_z"
       }
     },
     {
@@ -217,11 +235,29 @@
     },
     {
       "when": {
+        "axis": "x",
+        "ballast": "deepslate"
+      },
+      "apply": {
+        "model": "ashenrail:block/track_ballast_deepslate_x"
+      }
+    },
+    {
+      "when": {
         "cross": "x",
         "ballast": "true"
       },
       "apply": {
         "model": "ashenrail:block/track_ballast_x"
+      }
+    },
+    {
+      "when": {
+        "cross": "x",
+        "ballast": "deepslate"
+      },
+      "apply": {
+        "model": "ashenrail:block/track_ballast_deepslate_x"
       }
     },
     {
@@ -235,11 +271,29 @@
     },
     {
       "when": {
+        "axis": "nw_se",
+        "ballast": "deepslate"
+      },
+      "apply": {
+        "model": "ashenrail:block/track_ballast_deepslate_nw_se"
+      }
+    },
+    {
+      "when": {
         "cross": "nw_se",
         "ballast": "true"
       },
       "apply": {
         "model": "ashenrail:block/track_ballast_nw_se"
+      }
+    },
+    {
+      "when": {
+        "cross": "nw_se",
+        "ballast": "deepslate"
+      },
+      "apply": {
+        "model": "ashenrail:block/track_ballast_deepslate_nw_se"
       }
     },
     {
@@ -253,11 +307,29 @@
     },
     {
       "when": {
+        "axis": "ne_sw",
+        "ballast": "deepslate"
+      },
+      "apply": {
+        "model": "ashenrail:block/track_ballast_deepslate_ne_sw"
+      }
+    },
+    {
+      "when": {
         "cross": "ne_sw",
         "ballast": "true"
       },
       "apply": {
         "model": "ashenrail:block/track_ballast_ne_sw"
+      }
+    },
+    {
+      "when": {
+        "cross": "ne_sw",
+        "ballast": "deepslate"
+      },
+      "apply": {
+        "model": "ashenrail:block/track_ballast_deepslate_ne_sw"
       }
     }
   ]

@@ -57,8 +57,13 @@ public class WeatherOverCars extends DimensionSpecialEffects.OverworldEffects {
     // A place that is kept dry by a car: everything under one of its covers (see the covers in
     // TrainCar). It is a rectangle on the map that lies the way the car does, round (x, z), and
     // reaches from `from` to `to` along the way (forwardX, forwardZ) and `half` to either side.
-    // The weather over it ends at the height `top`.
-    private record DryPlace(double x, double z, double forwardX, double forwardZ, double from, double to, double half, double top) {
+    // The weather over it ends at the height `top` over (x, z), and where the car stands on a slope
+    // `slope` higher for each block along that way.
+    private record DryPlace(double x, double z, double forwardX, double forwardZ, double from, double to, double half, double top, double slope) {
+        double topAt(double atX, double atZ) {
+            return top + slope * ((atX - x) * forwardX + (atZ - z) * forwardZ);
+        }
+
         // Which part of the line from a to b is in this place: from which share of the way along
         // it to which. Null: none of it.
         double[] partOf(double ax, double az, double bx, double bz) {
@@ -97,12 +102,16 @@ public class WeatherOverCars extends DimensionSpecialEffects.OverworldEffects {
             Vec3 at = car.getPosition(partialTick);
             double yaw = Math.toRadians(Mth.lerp(partialTick, car.yRotO, car.getYRot()));
             double lean = Math.abs(Math.sin(Math.toRadians(car.getLean(partialTick))));
+            double pitch = Math.toRadians(-Mth.lerp(partialTick, car.xRotO, car.getXRot())), sin = Math.sin(pitch), cos = Math.cos(pitch);
 
             for (TrainCar.Cover cover : car.getCoversNow()) {
                 // (a car that leans has its roof a little to one side)
                 double aside = Math.max(0.0d, cover.height() - LEAN_LINE) * lean;
+                // (and one that is tilted, a little to the back or the front)
+                double back = cover.height() * sin;
                 places.add(new DryPlace(at.x, at.z, -Math.sin(yaw), Math.cos(yaw),
-                        cover.from() - clear, cover.to() + clear, cover.halfWidth() + clear + aside, at.y + cover.height()));
+                        cover.from() * cos - back - clear, cover.to() * cos - back + clear, cover.halfWidth() + clear + aside,
+                        at.y + cover.height() / cos, sin / cos));
             }
         }
         return places;
@@ -216,7 +225,7 @@ public class WeatherOverCars extends DimensionSpecialEffects.OverworldEffects {
                 parts = new ArrayList<>();
                 cuts = new ArrayList<>(List.of(0.0d, 1.0d));
             }
-            parts.add(new double[]{part[0], part[1], place.top()});
+            parts.add(new double[]{part[0], part[1], place.topAt(ax, az), place.topAt(bx, bz)});
             cuts.add(part[0]);
             cuts.add(part[1]);
         }
@@ -228,26 +237,29 @@ public class WeatherOverCars extends DimensionSpecialEffects.OverworldEffects {
             double from = edges.get(i), to = edges.get(i + 1);
             if (to - from < 1.0e-6d) continue;
 
-            double ends = bottom;
+            // (how far down this strip reaches, at its two edges)
+            double ends0 = bottom, ends1 = bottom;
             if (parts != null) {
                 double middle = (from + to) / 2.0d;
                 for (double[] part : parts) {
-                    if (middle > part[0] && middle < part[1]) ends = Math.max(ends, part[2]);
+                    if (middle <= part[0] || middle >= part[1]) continue;
+                    ends0 = Math.max(ends0, Mth.lerp(from, part[2], part[3]));
+                    ends1 = Math.max(ends1, Mth.lerp(to, part[2], part[3]));
                 }
             }
-            if (ends >= top) continue;
+            if (Math.max(ends0, ends1) >= top) continue;
 
             // (the picture runs on from one strip of the sheet to the next, as if it were whole)
             float upperV = bottom * 0.25f + sheet.down();
-            float lowerV = (float) (bottom + top - ends) * 0.25f + sheet.down();
+            float lowerV0 = (float) (bottom + top - ends0) * 0.25f + sheet.down(), lowerV1 = (float) (bottom + top - ends1) * 0.25f + sheet.down();
             double x0 = Mth.lerp(from, ax, bx) - camX, z0 = Mth.lerp(from, az, bz) - camZ;
             double x1 = Mth.lerp(to, ax, bx) - camX, z1 = Mth.lerp(to, az, bz) - camZ;
             float u0 = (float) from + sheet.across(), u1 = (float) to + sheet.across();
 
             corner(builder, sheet, x0, top - camY, z0, u0, upperV);
             corner(builder, sheet, x1, top - camY, z1, u1, upperV);
-            corner(builder, sheet, x1, ends - camY, z1, u1, lowerV);
-            corner(builder, sheet, x0, ends - camY, z0, u0, lowerV);
+            corner(builder, sheet, x1, ends1 - camY, z1, u1, lowerV1);
+            corner(builder, sheet, x0, ends0 - camY, z0, u0, lowerV0);
         }
     }
 

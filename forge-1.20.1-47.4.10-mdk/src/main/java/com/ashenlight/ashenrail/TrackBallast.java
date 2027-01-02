@@ -15,8 +15,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.common.ToolActions;
 
 // The ballast a track lies on: which tracks have it, and how solid it is. A block of track has it in its
-// state, and a curve in those of all its blocks (see TrackBlock.BALLAST). It is laid with the crate of ballast
-// (BallastCrateItem) and taken away with a shovel. What it looks like is in TrackBallastModel.
+// state, and a curve in those of all its blocks (see TrackBlock.BALLAST). It is laid with blocks of ballast
+// (BallastItem) and taken out again with a shovel. What it looks like is in TrackBallastModel.
 public final class TrackBallast {
     // In pixels, from the middle of the track: how wide its top is, and how much wider it is at the
     // bottom, one block further down.
@@ -37,8 +37,9 @@ public final class TrackBallast {
 
     // under each kind of track, by the way it runs and the way the track across it runs (see solid)
     private static final VoxelShape[][] UNDER_TRACK = new VoxelShape[TrackShape.values().length][TrackCross.values().length];
-    // Under a block of a curve, which does not know which way the curve runs there.
-    private static final VoxelShape UNDER_CURVE = mound(8.0d, 8.0d, 18.0d, 18.0d);
+    // Under a block of a curve, which does not know which way the curve runs there: for each height that
+    // it can have (see TrackFillerBlock).
+    private static final VoxelShape[] UNDER_CURVE = TrackFillerBlock.atEachHeight(mound(8.0d, 8.0d, 18.0d, 18.0d));
 
     private static VoxelShape mound(TrackShape way) {
         return switch (way) {
@@ -63,7 +64,7 @@ public final class TrackBallast {
 
     // the shape of a track with its ballast
     public static VoxelShape solid(BlockState state) {
-        if (!(state.getBlock() instanceof TrackBlock)) return UNDER_CURVE;
+        if (!(state.getBlock() instanceof TrackBlock)) return UNDER_CURVE[state.getValue(TrackFillerBlock.HEIGHT)];
 
         TrackShape way = state.getValue(TrackBlock.SHAPE);
         TrackCross cross = state.getValue(TrackBlock.CROSS);
@@ -77,7 +78,7 @@ public final class TrackBallast {
     // ---- laying it and taking it away ------------------------------------------------------
 
     public static boolean isOn(BlockState state) {
-        return state.hasProperty(TrackBlock.BALLAST) && state.getValue(TrackBlock.BALLAST);
+        return state.hasProperty(TrackBlock.BALLAST) && state.getValue(TrackBlock.BALLAST) != BallastKind.NONE;
     }
 
     private static TrackCurve curveAt(Level level, BlockPos pos) {
@@ -89,10 +90,10 @@ public final class TrackBallast {
     // curve is long
     public static int length(Level level, BlockPos pos) {
         TrackCurve curve = curveAt(level, pos);
-        return curve == null ? 1 : Math.max(1, (int) Math.round(curve.edge.length));
+        return curve == null ? 1 : curve.blockLength();
     }
 
-    public static void set(Level level, BlockPos pos, boolean ballast) {
+    public static void set(Level level, BlockPos pos, BallastKind ballast) {
         TrackCurve curve = curveAt(level, pos);
         if (curve != null) {
             TrackGraph.get(level).setBallast(level, curve, ballast);
@@ -101,14 +102,29 @@ public final class TrackBallast {
         }
     }
 
-    // A track was right-clicked: a shovel takes its ballast away, and wears as much as the ballast is long.
+    // what is under the track here comes out, for whoever takes it out (in creative mode it is just gone)
+    static void takeUp(Level level, BlockPos pos, Player player) {
+        BlockState state = level.getBlockState(pos);
+        if (!isOn(state)) return;
+
+        int blocks = length(level, pos);
+        if (!player.isCreative()) giveBack(level, pos, state.getValue(TrackBlock.BALLAST), blocks);
+        set(level, pos, BallastKind.NONE);
+    }
+
+    // so many blocks of ballast, as items that lie where the track is
+    static void giveBack(Level level, BlockPos pos, BallastKind ballast, int blocks) {
+        for (int left = blocks; left > 0; left -= 64) Block.popResource(level, pos, ballast.stack(Math.min(left, 64)));
+    }
+
+    // A track was right-clicked: a shovel takes its ballast out, and wears as much as the ballast is long.
     public static InteractionResult dig(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand) {
         ItemStack shovel = player.getItemInHand(hand);
         if (!isOn(state) || !shovel.canPerformAction(ToolActions.SHOVEL_DIG)) return InteractionResult.PASS;
 
         if (!level.isClientSide) {
             int length = length(level, pos);
-            set(level, pos, false);
+            takeUp(level, pos, player);
             shovel.hurtAndBreak(length, player, digger -> digger.broadcastBreakEvent(hand));
             level.playSound(null, pos, SoundEvents.GRAVEL_BREAK, SoundSource.BLOCKS, 1.0f, 0.8f);
         }

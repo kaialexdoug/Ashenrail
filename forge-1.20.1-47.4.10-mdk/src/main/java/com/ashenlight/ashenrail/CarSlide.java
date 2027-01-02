@@ -46,8 +46,8 @@ public final class CarSlide {
 
     // what the car stands on is this far above its own place (see TrainCar)
     private static final double WHEELS = TrainCar.WHEELS;
-    // the track as something to slide over: as high as its rails
-    private static final VoxelShape TRACK = Block.box(0.0d, 0.0d, 0.0d, 16.0d, 3.0d, 16.0d);
+    // the track as something to slide over: as high as its rails (and as that of a slope lies in its block)
+    private static final VoxelShape[] TRACK = TrackFillerBlock.atEachHeight(Block.box(0.0d, 0.0d, 0.0d, 16.0d, 3.0d, 16.0d));
 
     // what it climbs without stopping, in blocks
     private static final double CLIMBS = 0.6d;
@@ -370,7 +370,7 @@ public final class CarSlide {
                         BlockState state = level.getBlockState(pos.set(bx, by, bz));
                         if (state.isAir()) continue;
                         boolean track = state.getBlock() instanceof TrackBlock || state.getBlock() instanceof TrackFillerBlock;
-                        VoxelShape shape = track ? TRACK : state.getCollisionShape(level, pos);
+                        VoxelShape shape = track ? TRACK[TrackFillerBlock.heightOf(state)] : state.getCollisionShape(level, pos);
                         if (shape.isEmpty()) continue;
                         for (AABB box : shape.toAabbs()) {
                             if (!check.look(box.move(pos), part)) return;

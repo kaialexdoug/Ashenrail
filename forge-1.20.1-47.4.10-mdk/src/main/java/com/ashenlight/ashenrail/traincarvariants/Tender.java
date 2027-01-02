@@ -226,9 +226,7 @@ public class Tender extends TrainCar {
     // something measured from the tender's position, in the tender's own terms: across it, up, and
     // toward its nose, in pixels
     private Vec3 inPixels(Vec3 offset) {
-        double yawRad = Math.toRadians(this.getYRot());
-        double sin = Math.sin(yawRad), cos = Math.cos(yawRad);
-        return new Vec3(offset.x * cos + offset.z * sin, offset.y, -offset.x * sin + offset.z * cos).scale(16.0d);
+        return this.inOwnTerms(offset).scale(16.0d);
     }
 
     // client: how far the chute is open, 0 to 1, a tick ago and now. It takes half a second to swing,

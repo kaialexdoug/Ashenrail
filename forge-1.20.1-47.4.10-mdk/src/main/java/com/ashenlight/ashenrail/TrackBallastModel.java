@@ -30,7 +30,6 @@ import net.minecraftforge.client.model.pipeline.QuadBakingVertexConsumer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
-import java.util.function.Predicate;
 
 // What the ballast under a block of track looks like (see TrackBallast): a mound of broken stone, one block deep, with a flat top that is
 // wider than the sleepers and sides that slope down into the blocks beside it. Where the ballast does not go
@@ -39,7 +38,7 @@ import java.util.function.Predicate;
 // It is a model like any other (models/block/track_ballast_*.json, one for each way a track runs), only its
 // shape is worked out here: the game's own models cannot slope and run diagonally at once. A block of track
 // with ballast is drawn with it (see the blockstates, made by model_tools/TrackModelBuilder.js), and a curve
-// bends that of straight track, as it does the track itself (see TrackCurveRenderer).
+// bends that of straight track, as it does the track itself (see TrackCurveModel).
 public class TrackBallastModel implements IUnbakedGeometry<TrackBallastModel> {
     // In blocks, from the ground the track lies on and from the middle of the track. The top is above the
     // ground, and below the tops of the sleepers, by half a pixel each.
@@ -50,11 +49,11 @@ public class TrackBallastModel implements IUnbakedGeometry<TrackBallastModel> {
     private static final double SLOPE = Math.sqrt(SPREAD * SPREAD + (TOP - BOTTOM) * (TOP - BOTTOM));
 
     // Ballast that runs another way is a hair higher, so that two do not flicker where they cross. (Those of
-    // curves are higher again: see TrackCurveRenderer.)
+    // curves are higher again: see TrackCurveModel.)
     private static final double HAIR = 0.001d;
 
-    // whether the ballast goes on past end A and past end B of the track
-    private static final ModelProperty<boolean[]> GOES_ON = new ModelProperty<>();
+    // for each way a track can run: whether its ballast goes on past end A, and past end B
+    static final ModelProperty<boolean[][]> GOES_ON = new ModelProperty<>();
 
     private final TrackShape shape;
     private final double length;
@@ -71,8 +70,20 @@ public class TrackBallastModel implements IUnbakedGeometry<TrackBallastModel> {
         }
     }
 
+    // (see TrackCurveModel, which is the model of a track)
+    static boolean[][] goesOn(BlockAndTintGetter level, BlockPos pos, BlockState state) {
+        boolean[][] goesOn = new boolean[TrackShape.values().length][2];
+        for (TrackShape shape : TrackBlock.shapes(state)) {
+            for (int end = 0; end < 2; end++) {
+                BlockState next = level.getBlockState(shape.offset(pos, end == 0 ? -1 : 1));
+                goesOn[shape.ordinal()][end] = TrackBlock.runs(next, shape) && TrackBallast.isOn(next);
+            }
+        }
+        return goesOn;
+    }
+
     public static boolean isBallast(BakedQuad quad) {
-        return quad.getSprite().contents().name().getPath().equals("block/track_ballast");
+        return quad.getSprite().contents().name().getPath().startsWith("block/track_ballast");
     }
 
     @Override
@@ -216,22 +227,13 @@ public class TrackBallastModel implements IUnbakedGeometry<TrackBallastModel> {
     private record Baked(TrackShape shape, TextureAtlasSprite sprite, List<BakedQuad> bed, List<BakedQuad> endA, List<BakedQuad> endB) implements IDynamicBakedModel {
         // An end that runs on into the ballast of the next block is not seen, and is left out.
         @Override
-        public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
-            Predicate<BlockPos> ballasted = next -> {
-                BlockState there = level.getBlockState(next);
-                return TrackBlock.runs(there, this.shape) && there.getValue(TrackBlock.BALLAST);
-            };
-            return data.derive().with(GOES_ON, new boolean[] {ballasted.test(this.shape.offset(pos, -1)), ballasted.test(this.shape.offset(pos, 1))}).build();
-        }
-
-        @Override
         public List<BakedQuad> getQuads(BlockState state, Direction side, RandomSource random, ModelData data, RenderType renderType) {
             if (side != null) return List.of();
 
-            boolean[] goesOn = data.get(GOES_ON);
+            boolean[][] goesOn = data.get(GOES_ON);
             List<BakedQuad> quads = new ArrayList<>(this.bed);
-            if (goesOn == null || !goesOn[0]) quads.addAll(this.endA);
-            if (goesOn == null || !goesOn[1]) quads.addAll(this.endB);
+            if (goesOn == null || !goesOn[this.shape.ordinal()][0]) quads.addAll(this.endA);
+            if (goesOn == null || !goesOn[this.shape.ordinal()][1]) quads.addAll(this.endB);
             return quads;
         }
 

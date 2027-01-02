@@ -32,17 +32,9 @@ public final class RiderSight {
 
             double halfWidth = car.getCarWidth() / 2.0d, halfLength = car.getCarLength() / 2.0d;
             AABB body = new AABB(-halfWidth, BOTTOM, -halfLength, halfWidth, car.getCarHeight(), halfLength);
-            Vec3 from = asSeenFrom(car, player.getEyePosition().subtract(car.position()));
-            return body.clip(from, from.add(asSeenFrom(car, player.getLookAngle().scale(SIGHT)))).isEmpty();
+            Vec3 from = car.inOwnTerms(player.getEyePosition().subtract(car.position()));
+            return body.clip(from, from.add(car.inOwnTerms(player.getLookAngle().scale(SIGHT)))).isEmpty();
         }
         return false;
-    }
-
-    // something measured from a car's position, in the car's own terms: across it, up, and toward
-    // its nose
-    private static Vec3 asSeenFrom(TrainCar car, Vec3 offset) {
-        double yaw = Math.toRadians(car.getYRot());
-        double sin = Math.sin(yaw), cos = Math.cos(yaw);
-        return new Vec3(offset.x * cos + offset.z * sin, offset.y, -offset.x * sin + offset.z * cos);
     }
 }

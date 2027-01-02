@@ -65,6 +65,7 @@ public class RailroadPoleOutline {
                     Mth.lerp(partialTicks, car.zo, car.getZ()) - camera.z);
             // (the box is drawn with its length along the car)
             pose.mulPose(Axis.YP.rotationDegrees(-Mth.lerp(partialTicks, car.yRotO, car.getYRot())));
+            pose.mulPose(Axis.XP.rotationDegrees(Mth.lerp(partialTicks, car.xRotO, car.getXRot())));
             LevelRenderer.renderLineBox(pose, buffers.getBuffer(RenderType.lines()), box, red, green, blue, 1.0f);
             pose.popPose();
         }

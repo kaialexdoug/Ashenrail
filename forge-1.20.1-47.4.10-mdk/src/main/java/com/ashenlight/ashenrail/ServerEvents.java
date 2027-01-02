@@ -5,6 +5,8 @@ import com.ashenlight.ashenrail.traincarvariants.Tender;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -14,6 +16,8 @@ import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.MissingMappingsEvent;
 
 // What the mod does on the server every tick, apart from the trains themselves, and a few things
 // that players do.
@@ -51,6 +55,17 @@ public class ServerEvents {
     public static void onBlockBroken(BlockEvent.BreakEvent event) {
         boolean track = event.getState().getBlock() instanceof TrackBlock || event.getState().getBlock() instanceof TrackFillerBlock;
         if (track && event.getPlayer().isCreative() && event.getLevel() instanceof ServerLevel level) Stations.get(level).brokenFreely(level);
+    }
+
+    // (Ballast used to come in crates. What is left of those in a world is ballast now.)
+    @SubscribeEvent
+    public static void onMissingMappings(MissingMappingsEvent event) {
+        for (MissingMappingsEvent.Mapping<Block> gone : event.getMappings(ForgeRegistries.Keys.BLOCKS, AshenRail.MODID)) {
+            if (gone.getKey().getPath().equals("track_ballast_crate")) gone.remap(AshenRail.RAILROAD_BALLAST.get());
+        }
+        for (MissingMappingsEvent.Mapping<Item> gone : event.getMappings(ForgeRegistries.Keys.ITEMS, AshenRail.MODID)) {
+            if (gone.getKey().getPath().equals("track_ballast_crate")) gone.remap(AshenRail.RAILROAD_BALLAST_ITEM.get());
+        }
     }
 
     @SubscribeEvent

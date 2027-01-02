@@ -11,7 +11,6 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.LiquidBlockContainer;
-import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -20,6 +19,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.PushReaction;
@@ -30,24 +30,40 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 // The stand-in for a curved piece of track. A curve is not made of track blocks, so these sit
-// underneath it instead: invisible, as thin as a track, there to be walked on, to stop other
-// blocks being built through the rails, and to be broken - breaking one removes its curve.
+// underneath it instead: as thin as a track, there to be walked on, to stop other blocks being
+// built through the rails, and to be broken - breaking one removes its curve. They look like the
+// part of the curve that runs over them (see TrackCurveModel).
 //
-// One filler per curve is the anchor. Only the anchor has a block entity, and that block
-// entity is what draws the whole curve.
+// One filler per curve is the anchor. Only the anchor has a block entity, which has the shape of
+// the whole curve.
 //
-// The fillers remember what track the curve was laid with - its sleepers, and whether it is
-// powered track - which is what the curve is drawn as and what it gives back when broken. The
-// anchor of a curve of powered track also has whether the curve is live, for its lamps.
+// The anchor of a curve of powered track also has whether the curve is live, for its lamps.
+//
+// A curve can climb: then each filler is as high in its block as the track is there, in steps.
 //
 // Redstone reaches a curve of powered track through any of its fillers: see TrackPower.
 public class TrackFillerBlock extends Block implements EntityBlock, LiquidBlockContainer {
     public static final BooleanProperty ANCHOR = BooleanProperty.create("anchor");
-    public static final BooleanProperty ELECTRIFIED = BooleanProperty.create("electrified");
-    public static final EnumProperty<TrackMaterial> MATERIAL = EnumProperty.create("material", TrackMaterial.class);
     public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
     // (the same in all the blocks of a curve)
-    public static final BooleanProperty BALLAST = TrackBlock.BALLAST;
+    public static final EnumProperty<BallastKind> BALLAST = TrackBlock.BALLAST;
+    // how high the track lies over the bottom of the block, in eighths of a block
+    public static final int STEPS = 8;
+    public static final IntegerProperty HEIGHT = IntegerProperty.create("height", 0, STEPS - 1);
+
+    private static final VoxelShape[] SHAPES = atEachHeight(TrackBlock.SHAPE_BOX);
+
+    // a shape that is made for track on the ground, for each height
+    static VoxelShape[] atEachHeight(VoxelShape shape) {
+        VoxelShape[] shapes = new VoxelShape[STEPS];
+        for (int height = 0; height < STEPS; height++) shapes[height] = shape.move(0.0d, (double) height / STEPS, 0.0d);
+        return shapes;
+    }
+
+    // how high the track in this block lies, or 0 if that is no block of a curve
+    static int heightOf(BlockState state) {
+        return state.getBlock() instanceof TrackFillerBlock ? state.getValue(HEIGHT) : 0;
+    }
 
     public TrackFillerBlock() {
         super(BlockBehaviour.Properties.of()
@@ -57,18 +73,16 @@ public class TrackFillerBlock extends Block implements EntityBlock, LiquidBlockC
                 .pushReaction(PushReaction.BLOCK)
                 .noLootTable());
 
-        // (what a curve was before curves knew these things: oak, with no third rail)
         this.registerDefaultState(this.getStateDefinition().any()
                 .setValue(ANCHOR, false)
-                .setValue(ELECTRIFIED, false)
-                .setValue(MATERIAL, TrackMaterial.OAK)
                 .setValue(POWERED, false)
-                .setValue(BALLAST, false));
+                .setValue(BALLAST, BallastKind.NONE)
+                .setValue(HEIGHT, 0));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(ANCHOR, ELECTRIFIED, MATERIAL, POWERED, BALLAST);
+        builder.add(ANCHOR, POWERED, BALLAST, HEIGHT);
     }
 
     // (a liquid flows round it, as it does round track: see TrackBlock)
@@ -89,20 +103,15 @@ public class TrackFillerBlock extends Block implements EntityBlock, LiquidBlockC
     }
 
     @Override
-    public RenderShape getRenderShape(BlockState state) {
-        return RenderShape.INVISIBLE;
-    }
-
-    @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return TrackBlock.SHAPE_BOX;
+        return SHAPES[state.getValue(HEIGHT)];
     }
 
     // ballast makes it solid further out than its own block (see TrackBallast)
     @Override
     @SuppressWarnings("deprecation")
     public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return state.getValue(BALLAST) ? TrackBallast.solid(state) : super.getCollisionShape(state, level, pos, context);
+        return TrackBallast.isOn(state) ? TrackBallast.solid(state) : super.getCollisionShape(state, level, pos, context);
     }
 
     @Override
@@ -118,7 +127,8 @@ public class TrackFillerBlock extends Block implements EntityBlock, LiquidBlockC
 
     @Override
     public ItemStack getCloneItemStack(BlockState state, HitResult target, BlockGetter level, BlockPos pos, Player player) {
-        return new ItemStack(AshenRail.trackItem(state.getValue(MATERIAL), state.getValue(ELECTRIFIED)));
+        TrackCurveBlockEntity curve = level instanceof Level here ? TrackCurveBlockEntity.over(here, pos) : null;
+        return curve == null ? ItemStack.EMPTY : new ItemStack(AshenRail.trackItem(curve.getMaterial(), curve.isElectrified()));
     }
 
     @Override

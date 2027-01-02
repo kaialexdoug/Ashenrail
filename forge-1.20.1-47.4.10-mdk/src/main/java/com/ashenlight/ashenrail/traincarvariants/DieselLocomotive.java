@@ -271,15 +271,12 @@ public class DieselLocomotive extends TrainCar {
     }
 
     private void emitExhaust() {
-        double yawRad = Math.toRadians(this.getYRot());
-        double ahead = DieselLocomotiveParts.EXHAUST_OFFSET;
-
-        // (a spot this far ahead of the middle, turned the way the locomotive points)
+        Vec3 pipe = this.spotOn(new Vec3(0.0d, DieselLocomotiveParts.EXHAUST_HEIGHT, DieselLocomotiveParts.EXHAUST_OFFSET));
         this.level().addParticle(
                 AshenRail.DIESEL_EXHAUST.get(),
-                this.getX() - ahead * Math.sin(yawRad) + (this.random.nextDouble() - 0.5d) * 0.06d,
-                this.getY() + DieselLocomotiveParts.EXHAUST_HEIGHT,
-                this.getZ() + ahead * Math.cos(yawRad) + (this.random.nextDouble() - 0.5d) * 0.06d,
+                pipe.x + (this.random.nextDouble() - 0.5d) * 0.06d,
+                pipe.y,
+                pipe.z + (this.random.nextDouble() - 0.5d) * 0.06d,
                 (this.random.nextDouble() - 0.5d) * 0.03d,
                 EXHAUST_SPEED,
                 (this.random.nextDouble() - 0.5d) * 0.03d

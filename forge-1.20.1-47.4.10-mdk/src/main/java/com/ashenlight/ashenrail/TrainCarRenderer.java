@@ -93,6 +93,13 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
         body.y = rest.y + below * (1.0f - (float) Math.cos(angle));
     }
 
+    // Puts a bogie (0 the front one, 1 the rear one) the way it stands: turned and tilted against the
+    // body, as the track runs under it.
+    public static void poseBogie(ModelPart bogie, TrainCar car, int which, float partialTicks) {
+        bogie.yRot = car.getBogieTurn(which, partialTicks) * Mth.DEG_TO_RAD;
+        bogie.xRot = -car.getBogieTilt(which, partialTicks) * Mth.DEG_TO_RAD;
+    }
+
     // Turns a car's coupler toward the coupler it holds, and draws it out of the car as far
     // as it takes for the two to meet (see the couplers in TrainCar). The part's pivot is the
     // coupler's pin, and its boxes point away from the car: toward the nose (+z) for the
@@ -100,10 +107,12 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
     public static void poseCoupler(ModelPart coupler, TrainCar car, boolean front, float partialTicks) {
         float[] pose = car.getCouplerPose(front, partialTicks);
         PartPose rest = coupler.getInitialPose();
-        float out = pose[1] * 16.0f * (front ? 1.0f : -1.0f);
+        float out = pose[1] * 16.0f * (front ? 1.0f : -1.0f) * (float) Math.cos(pose[2]);
 
         coupler.yRot = rest.yRot + pose[0];
+        coupler.xRot = rest.xRot + pose[2] * (front ? 1.0f : -1.0f);
         coupler.x = rest.x + out * (float) Math.sin(pose[0]);
+        coupler.y = rest.y - pose[1] * 16.0f * (float) Math.sin(pose[2]);
         coupler.z = rest.z + out * (float) Math.cos(pose[0]);
     }
 
@@ -136,6 +145,10 @@ public class TrainCarRenderer extends EntityRenderer<TrainCar> {
         poseStack.translate(0.0D, yOffset, 0.0D);
         poseStack.mulPose(Axis.ZP.rotationDegrees(180.0f));
         poseStack.mulPose(Axis.YP.rotationDegrees(entityYaw));
+        // (on a slope: tilted about the place on the ground that it stands on)
+        poseStack.translate(0.0d, yOffset, 0.0d);
+        poseStack.mulPose(Axis.XP.rotationDegrees(-Mth.lerp(partialTicks, trainCar.xRotO, trainCar.getXRot())));
+        poseStack.translate(0.0d, -yOffset, 0.0d);
         this.tip(trainCar, partialTicks, poseStack, yOffset);
 
         EntityModel<TrainCar> model = this.getModel(trainCar);

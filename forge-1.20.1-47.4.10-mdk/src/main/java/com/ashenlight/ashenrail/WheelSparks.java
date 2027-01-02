@@ -81,16 +81,11 @@ public final class WheelSparks {
     private static void throwSpark(ClientLevel level, TrainCar car, double[] axles, double speed) {
         RandomSource random = level.random;
 
-        double yaw = Math.toRadians(car.getYRot());
-        Vec3 forward = new Vec3(-Math.sin(yaw), 0.0d, Math.cos(yaw));
-        Vec3 sideways = new Vec3(-forward.z, 0.0d, forward.x);
+        Vec3 forward = car.inWorld(new Vec3(0.0d, 0.0d, 1.0d)), sideways = car.inWorld(new Vec3(1.0d, 0.0d, 0.0d));
 
         double axle = axles[random.nextInt(axles.length)] + (random.nextDouble() - 0.5d) * 0.1d;
         double side = random.nextBoolean() ? 1.0d : -1.0d;
-        Vec3 at = car.position()
-                .add(forward.scale(axle))
-                .add(sideways.scale(side * WHEEL_SIDE))
-                .add(0.0d, RAIL_TOP + 0.02d, 0.0d);
+        Vec3 at = car.spotOn(new Vec3(side * WHEEL_SIDE, RAIL_TOP + 0.02d, axle));
 
         // It flies along with the car, but slower, so it is left behind; and a little out to
         // the side and upward. (A car's speed is negative while it is backing up.)

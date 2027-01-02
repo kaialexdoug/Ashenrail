@@ -25,16 +25,20 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
+import java.util.List;
+
 // The track item, for plain track and for powered track. Besides placing track blocks, it
 // joins tracks together, with track of its own kind:
 //   - right-click a track block: that track is selected. The item glints, and the track is
 //     outlined (see TrackSelectionOutline).
 //   - then place a track block somewhere, or right-click a second track block: the two are
-//     joined, with a line of plain track or with a curve (see TrackLinker)
+//     joined, with a line of plain track or with a curve - a slope, if one is higher than the
+//     other (see TrackLinker)
 //   - while a track is selected, a line of particles shows where that track would run
 //   - sneak + right-click, or right-click the selected track again: the selection is dropped
 //   - sneak + right-click with nothing selected places a track block as usual, even on a track
 //     (on top of a track, looking across it, it is laid across that track: a crossing)
+// Whatever is laid gets ballast under it at once, if that is in the player's other hand (see BallastItem).
 public class TrackItem extends BlockItem {
     private static final String LINK_START = "LinkStart";
     private static final String LINK_DIMENSION = "LinkDimension";
@@ -136,6 +140,7 @@ public class TrackItem extends BlockItem {
             TrackLinker.Result result = TrackLinker.link(level, player, start, pos, this);
             if (result.success()) clearSelection(stack);
             tell(player, result.message());
+            BallastItem.layFromOtherHand(level, player, result.laid());
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
@@ -151,9 +156,11 @@ public class TrackItem extends BlockItem {
         BlockPos start = selection(stack, level);
 
         InteractionResult result = super.place(context);
-        if (start == null || !result.consumesAction() || level.isClientSide || player == null) return result;
+        if (!result.consumesAction() || level.isClientSide || player == null) return result;
 
         BlockPos placed = context.getClickedPos();
+        BallastItem.layFromOtherHand(level, player, List.of(placed));
+        if (start == null) return result;
 
         // Forge holds a placed block's onPlace back until the item has finished being used, so
         // the track graph has not heard of the new track yet. Looking it up makes the graph
@@ -170,6 +177,7 @@ public class TrackItem extends BlockItem {
         boolean joined = linked.success() || linked.reason().equals("already");
         if (joined) clearSelection(stack);
         if (!linked.reason().equals("already")) tell(player, linked.message());
+        BallastItem.layFromOtherHand(level, player, linked.laid());
         return result;
     }
 

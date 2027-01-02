@@ -198,10 +198,10 @@ public class TrackPower {
         BlockState state = level.getBlockState(pos);
         if (state.getBlock() instanceof PoweredTrackBlock) {
             refreshLines(level, pos, state);
-        } else if (state.getBlock() instanceof TrackFillerBlock && state.getValue(TrackFillerBlock.ELECTRIFIED)) {
+        } else if (state.getBlock() instanceof TrackFillerBlock) {
             TrackGraph graph = TrackGraph.get(level);
             TrackCurve curve = (graph == null) ? null : graph.curveAt(pos);
-            if (curve != null) curveChanged(level, curve);
+            if (curve != null && curve.electrified) curveChanged(level, curve);
         }
     }
 

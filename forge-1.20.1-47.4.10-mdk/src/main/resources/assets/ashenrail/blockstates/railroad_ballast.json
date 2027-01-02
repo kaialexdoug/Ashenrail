@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "ashenrail:block/railroad_ballast"
+    }
+  }
+}

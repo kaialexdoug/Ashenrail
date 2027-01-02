@@ -78,6 +78,11 @@ public class TrainCar extends Entity {
     //   BOGIE_TURN: x = degrees the front bogie is turned against the body, y = the rear one
     private static final EntityDataAccessor<Vector3f> BODY_SHIFT = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.VECTOR3);
     private static final EntityDataAccessor<Vector3f> BOGIE_TURN = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.VECTOR3);
+    // The same where the track climbs. (Up and down the way the game has it: degrees downward.)
+    //   BODY_RISE: x = blocks the body is above the track, y = degrees its nose points further down
+    //   BOGIE_TILT: x = degrees the front bogie points further down than the body, y = the rear one
+    private static final EntityDataAccessor<Vector3f> BODY_RISE = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.VECTOR3);
+    private static final EntityDataAccessor<Vector3f> BOGIE_TILT = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.VECTOR3);
 
     // Which seat each rider is in: four bits per rider, in the order of getPassengers(), each
     // holding the seat's number plus one. Zero means a client has not been told yet - it
@@ -131,6 +136,8 @@ public class TrainCar extends Entity {
         this.entityData.define(FACING_NODE_B, true);
         this.entityData.define(BODY_SHIFT, new Vector3f());
         this.entityData.define(BOGIE_TURN, new Vector3f());
+        this.entityData.define(BODY_RISE, new Vector3f());
+        this.entityData.define(BOGIE_TILT, new Vector3f());
         this.entityData.define(SEATS, 0);
         this.entityData.define(WHEEL_ROTATION, 0.0f);
         this.entityData.define(IS_REVERSED, false);
@@ -1040,15 +1047,10 @@ public class TrainCar extends Entity {
                 passenger.yRotO = facing;
             }
 
-            double yawRad = Math.toRadians(this.getYRot());
-            double rotatedX = offset.x * Math.cos(yawRad) - offset.z * Math.sin(yawRad);
-            double rotatedZ = offset.x * Math.sin(yawRad) + offset.z * Math.cos(yawRad);
-
-            double x = this.getX() + rotatedX;
-            double y = this.getY() + offset.y;
-            double z = this.getZ() + rotatedZ;
-
-            moveFunction.accept(passenger, x, y, z);
+            // (a rider sits upright on a slope as well: it is their eyes that stay where they are in the car)
+            double eyes = passenger.getEyeHeight();
+            Vec3 place = this.spotOn(offset.add(0.0d, eyes, 0.0d));
+            moveFunction.accept(passenger, place.x, place.y - eyes, place.z);
 
             // turn the rider with the car, the way a boat does, so going round a curve does
             // not leave them looking out of the side window
@@ -1069,6 +1071,41 @@ public class TrainCar extends Entity {
                 passenger.setYHeadRot(passenger.getYHeadRot() + this.yawChange);
             }
         }
+    }
+
+    // ---- places on the car ------------------------------------------------------------------
+    //
+    // Measured from its position, which is on the ground under the middle of it, in its own terms:
+    // across it (to the right of someone who faces its tail), up, and toward its nose. In the world
+    // the car is turned, and tilted where the track climbs.
+
+    // something in the car's own terms, as it is in the world
+    public Vec3 inWorld(Vec3 own) {
+        double yaw = Math.toRadians(this.getYRot()), pitch = Math.toRadians(-this.getXRot());
+        double flat = own.z * Math.cos(pitch) - own.y * Math.sin(pitch);
+        return new Vec3(own.x * Math.cos(yaw) - flat * Math.sin(yaw),
+                own.y * Math.cos(pitch) + own.z * Math.sin(pitch),
+                own.x * Math.sin(yaw) + flat * Math.cos(yaw));
+    }
+
+    // and the other way round
+    public Vec3 inOwnTerms(Vec3 world) {
+        double yaw = Math.toRadians(this.getYRot()), pitch = Math.toRadians(-this.getXRot());
+        double flat = -world.x * Math.sin(yaw) + world.z * Math.cos(yaw);
+        return new Vec3(world.x * Math.cos(yaw) + world.z * Math.sin(yaw),
+                world.y * Math.cos(pitch) - flat * Math.sin(pitch),
+                world.y * Math.sin(pitch) + flat * Math.cos(pitch));
+    }
+
+    // where a place on the car is in the world
+    public Vec3 spotOn(Vec3 own) {
+        return this.position().add(this.inWorld(own));
+    }
+
+    // how much higher the car stands this far from its middle toward its nose, in blocks along the ground
+    public double getRiseAt(double along) {
+        double half = this.getCarLength() / 2.0d;
+        return Mth.clamp(along, -half, half) * Math.tan(Math.toRadians(-this.getXRot()));
     }
 
     // how far the car turned during its last tick, in degrees
@@ -1149,10 +1186,12 @@ public class TrainCar extends Entity {
 
         double yOffset = this.tipped == 0.0f ? 0.5d : WHEELS;
         double height = this.tipped == 0.0f ? 2.0d : this.getHeightNow() - yOffset;
+        // (on a slope one end of it is higher than the other)
+        double rise = Math.abs(this.getRiseAt(this.getCarLength() / 2.0d));
 
         return new AABB(
-                x - halfX, y + yOffset, z - halfZ,
-                x + halfX, y + yOffset + height, z + halfZ
+                x - halfX, y + yOffset - rise, z - halfZ,
+                x + halfX, y + yOffset + height + rise, z + halfZ
         );
     }
 
@@ -1658,10 +1697,15 @@ public class TrainCar extends Entity {
         CompoundTag where = this.entityData.get(LOOSE);
         float yaw = this.getYRot();
         this.setYRot(yaw + Mth.wrapDegrees(where.getFloat("Yaw") - yaw));
+        // (it comes down flat, if the track was a slope: who sees that, sees it do so)
+        this.setXRot(this.level().isClientSide && this.tickCount > 0 ? Mth.approach(this.getXRot(), 0.0f, COMES_DOWN) : 0.0f);
         this.tipped = where.getFloat("Tipped");
         this.setPos(where.getDouble("X"), where.getDouble("Y"), where.getDouble("Z"));
         this.setBoundingBox(this.makeBoundingBox(this.getX(), this.getY(), this.getZ()));
     }
+
+    // in degrees per tick
+    private static final float COMES_DOWN = 1.5f;
 
     // ---- on its side ----
     //
@@ -1789,12 +1833,17 @@ public class TrainCar extends Entity {
 
     public static final double COUPLER_LENGTH = 0.25d;
 
-    // the most a coupler turns to the side (radians), and the most it moves in and out (blocks)
+    // how high that pin is (see model_tools/coupler.txt)
+    private static final double COUPLER_HEIGHT = 9.0d / 16.0d;
+
+    // the most a coupler turns to the side, and up or down (radians), and the most it moves in and
+    // out (blocks)
     private static final float COUPLER_MOST_TURN = 0.7f;
+    private static final float COUPLER_MOST_TILT = 0.3f;
     private static final float COUPLER_MOST_IN = 1.0f / 16.0f;
     private static final float COUPLER_MOST_OUT = 2.0f / 16.0f;
 
-    private static final float[] COUPLER_AT_REST = {0.0f, 0.0f};
+    private static final float[] COUPLER_AT_REST = {0.0f, 0.0f, 0.0f};
 
     // client: the car coupled at this car's nose (or tail), if it is in sight
     public TrainCar getCoupledCar(boolean front) {
@@ -1813,16 +1862,19 @@ public class TrainCar extends Entity {
     // where the pin of one of this car's couplers is, part of the way through a tick
     private Vec3 couplerPin(boolean front, float partialTicks) {
         float yaw = Mth.lerp(partialTicks, this.yRotO, this.getYRot());
+        double pitch = Math.toRadians(-Mth.lerp(partialTicks, this.xRotO, this.getXRot()));
         double out = (this.getCouplerReach() - COUPLER_LENGTH) * (front ? 1.0d : -1.0d);
+        double flat = out * Math.cos(pitch) - COUPLER_HEIGHT * Math.sin(pitch);
         Vec3 forward = forwardFromYaw(yaw);
         return new Vec3(
-                Mth.lerp(partialTicks, this.xo, this.getX()) + forward.x * out,
-                0.0d,
-                Mth.lerp(partialTicks, this.zo, this.getZ()) + forward.z * out);
+                Mth.lerp(partialTicks, this.xo, this.getX()) + forward.x * flat,
+                Mth.lerp(partialTicks, this.yo, this.getY()) + COUPLER_HEIGHT * Math.cos(pitch) + out * Math.sin(pitch),
+                Mth.lerp(partialTicks, this.zo, this.getZ()) + forward.z * flat);
     }
 
     // How the coupler at this car's nose (or tail) is drawn: {how far it is turned to the
-    // side, as a change of yaw in radians; how far it is drawn out of the car, in blocks}.
+    // side, as a change of yaw in radians; how far it is drawn out of the car, in blocks; how far
+    // it points up from the car, in radians}.
     public float[] getCouplerPose(boolean front, float partialTicks) {
         TrainCar other = this.getCoupledCar(front);
         if (other == null) return COUPLER_AT_REST;
@@ -1832,16 +1884,19 @@ public class TrainCar extends Entity {
         if (!otherFront && other.getCoupledCar(false) != this) return COUPLER_AT_REST;
 
         Vec3 between = other.couplerPin(otherFront, partialTicks).subtract(this.couplerPin(front, partialTicks));
-        double length = between.horizontalDistance();
+        double length = between.length();
         if (length < 1.0e-4d) return COUPLER_AT_REST;
 
         float yaw = Mth.lerp(partialTicks, this.yRotO, this.getYRot()) + (front ? 0.0f : 180.0f);
         float turn = Mth.wrapDegrees(yawOf(between) - yaw) * Mth.DEG_TO_RAD;
         float out = (float) (length / 2.0d - COUPLER_LENGTH);
+        float down = Mth.lerp(partialTicks, this.xRotO, this.getXRot()) * (front ? 1.0f : -1.0f);
+        float up = (down - pitchOf(between)) * Mth.DEG_TO_RAD;
 
         return new float[]{
                 Mth.clamp(turn, -COUPLER_MOST_TURN, COUPLER_MOST_TURN),
-                Mth.clamp(out, -COUPLER_MOST_IN, COUPLER_MOST_OUT)};
+                Mth.clamp(out, -COUPLER_MOST_IN, COUPLER_MOST_OUT),
+                Mth.clamp(up, -COUPLER_MOST_TILT, COUPLER_MOST_TILT)};
     }
 
     // the clank of two couplers closing on each other: an anvil's, played as low as it goes
@@ -2401,13 +2456,11 @@ public class TrainCar extends Entity {
         this.prevDistanceAlongEdge = this.distanceAlongEdge;
         this.facingNodeB = facingNodeB;
 
-        this.setXRot(0.0f);
-        this.xRotO = 0.0f;
-
         this.currentEdge.addTrainCar(this);
         measureBogies();
         setPositionFromEdge();
         this.yRotO = this.getYRot();
+        this.xRotO = this.getXRot();
 
         publishEdgeToClients();
     }
@@ -2496,9 +2549,8 @@ public class TrainCar extends Entity {
         this.distanceAlongEdge = this.entityData.get(DISTANCE_ALONG_EDGE);
         this.prevDistanceAlongEdge = this.distanceAlongEdge;
         this.facingNodeB = this.entityData.get(FACING_NODE_B);
-        Vector3f turn = this.entityData.get(BOGIE_TURN);
-        this.bogieTurn[0] = this.prevBogieTurn[0] = turn.x();
-        this.bogieTurn[1] = this.prevBogieTurn[1] = turn.y();
+        this.readBogies();
+        this.prevBogies = this.bogies;
         setPositionFromEdge();
         this.setOldPosAndRot();
     }
@@ -2523,9 +2575,8 @@ public class TrainCar extends Entity {
 
         // (and one that has left the track is where it is from the first frame on)
         if (this.tickCount == 0 && this.isLoose()) {
-            Vector3f turn = this.entityData.get(BOGIE_TURN);
-            this.bogieTurn[0] = this.prevBogieTurn[0] = turn.x();
-            this.bogieTurn[1] = this.prevBogieTurn[1] = turn.y();
+            this.readBogies();
+            this.prevBogies = this.bogies;
             this.placeLoose();
             this.prevTipped = this.tipped;
             this.setOldPosAndRot();
@@ -2561,11 +2612,23 @@ public class TrainCar extends Entity {
     // themselves point along the track under them, so they turn against the body.
     //
     // The server works all of this out, because only it knows what the track does beyond the
-    // edge the car is on, and hands the result to clients as BODY_SHIFT and BOGIE_TURN.
+    // edge the car is on, and hands the result to clients as BODY_SHIFT and BOGIE_TURN. On a slope
+    // it is the same: the body tilts as the line between the pins does (BODY_RISE), and each bogie
+    // as the track does under it (BOGIE_TILT).
 
     // the yaw of something pointing along `direction`
     private static float yawOf(Vec3 direction) {
         return (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
+    }
+
+    // and how far down it points, in degrees
+    private static float pitchOf(Vec3 direction) {
+        return (float) -Math.toDegrees(Math.atan2(direction.y, direction.horizontalDistance()));
+    }
+
+    // the same direction along the ground, one block long
+    private static Vec3 level(Vec3 direction) {
+        return new Vec3(direction.x, 0.0d, direction.z).normalize();
     }
 
     // Where the track is `offset` blocks from the middle of the car (positive = toward the
@@ -2596,7 +2659,7 @@ public class TrainCar extends Entity {
         TrackGraph graph = TrackGraph.get(this.level());
         Vec3 centre = this.currentEdge.positionAt(this.distanceAlongEdge);
         Vec3 forward = this.currentEdge.tangentAt(this.distanceAlongEdge).scale(this.facingNodeB ? 1.0d : -1.0d);
-        Vec3 left = new Vec3(forward.z, 0.0d, -forward.x);
+        Vec3 ahead = level(forward), left = new Vec3(ahead.z, 0.0d, -ahead.x);
 
         Vec3[] front = trackAt(graph, frontOffset);
         Vec3[] rear = trackAt(graph, -rearOffset);
@@ -2604,26 +2667,41 @@ public class TrainCar extends Entity {
         // the middle of the car is on the line between the two pins, rearOffset from the rear one
         Vec3 middle = rear[0].add(front[0].subtract(rear[0]).scale(rearOffset / (frontOffset + rearOffset)));
         Vec3 shift = middle.subtract(centre);
-        float bodyYaw = yawOf(front[0].subtract(rear[0]));
+        float bodyYaw = yawOf(front[0].subtract(rear[0])), bodyPitch = pitchOf(front[0].subtract(rear[0]));
 
         this.entityData.set(BODY_SHIFT, new Vector3f(
                 rounded(shift.dot(left), 4096.0d),
-                rounded(shift.dot(forward), 4096.0d),
+                rounded(shift.dot(ahead), 4096.0d),
                 rounded(Mth.wrapDegrees(bodyYaw - yawOf(forward)), 64.0d)));
         // (the bogies of a derailed car are off the track, and stand askew)
         this.entityData.set(BOGIE_TURN, this.isDerailed() ? this.askewBogies() : new Vector3f(
                 rounded(Mth.wrapDegrees(yawOf(front[1]) - bodyYaw), 64.0d),
                 rounded(Mth.wrapDegrees(yawOf(rear[1]) - bodyYaw), 64.0d),
                 0.0f));
+        this.entityData.set(BODY_RISE, new Vector3f(rounded(shift.y, 4096.0d), rounded(bodyPitch - pitchOf(forward), 64.0d), 0.0f));
+        this.entityData.set(BOGIE_TILT, this.isDerailed() ? new Vector3f() : new Vector3f(
+                rounded(pitchOf(front[1]) - bodyPitch, 64.0d), rounded(pitchOf(rear[1]) - bodyPitch, 64.0d), 0.0f));
     }
 
-    // client: the bogies' turn last tick and this tick, for the renderer to blend between
-    private final float[] bogieTurn = new float[2];
-    private final float[] prevBogieTurn = new float[2];
+    // client: how the bogies stood last tick and stand this tick, for the renderer to blend between:
+    // the turn of the front one and of the rear one, and then the tilt of each
+    private float[] bogies = new float[4];
+    private float[] prevBogies = new float[4];
+
+    private void readBogies() {
+        Vector3f turn = this.entityData.get(BOGIE_TURN), tilt = this.entityData.get(BOGIE_TILT);
+        this.prevBogies = this.bogies;
+        this.bogies = new float[] {turn.x(), turn.y(), tilt.x(), tilt.y()};
+    }
 
     // how far a bogie is turned against the body, in degrees (0 = the front bogie, 1 = the rear)
     public float getBogieTurn(int bogie, float partialTicks) {
-        return Mth.lerp(partialTicks, this.prevBogieTurn[bogie], this.bogieTurn[bogie]);
+        return Mth.lerp(partialTicks, this.prevBogies[bogie], this.bogies[bogie]);
+    }
+
+    // and how far down it points against it
+    public float getBogieTilt(int bogie, float partialTicks) {
+        return Mth.lerp(partialTicks, this.prevBogies[bogie + 2], this.bogies[bogie + 2]);
     }
 
     public void setPositionFromEdge(double distance) {
@@ -2631,14 +2709,17 @@ public class TrainCar extends Entity {
 
         Vec3 targetPos = this.currentEdge.positionAt(distance);
         Vec3 forward = this.currentEdge.tangentAt(distance).scale(this.facingNodeB ? 1.0d : -1.0d);
-        float yaw = yawOf(forward);
+        float yaw = yawOf(forward), pitch = pitchOf(forward);
 
         // a car on bogies sits where its two pins put it, not on the track under its middle
         if (this.getBogieOffset() > 0.0d) {
-            Vector3f shift = this.entityData.get(BODY_SHIFT);
-            targetPos = targetPos.add(forward.z * shift.x() + forward.x * shift.y(), 0.0d, -forward.x * shift.x() + forward.z * shift.y());
+            Vector3f shift = this.entityData.get(BODY_SHIFT), rise = this.entityData.get(BODY_RISE);
+            Vec3 ahead = level(forward);
+            targetPos = targetPos.add(ahead.z * shift.x() + ahead.x * shift.y(), rise.x(), -ahead.x * shift.x() + ahead.z * shift.y());
             yaw += shift.z();
+            pitch += rise.y();
         }
+        this.setXRot(pitch);
 
         // Point the car that way. The yaw is always moved the short way round from
         // where it was, and allowed to run past 360, so the renderer (which blends plainly
@@ -3103,11 +3184,7 @@ public class TrainCar extends Entity {
             this.wheelRotation = this.entityData.get(WHEEL_ROTATION);
             this.speed = this.entityData.get(SPEED);
 
-            Vector3f turn = this.entityData.get(BOGIE_TURN);
-            this.prevBogieTurn[0] = this.bogieTurn[0];
-            this.prevBogieTurn[1] = this.bogieTurn[1];
-            this.bogieTurn[0] = turn.x();
-            this.bogieTurn[1] = turn.y();
+            this.readBogies();
 
             this.prevTipped = this.tipped;
             if (this.isLoose()) {
@@ -3126,8 +3203,8 @@ public class TrainCar extends Entity {
         this.turnedAround = wasOnEdge && Math.abs(this.yawChange) > 90.0f;
         if (this.turnedAround) {
             this.yRotO = this.getYRot();
-            this.prevBogieTurn[0] = this.bogieTurn[0];
-            this.prevBogieTurn[1] = this.bogieTurn[1];
+            this.xRotO = this.getXRot();
+            this.prevBogies = this.bogies;
         }
 
         if (this.level().isClientSide) updateLean();

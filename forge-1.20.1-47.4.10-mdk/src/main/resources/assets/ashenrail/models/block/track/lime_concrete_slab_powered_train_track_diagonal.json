@@ -1,0 +1,6 @@
+{
+  "parent": "ashenrail:block/track/stone_slab_powered_train_track_diagonal",
+  "textures": {
+    "sleeper": "minecraft:block/lime_concrete"
+  }
+}

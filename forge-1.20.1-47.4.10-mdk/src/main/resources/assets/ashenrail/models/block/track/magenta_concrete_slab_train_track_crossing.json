@@ -1,0 +1,6 @@
+{
+  "parent": "ashenrail:block/track/stone_slab_train_track_crossing",
+  "textures": {
+    "sleeper": "minecraft:block/magenta_concrete"
+  }
+}

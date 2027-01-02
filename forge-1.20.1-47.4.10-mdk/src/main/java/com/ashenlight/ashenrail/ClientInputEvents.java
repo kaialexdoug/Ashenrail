@@ -6,6 +6,7 @@ import com.ashenlight.ashenrail.xaero.XaeroMaps;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -48,6 +49,11 @@ public class ClientInputEvents {
     }
 
     // the tracks, trains and assemblers on the maps are a world's: they go when the player leaves it
+    @SubscribeEvent
+    public static void onWorldGone(LevelEvent.Unload event) {
+        if (event.getLevel().isClientSide()) TrackCurveBlockEntity.forgetStretches();
+    }
+
     @SubscribeEvent
     public static void onLeavingWorld(ClientPlayerNetworkEvent.LoggingOut event) {
         TrackMapLines.clear();

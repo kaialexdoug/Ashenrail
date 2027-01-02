@@ -1,0 +1,6 @@
+{
+  "parent": "ashenrail:item/stone_slab_track",
+  "textures": {
+    "sleeper": "minecraft:block/brown_concrete"
+  }
+}

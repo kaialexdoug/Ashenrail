@@ -72,7 +72,8 @@ public class AshenRail
     // blocks
     // Train track, and powered train track - train track with a third rail, which redstone
     // switches on and electric locomotives run from. There is one of each for every material
-    // its sleepers can be made of (see TrackMaterial for what they are called in the files).
+    // its sleepers can be made of, and for every slab it can be bolted to instead (see TrackMaterial
+    // for what they are called in the files).
     public static final Map<TrackMaterial, RegistryObject<Block>> TRAIN_TRACKS = tracksOfEveryMaterial(false);
     public static final Map<TrackMaterial, RegistryObject<Block>> POWERED_TRAIN_TRACKS = tracksOfEveryMaterial(true);
     // the invisible blocks that sit under a curved piece of track. it has no item: curves are
@@ -83,8 +84,13 @@ public class AshenRail
     // Oil shale: a dark rock in thin layers, as hard as deepslate. It can be laid on its side, as a log can.
     public static final RegistryObject<Block> OIL_SHALE = BLOCKS.register("oil_shale", () -> new RotatedPillarBlock(BlockBehaviour.Properties.of()
             .mapColor(MapColor.COLOR_GRAY).requiresCorrectToolForDrops().strength(3.0f, 6.0f).sound(SoundType.TUFF)));
-    // the crate of stones for under the tracks (see BallastCrateItem)
-    public static final RegistryObject<Block> TRACK_BALLAST_CRATE = BLOCKS.register("track_ballast_crate", BallastCrateBlock::new);
+    // Broken stone for under the tracks, in two colors (see BallastItem).
+    public static final RegistryObject<Block> RAILROAD_BALLAST = BLOCKS.register("railroad_ballast", () -> ballastBlock(MapColor.STONE));
+    public static final RegistryObject<Block> DEEPSLATE_RAILROAD_BALLAST = BLOCKS.register("deepslate_railroad_ballast", () -> ballastBlock(MapColor.DEEPSLATE));
+
+    private static Block ballastBlock(MapColor color) {
+        return new Block(BlockBehaviour.Properties.of().mapColor(color).strength(0.8f).sound(SoundType.GRAVEL));
+    }
 
     // liquids
     // Oil, which the diesel locomotive runs on: a source of it, and what flows from one. It spreads
@@ -146,8 +152,10 @@ public class AshenRail
     public static final RegistryObject<Item> OIL_BUCKET = ITEMS.register("oil_bucket",
             () -> new BucketItem(OIL, new Item.Properties().craftRemainder(Items.BUCKET).stacksTo(1)));
     public static final RegistryObject<Item> OIL_SHALE_ITEM = ITEMS.register("oil_shale", () -> new BlockItem(OIL_SHALE.get(), new Item.Properties()));
-    public static final RegistryObject<Item> TRACK_BALLAST_CRATE_ITEM = ITEMS.register("track_ballast_crate",
-            () -> new BallastCrateItem(TRACK_BALLAST_CRATE.get(), new Item.Properties()));
+    public static final RegistryObject<Item> RAILROAD_BALLAST_ITEM = ITEMS.register("railroad_ballast",
+            () -> new BallastItem(RAILROAD_BALLAST.get(), BallastKind.STONE, new Item.Properties()));
+    public static final RegistryObject<Item> DEEPSLATE_RAILROAD_BALLAST_ITEM = ITEMS.register("deepslate_railroad_ballast",
+            () -> new BallastItem(DEEPSLATE_RAILROAD_BALLAST.get(), BallastKind.DEEPSLATE, new Item.Properties()));
     public static final Map<TrackMaterial, RegistryObject<Item>> TRAIN_TRACK_ITEMS = itemsOf(TRAIN_TRACKS, false);
     public static final Map<TrackMaterial, RegistryObject<Item>> POWERED_TRAIN_TRACK_ITEMS = itemsOf(POWERED_TRAIN_TRACKS, true);
 
@@ -224,9 +232,16 @@ public class AshenRail
                 output.accept(STATION_MARKER.get());
                 output.accept(OIL_BUCKET.get());
                 output.accept(OIL_SHALE_ITEM.get());
-                output.accept(TRACK_BALLAST_CRATE_ITEM.get());
-                for (TrackMaterial material : TrackMaterial.values()) output.accept(TRAIN_TRACK_ITEMS.get(material).get());
-                for (TrackMaterial material : TrackMaterial.values()) output.accept(POWERED_TRAIN_TRACK_ITEMS.get(material).get());
+                output.accept(RAILROAD_BALLAST_ITEM.get());
+                output.accept(DEEPSLATE_RAILROAD_BALLAST_ITEM.get());
+                // (those with sleepers first, and then the slab tracks)
+                for (boolean slab : new boolean[] {false, true}) {
+                    for (boolean powered : new boolean[] {false, true}) {
+                        for (TrackMaterial material : TrackMaterial.values()) {
+                            if (material.isSlab() == slab) output.accept(trackItem(material, powered));
+                        }
+                    }
+                }
             }).build());
 
     // registers the item of a car once for each dye colour

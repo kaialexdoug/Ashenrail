@@ -1,0 +1,6 @@
+{
+  "parent": "ashenrail:item/stone_powered_slab_track",
+  "textures": {
+    "sleeper": "minecraft:block/diorite"
+  }
+}

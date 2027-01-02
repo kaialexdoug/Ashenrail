@@ -1,5 +1,5 @@
 // Builds the train tracks: the models, names and drops of every kind of track, and the
-// textures of the powered track's third rail.
+// textures of the powered track's third rail, of the bolts of slab track and of the ballast.
 //
 //     node model_tools/TrackModelBuilder.js          (run from the AshenRail folder)
 //
@@ -14,6 +14,9 @@
 //       a third rail, which the electric locomotives take their power from: a copper bar with
 //       a strip of gold along its top, on a foot, wider than the running rails and as high
 //       small lamps on the third rail, dark red on dead track and glowing red on live track
+//   - Slab track has no sleepers: its rails are bolted to a slab of stone or concrete that runs
+//     on under them (see "slab track"). There is one of each of the stones, and one of each
+//     color of concrete. They are materials like the others.
 //   - Tracks can cross: two in one block, or a diagonal track over the blocks beside it. Two
 //     faces at one height flicker, so each kind of track that can run over another is drawn a
 //     hair higher than the last (see "heights"). A block where two tracks cross is drawn as
@@ -83,24 +86,33 @@ const MATERIALS = [
     ["blackstone", "Blackstone", "blackstone"],
     ["basalt", "Basalt", "basalt_side"],
     ["end_stone", "End Stone", "end_stone"],
-].map(([id, name, texture]) => ({ id, name, texture: "minecraft:block/" + texture }));
+];
 
-const OAK = MATERIALS[0];
+// The slabs of slab track: each of the stones above, and concrete in every color.
+const COLORS = ["white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"];
+const inWords = id => id.split("_").map(word => word[0].toUpperCase() + word.slice(1)).join(" ");
+MATERIALS.push(...MATERIALS.slice(MATERIALS.findIndex(([id]) => id === "stone")).map(([id, name, texture]) => [id + "_slab", name, texture]));
+MATERIALS.push(...COLORS.map(color => [color + "_concrete_slab", inWords(color) + " Concrete", color + "_concrete"]));
+MATERIALS.forEach(([id, name, texture], i) => MATERIALS[i] = { id, name, texture: "minecraft:block/" + texture, slab: id.endsWith("_slab") });
+
+// The materials whose models are the whole thing: one with sleepers, one with a slab. Those of the
+// others are the same with another texture.
+const OAK = MATERIALS[0], SLAB = MATERIALS.find(material => material.slab);
+const drawnAs = material => material.slab ? SLAB : OAK;
 
 // What a track is called in the files, and in the game. (Oak was once the only track there
 // was, and keeps the names it had then: see TrackMaterial.java.)
 function trackId(material, powered) {
     if (material === OAK) return powered ? "powered_train_track" : "narrow_track";
-    return material.id + (powered ? "_powered_train_track" : "_train_track");
+    return material.id.replace(/_slab$/, "") + (powered ? "_powered" : "") + (material.slab ? "_slab_track" : "_train_track");
 }
 
 function trackName(material, powered) {
-    return material.name + (powered ? " Powered Train Track" : " Train Track");
+    return material.name + (powered ? " Powered" : "") + (material.slab ? " Slab Track" : " Train Track");
 }
 
 // The model a track is drawn with. `which` is "" for straight track and "_diagonal" for track
 // from corner to corner, and for powered track either of those with "_on" after it when live.
-// The oak models are the whole thing; the others are the oak ones with other sleepers.
 function modelName(material, powered, which) {
     const oak = (powered ? "powered_train_track" : "train_track") + which;
     return material === OAK ? oak : "track/" + material.id + "_" + oak;
@@ -140,7 +152,7 @@ const SEAM = 2.0;
 //         straight track that it crosses there)
 //     2   straight track laid across straight track, in its block
 //     3   diagonal track laid across diagonal track, in its block
-// Curves are above all of these: see TrackCurveRenderer.java, which has the same list.
+// Curves are above all of these: see TrackCurveModel.java, which has the same list.
 const HAIR = 0.016;
 const HEIGHT = { straight: 0, diagonal: 1, straightAcross: 2, diagonalAcross: 3 };
 
@@ -309,6 +321,89 @@ function atHeight(track, height, short) {
     return { textures: track.textures, elements };
 }
 
+// ---- slab track ------------------------------------------------------------------------------
+//
+// The rails of the drawing, bolted to a slab that is as wide as the sleepers and as high. Where the
+// sleepers would be each rail lies in a dark iron chair, with a clip and a bolt on both sides of it,
+// between two low shoulders of the slab. The slabs are a block long each, with a joint between them.
+
+const SLAB_TOP = 0.99, JOINT = { half: 0.25, height: 0.6 };
+const CHAIR = { from: -0.6, to: 3.6, height: 1.3, half: 1.75 };                   // (the foot of the rail is 0 to 3)
+const CLIPS = [[-0.45, 0.95], [2.05, 3.45]], CLIP = { height: 1.9, half: 0.65 };
+const BOLTS = [[-0.2, 0.4], [2.6, 3.2]], BOLT = { height: 2.3, half: 0.3 };
+const SHOULDERS = [[-1.9, -0.7], [3.7, 5.5]], SHOULDER = { height: 1.75, half: 2.1 };
+
+// the texture of the iron parts, 16 x 16: a quarter of it each
+const IRON = { chair: [0, 0], clip: [8, 0], bolt: [0, 8], joint: [8, 8] };
+const IRON_COLORS = {
+    chair: [0x2C2B2D, 0x262527, 0x333234, 0x2A292B],
+    clip: [0x7E4A33, 0x6E3E2A, 0x8C563C, 0x764530],
+    bolt: [0x5A4A44, 0x4E403B, 0x66554E],
+    joint: [0x3B3A38, 0x353432, 0x413F3D],
+};
+
+function slabIron() {
+    return image(16, (x, y) => {
+        const part = Object.keys(IRON).find(name => IRON[name][0] === (x & 8) && IRON[name][1] === (y & 8));
+        return pick(IRON_COLORS[part], x, y, 21);
+    });
+}
+
+function slabTrack(drawing, diagonal) {
+    const track = JSON.parse(fs.readFileSync(path.join(MODELS, drawing), "utf8"));
+    // (the long parts are the rails; the others are the sleepers, and the plates on them)
+    const elements = track.elements.filter(element => element.to[2] - element.from[2] > 8);
+    if (elements.length !== (diagonal ? 12 : 6)) throw new Error("these are not the rails of " + drawing);
+
+    const box = (x0, y0, z0, x1, y1, z1, faces) => {
+        const element = { from: [x0, y0, z0].map(round), to: [x1, y1, z1].map(round) };
+        if (diagonal) element.rotation = { angle: 45, axis: "y", origin: [8, 0, 8] };
+        element.faces = faces;
+        elements.push(element);
+    };
+    const iron = (part, w, h) => ({ uv: [...IRON[part], round(IRON[part][0] + w), round(IRON[part][1] + h)], texture: "#iron" });
+    // one of the iron parts: the whole of it shows, but not what it stands on
+    const ironBox = (part, x0, x1, y0, y1, z, half) => {
+        const side = iron(part, 2 * half, y1 - y0), end = iron(part, x1 - x0, y1 - y0);
+        box(x0, y0, z - half, x1, y1, z + half, { north: end, east: side, south: end, west: side, up: iron(part, x1 - x0, 2 * half) });
+    };
+
+    // The slab: the texture lies on it as it does on a block, and goes on past the block's sides. (On
+    // diagonal track it goes on from the one half to the other.)
+    const halves = diagonal ? [[-OVERHANG, 8, 8], [8, 16 + OVERHANG, -8]] : [[0, 16, 0]];
+    for (const [from, to, along] of halves) {
+        const z0 = from === 8 ? 8 : from + JOINT.half, z1 = to === 8 ? 8 : to - JOINT.half;
+        for (const [x0, x1, u] of [[-2, 0, 14], [0, 16, 0], [16, 18, 0]]) {
+            const face = (...uv) => ({ uv: uv.map(round), texture: "#sleeper" }), v0 = z0 + along, v1 = z1 + along;
+            const faces = { up: face(u, v0, u + x1 - x0, v1), down: face(u, v0, u + x1 - x0, v1) };
+            if (z0 !== 8) faces.north = face(u, 0, u + x1 - x0, 1);
+            if (z1 !== 8) faces.south = face(u, 0, u + x1 - x0, 1);
+            if (x0 < 0) faces.west = face(v0, 0, v1, 1);
+            if (x1 > 16) faces.east = face(v0, 0, v1, 1);
+            box(x0, 0, z0, x1, SLAB_TOP, z1, faces);
+        }
+        for (const [z, show] of [[from, from !== 8], [to - JOINT.half, to !== 8]]) {
+            const end = iron("joint", JOINT.half, JOINT.height);
+            if (show) box(-2, 0, z, 18, JOINT.height, z + JOINT.half, { up: iron("joint", 8, JOINT.half), east: end, west: end });
+        }
+    }
+
+    for (const z of diagonal ? LAMPS_DIAGONAL : LAMPS_STRAIGHT) {
+        for (const mirrored of [false, true]) {
+            const across = ([x0, x1]) => mirrored ? [16 - x1, 16 - x0] : [x0, x1];
+            ironBox("chair", ...across([CHAIR.from, CHAIR.to]), 0, CHAIR.height, z, CHAIR.half);
+            for (const clip of CLIPS) ironBox("clip", ...across(clip), CHAIR.height, CLIP.height, z, CLIP.half);
+            for (const bolt of BOLTS) ironBox("bolt", ...across(bolt), CLIP.height, BOLT.height, z, BOLT.half);
+            for (const shoulder of SHOULDERS) {
+                const [x0, x1] = across(shoulder), { height, half } = SHOULDER;
+                const side = { uv: [4, 2, 4 + 2 * half, 3], texture: "#sleeper" }, end = { uv: [4, 2, round(4 + x1 - x0), 3], texture: "#sleeper" };
+                box(x0, 0.5, z - half, x1, height, z + half, { north: end, east: side, south: end, west: side, up: { uv: [4, 4, round(4 + x1 - x0), 4 + 2 * half], texture: "#sleeper" } });
+            }
+        }
+    }
+    return { textures: { ...track.textures, particle: "#sleeper", sleeper: SLAB.texture, iron: "ashenrail:block/slab_track_iron" }, elements };
+}
+
 // ---- the third rail --------------------------------------------------------------------------
 
 // where a patch of the third rail's texture is, in a model's units: `length` pixels of it
@@ -419,9 +514,8 @@ if (inTheGame !== here) {
     throw new Error("the materials here are not the ones in TrackMaterial.java\n  here:        " + here + "\n  in the game: " + inTheGame);
 }
 
-// the oak models: all of the track
-const straight = trackElements("narrow_track.json"), diagonal = trackElements("narrow_track_diagonal.json");
-const oakModels = {
+// the models that are the whole thing: the track with sleepers, and slab track
+const wholeModels = (straight, diagonal) => ({
     plain: {
         "": [straight, "narrow_track.json"],
         "_diagonal": [atHeight(diagonal, HEIGHT.diagonal), "narrow_track_diagonal.json"],
@@ -434,7 +528,11 @@ const oakModels = {
         "_diagonal": [atHeight(poweredTrack(diagonal, true, false), HEIGHT.diagonal), "narrow_track_diagonal.json"],
         "_diagonal_on": [atHeight(poweredTrack(diagonal, true, true), HEIGHT.diagonal), "narrow_track_diagonal.json"],
     },
-};
+});
+const WHOLE = new Map([
+    [OAK, wholeModels(trackElements("narrow_track.json"), trackElements("narrow_track_diagonal.json"))],
+    [SLAB, wholeModels(slabTrack("narrow_track.json", false), slabTrack("narrow_track_diagonal.json", true))],
+]);
 
 // the ways a track can run in its block: which drawing it is, and how far that is turned
 const WAYS = { z: ["", 0], x: ["", 90], nw_se: ["_diagonal", 0], ne_sw: ["_diagonal", 90] };
@@ -542,16 +640,30 @@ function leverModel(which) {
 // ---- the ballast -----------------------------------------------------------------------------
 //
 // Broken stone under the track. Its shape is made by the game's code (TrackBallastModel.java): the
-// models here only say which way the track over it runs. The texture is the ballast in the track ballast
-// crate (BallastCrateBuilder.java), 16 x 16 and seamless: a to d are the four shades of the first rock, from
-// its lit side to its shadow, e to h those of the second, and so on; a dot is a gap between the stones.
-const BALLAST_ROCK = [
-    [0xB0B2B3, 0x9B9EA0, 0x85888A, 0x6A6C6F],
-    [0x9DA1A5, 0x888C91, 0x73777C, 0x5A5E63],
-    [0xA29D96, 0x8D8882, 0x78736D, 0x5D5A55],
-    [0x85888B, 0x717477, 0x5F6265, 0x4B4E51],
+// models here only say which way the track over it runs. The blocks of ballast have the same textures, 16 x 16
+// and seamless: a to d are the four shades of the first rock, from its lit side to its shadow, e to h those of
+// the second, and so on; a dot is a gap between the stones.
+//
+// There are two kinds: what each is called in the blockstates (see BallastKind in the game's code) and in
+// the files, and its colors. Those of the dark one are the deepslate's.
+const BALLASTS = [
+    {
+        state: "true", texture: "track_ballast", gap: 0x3A3C3F, rock: [
+            [0xB0B2B3, 0x9B9EA0, 0x85888A, 0x6A6C6F],
+            [0x9DA1A5, 0x888C91, 0x73777C, 0x5A5E63],
+            [0xA29D96, 0x8D8882, 0x78736D, 0x5D5A55],
+            [0x85888B, 0x717477, 0x5F6265, 0x4B4E51],
+        ],
+    },
+    {
+        state: "deepslate", texture: "track_ballast_deepslate", gap: 0x1F1F26, rock: [
+            [0x7A7A7C, 0x646466, 0x515153, 0x3D3D43],
+            [0x6A6A72, 0x55555C, 0x46464D, 0x34343B],
+            [0x6E6C6B, 0x5A5958, 0x4A4A4B, 0x38383B],
+            [0x58585E, 0x4A4A4F, 0x3D3D43, 0x2F2F37],
+        ],
+    },
 ];
-const BALLAST_GAP = 0x3A3C3F;
 const BALLAST = [
     "ghbcdmneffabcee.",
     "aaeefno.ghbcdffg",
@@ -571,10 +683,10 @@ const BALLAST = [
     "fgabbcmpe.panope",
 ];
 
-function ballastTexture() {
+function ballastTexture({ rock, gap }) {
     return image(16, (x, y) => {
         const c = BALLAST[y].charCodeAt(x) - 97;
-        return c < 0 ? BALLAST_GAP : BALLAST_ROCK[c >> 2][c & 3];
+        return c < 0 ? gap : rock[c >> 2][c & 3];
     });
 }
 
@@ -621,39 +733,35 @@ function blockstate(material, powered) {
 
     // The ballast, where it has some: under each track in it.
     for (const way of Object.keys(WAYS)) {
-        for (const track of ["axis", "cross"]) parts.push({ when: { [track]: way, ballast: "true" }, apply: { model: "ashenrail:block/track_ballast_" + way } });
+        for (const track of ["axis", "cross"]) {
+            for (const { state, texture } of BALLASTS) parts.push({ when: { [track]: way, ballast: state }, apply: { model: "ashenrail:block/" + texture + "_" + way } });
+        }
     }
     return { multipart: parts };
 }
 
 for (const powered of [false, true]) {
-    const kinds = powered ? oakModels.powered : oakModels.plain;
     const model = (material, which) => "ashenrail:block/" + modelName(material, powered, which);
 
-    for (const [which, [oakModel, drawing]] of Object.entries(kinds)) {
-        save(MODELS, modelName(OAK, powered, which) + ".json", modelText(oakModel, drawing));
-    }
-
     for (const material of MATERIALS) {
-        const id = trackId(material, powered);
+        const id = trackId(material, powered), base = drawnAs(material);
 
-        // the models of the other materials: the oak one, with other sleepers
-        if (material !== OAK) {
-            for (const which of Object.keys(kinds)) {
-                save(MODELS, modelName(material, powered, which) + ".json", json({ parent: model(OAK, which), textures: { sleeper: material.texture } }));
-            }
+        // the models: the whole thing, or that of another material with this one's texture
+        for (const [which, [whole, drawing]] of Object.entries(WHOLE.get(base)[powered ? "powered" : "plain"])) {
+            save(MODELS, modelName(material, powered, which) + ".json", material === base ? modelText(whole, drawing)
+                : json({ parent: model(base, which), textures: { sleeper: material.texture } }));
         }
 
         save(BLOCKSTATES, id + ".json", json(blockstate(material, powered)));
 
         // The item: the oak one has how it is held and shown, and is the straight oak model
-        // (only its line saying which model that is, is written here); the others are it with
-        // other sleepers.
-        if (material === OAK) {
-            const item = fs.readFileSync(path.join(ITEM_MODELS, id + ".json"), "utf8");
-            save(ITEM_MODELS, id + ".json", item.replace(/"parent"\s*:\s*"[^"]*"/, "\"parent\": \"" + model(OAK, "") + "\""));
+        // (only its line saying which model that is, is written here), and so is the first slab
+        // track; the others are those with another texture.
+        if (material === base) {
+            const item = fs.readFileSync(path.join(ITEM_MODELS, trackId(OAK, powered) + ".json"), "utf8");
+            save(ITEM_MODELS, id + ".json", item.replace(/"parent"\s*:\s*"[^"]*"/, "\"parent\": \"" + model(base, "") + "\""));
         } else {
-            save(ITEM_MODELS, id + ".json", json({ parent: "ashenrail:item/" + trackId(OAK, powered), textures: { sleeper: material.texture } }));
+            save(ITEM_MODELS, id + ".json", json({ parent: "ashenrail:item/" + trackId(base, powered), textures: { sleeper: material.texture } }));
         }
 
         save(LOOT, id + ".json", json({
@@ -683,10 +791,14 @@ fs.writeFileSync(LANG, json(renamed));
 
 for (const which of Object.keys(LEVER_AT)) save(MODELS, "track_lever" + which + ".json", json(leverModel(which)));
 save(TEXTURES, "track_lever.png", png(16, leverTexture()));
-for (const way of Object.keys(WAYS)) {
-    save(MODELS, "track_ballast_" + way + ".json", json({ loader: "ashenrail:track_ballast", axis: way, textures: { ballast: "ashenrail:block/track_ballast", particle: "ashenrail:block/track_ballast" } }));
+for (const ballast of BALLASTS) {
+    const texture = "ashenrail:block/" + ballast.texture;
+    for (const way of Object.keys(WAYS)) {
+        save(MODELS, ballast.texture + "_" + way + ".json", json({ loader: "ashenrail:track_ballast", axis: way, textures: { ballast: texture, particle: texture } }));
+    }
+    save(TEXTURES, ballast.texture + ".png", png(16, ballastTexture(ballast)));
 }
-save(TEXTURES, "track_ballast.png", png(16, ballastTexture()));
+save(TEXTURES, "slab_track_iron.png", png(16, slabIron()));
 save(TEXTURES, "third_rail.png", png(SIZE, thirdRail()));
 save(TEXTURES, "third_rail_lamp.png", png(16, lamp(LAMP_OFF)));
 save(TEXTURES, "third_rail_lamp_lit.png", png(16, lamp(LAMP_ON)));

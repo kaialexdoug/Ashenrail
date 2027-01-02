@@ -16,7 +16,6 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
-import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
@@ -43,8 +42,8 @@ public class TrackBlock extends Block implements LiquidBlockContainer {
     // the switch lever beside it, if a junction begins at one of its ends. The track graph
     // keeps this up to date (see the levers in TrackGraph); nothing else needs to set it.
     public static final EnumProperty<TrackLever> LEVER = EnumProperty.create("lever", TrackLever.class);
-    // whether it lies on ballast (see TrackBallast)
-    public static final BooleanProperty BALLAST = BooleanProperty.create("ballast");
+    // the ballast it lies on, if it does (see TrackBallast)
+    public static final EnumProperty<BallastKind> BALLAST = EnumProperty.create("ballast", BallastKind.class);
 
     // what its sleepers are made of: there is a track for each material, alike in all else
     public final TrackMaterial material;
@@ -62,7 +61,7 @@ public class TrackBlock extends Block implements LiquidBlockContainer {
                 .setValue(SHAPE, TrackShape.Z)
                 .setValue(CROSS, TrackCross.NONE)
                 .setValue(LEVER, TrackLever.NONE)
-                .setValue(BALLAST, false));
+                .setValue(BALLAST, BallastKind.NONE));
     }
 
     @Override
@@ -169,7 +168,7 @@ public class TrackBlock extends Block implements LiquidBlockContainer {
     @Override
     @SuppressWarnings("deprecation")
     public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return state.getValue(BALLAST) ? TrackBallast.solid(state) : super.getCollisionShape(state, level, pos, context);
+        return TrackBallast.isOn(state) ? TrackBallast.solid(state) : super.getCollisionShape(state, level, pos, context);
     }
 
     @Override
@@ -178,15 +177,15 @@ public class TrackBlock extends Block implements LiquidBlockContainer {
         return TrackBallast.dig(state, level, pos, player, hand);
     }
 
-    // a crossing is two tracks, and gives two back
+    // a crossing is two tracks, and gives two back. And the ballast under a track comes with it.
     @Override
     public List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
-        List<ItemStack> drops = super.getDrops(state, params);
-        if (!isCrossing(state)) return drops;
-
-        List<ItemStack> both = new ArrayList<>(drops);
-        for (ItemStack stack : drops) both.add(stack.copy());
-        return both;
+        List<ItemStack> drops = new ArrayList<>(super.getDrops(state, params));
+        if (isCrossing(state)) {
+            for (ItemStack stack : List.copyOf(drops)) drops.add(stack.copy());
+        }
+        if (TrackBallast.isOn(state)) drops.add(state.getValue(BALLAST).stack(1));
+        return drops;
     }
 
     // ---- making the segments ---------------------------------------------------------------
