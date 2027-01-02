@@ -8,6 +8,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.level.ChunkEvent;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.event.TickEvent;
@@ -33,6 +34,17 @@ public class ServerEvents {
 
         // and so do the lines on the players' maps
         TrackMapSync.tick(level, graph);
+
+        // stations go with the track they are on
+        Stations.get(level).tick(level, graph);
+        TrainChunks.tick(level);
+    }
+
+    // (nobody gets anything back for what they break in creative mode: see Stations)
+    @SubscribeEvent
+    public static void onBlockBroken(BlockEvent.BreakEvent event) {
+        boolean track = event.getState().getBlock() instanceof TrackBlock || event.getState().getBlock() instanceof TrackFillerBlock;
+        if (track && event.getPlayer().isCreative() && event.getLevel() instanceof ServerLevel level) Stations.get(level).brokenFreely(level);
     }
 
     @SubscribeEvent
@@ -88,9 +100,11 @@ public class ServerEvents {
         event.setCanceled(true);
     }
 
-    // someone who joins is told where the tracks are, for their maps
+    // someone who joins is told where the tracks are, for their maps, and the stations
     @SubscribeEvent
     public static void onPlayerJoined(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) TrackMapSync.sendAll(player);
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        TrackMapSync.sendAll(player);
+        Stations.sendAll(player);
     }
 }

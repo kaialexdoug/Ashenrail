@@ -541,6 +541,19 @@ public class TrackGraph extends SavedData {
         }
     }
 
+    // The edge of the straight track that runs this way through the block at `pos`, and that of a curve, as
+    // the graph has them: null if there is none. (No block is looked at, so that part of the world need not
+    // be loaded.)
+    public TrackEdge straightEdge(BlockPos pos, TrackShape shape) {
+        TrackEdge edge = edgesBySpot.get(new Spot(pos, shape));
+        return edge == null || edge.removed ? null : edge;
+    }
+
+    public TrackEdge curveEdge(UUID id) {
+        TrackCurve curve = curves.get(id);
+        return curve == null ? null : curve.edge;
+    }
+
     // Every edge through the block at `pos`: the straight run of each track in it (two, where
     // tracks cross), and each curve that passes over it.
     public List<TrackEdge> edgesAt(Level level, BlockPos pos) {

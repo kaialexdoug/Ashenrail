@@ -110,7 +110,7 @@ public class ClientInputEvents {
             }
 
             // While the key for jumping is held, the train stops by itself on the plates of a train
-            // assembler ahead, if there are any (see ZoneStop).
+            // assembler or a station ahead, if there are any (see ZoneStop).
             boolean stop = driving && mc.options.keyJump.isDown();
             if (stop != stopSent) {
                 stopSent = stop;

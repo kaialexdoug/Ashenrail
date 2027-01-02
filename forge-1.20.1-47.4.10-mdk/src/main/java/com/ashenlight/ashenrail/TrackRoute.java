@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.ToDoubleFunction;
 
 // Which way one train goes where the track divides. Every train has one (a car on its own is
 // a train of one). Server only.
@@ -20,6 +21,9 @@ import java.util.UUID;
 // that follows - and each of a car's two bogies - goes the same way, whatever the driver does
 // next. It is the same if the train backs out again. A junction is forgotten once the whole
 // train is well clear of it; the next time, the steering decides again.
+//
+// A train that runs by its schedule has its way planned (see Autopilot), and goes by that
+// where a driver would steer.
 public final class TrackRoute {
     // a junction is remembered while any car of the train is within this many blocks of it
     // (more than the longest gap between the middles of two coupled cars)
@@ -29,7 +33,7 @@ public final class TrackRoute {
     // edge, which is made again whenever track is laid or broken along its run: a curve goes by
     // its id, and straight track by the way it leaves the junction (there is only one run of
     // track in each direction there).
-    private record Way(UUID curve, int stepX, int stepZ) {
+    record Way(UUID curve, int stepX, int stepZ) {
         // the edge that has its A end (or its B end) at the junction
         static Way of(TrackEdge edge, boolean endA) {
             if (edge.isCurve()) return new Way(edge.curveId, 0, 0);
@@ -62,8 +66,14 @@ public final class TrackRoute {
         }
     }
 
+    // a train that comes to the junction `node` on the piece of track `from`
+    record Turn(BlockPos node, Way from) {}
+
     // by junction (see TrackGraph.nodeKey)
     private final Map<BlockPos, Passage> passages = new HashMap<>();
+
+    // the way it is to take at the junctions ahead, if its way is planned
+    private Map<Turn, Way> planned = Map.of();
 
     // what the driver is steering: -1 left, 0 straight on, 1 right - as seen in the direction
     // the train is travelling, which is toward its front or toward its rear
@@ -76,6 +86,22 @@ public final class TrackRoute {
         this.towardFront = towardFront;
     }
 
+    void plan(Map<Turn, Way> ways) {
+        this.planned = ways;
+    }
+
+    // the way the train goes on over this junction from there, if it remembers that
+    Way known(BlockPos node, Way from) {
+        Passage known = this.passages.get(node);
+        if (known == null) return null;
+        return known.one().equals(from) ? known.other() : known.other().equals(from) ? known.one() : null;
+    }
+
+    // what it remembers of a junction that it is clear of
+    void forget(BlockPos node) {
+        this.passages.remove(node);
+    }
+
     public boolean headsTowardFront() {
         return this.towardFront;
     }
@@ -85,33 +111,44 @@ public final class TrackRoute {
     TrackGraph.Connection pick(BlockPos node, TrackEdge from, boolean fromEndA, Vec3 heading, List<TrackGraph.Connection> ways, boolean divides, boolean steered, boolean remember) {
         Way here = Way.of(from, fromEndA);
 
-        Passage known = this.passages.get(node);
-        if (known != null) {
-            Way wanted = known.one().equals(here) ? known.other() : known.other().equals(here) ? known.one() : null;
-            if (wanted != null) {
-                for (TrackGraph.Connection way : ways) {
-                    if (Way.of(way.edge(), way.entersAtA()).equals(wanted)) return way;
-                }
-            }
-        }
+        TrackGraph.Connection known = find(ways, this.known(node, here));
+        if (known != null) return known;
 
-        TrackGraph.Connection chosen = TrackGraph.choose(ways, heading, steered ? this.steer : 0);
+        TrackGraph.Connection chosen = steered ? find(ways, this.planned.get(new Turn(node, here))) : null;
+        if (chosen == null) chosen = TrackGraph.choose(ways, heading, steered ? this.steer : 0);
         if (remember && divides) {
             this.passages.put(node.immutable(), new Passage(here, Way.of(chosen.edge(), chosen.entersAtA())));
         }
         return chosen;
     }
 
+    private static TrackGraph.Connection find(List<TrackGraph.Connection> ways, Way wanted) {
+        if (wanted == null) return null;
+        for (TrackGraph.Connection way : ways) {
+            if (Way.of(way.edge(), way.entersAtA()).equals(wanted)) return way;
+        }
+        return null;
+    }
+
     // forgets the junctions that no car of the train is near any more
     public void forgetBehind(List<TrainCar> cars) {
+        this.forgetBeyond(cars, car -> KEEP);
+    }
+
+    // forgets all that no car stands on: a train that stands still can go another way over those
+    void forgetClear(List<TrainCar> cars) {
+        this.forgetBeyond(cars, car -> car.getCouplerReach() + 0.5d);
+    }
+
+    private void forgetBeyond(List<TrainCar> cars, ToDoubleFunction<TrainCar> reach) {
         if (this.passages.isEmpty()) return;
 
         this.passages.keySet().removeIf(node -> {
             // (a junction's key is its position, doubled)
             double x = node.getX() / 2.0d, z = node.getZ() / 2.0d;
             for (TrainCar car : cars) {
-                double dx = car.getX() - x, dz = car.getZ() - z;
-                if (dx * dx + dz * dz < KEEP * KEEP) return false;
+                double dx = car.getX() - x, dz = car.getZ() - z, near = reach.applyAsDouble(car);
+                if (dx * dx + dz * dz < near * near) return false;
             }
             return true;
         });

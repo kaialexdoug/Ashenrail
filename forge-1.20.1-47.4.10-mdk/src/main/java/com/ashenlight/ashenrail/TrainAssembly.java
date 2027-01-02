@@ -195,9 +195,15 @@ public class TrainAssembly {
             if (own > 0 && (limit == 0 || own < limit)) limit = own;
         }
 
+        for (TrainCar locomotive : locomotives) locomotive.setSpeedLimit(limit);
+
+        // a train that runs by its schedule drives itself
+        Autopilot pilot = Autopilot.driving(this.cars);
+        if (pilot != null) pilot.drive(this.cars, this.assemblySpeed);
+        else this.route.plan(Map.of());
+
         for (TrainCar locomotive : locomotives) {
-            locomotive.setSpeedLimit(limit);
-            if (!locomotive.zoneStop().drive()) locomotive.easeEffort();
+            if (pilot == null && !locomotive.zoneStop().drive()) locomotive.easeEffort();
             // A locomotive coupled in backwards pushes the train the other way. Each pulls until
             // the train goes as fast as it can go itself, and the fastest of them goes on alone.
             double facing = locomotive.getTrainFacing();
@@ -215,7 +221,8 @@ public class TrainAssembly {
             // locomotives pulling together pull no harder than one at full power
             power = Mth.clamp(power, -1.0d, 1.0d);
             this.assemblySpeed = TrainCar.nextSpeed(this.assemblySpeed, power, brake, topSpeed);
-            for (TrainCar locomotive : locomotives) {
+            if (pilot != null) this.assemblySpeed = pilot.settle(this.assemblySpeed);
+            else for (TrainCar locomotive : locomotives) {
                 double facing = locomotive.getTrainFacing();
                 this.assemblySpeed = locomotive.zoneStop().settle(this.assemblySpeed * facing) * facing;
             }

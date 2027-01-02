@@ -14,7 +14,7 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public class NetworkPacket {
-    private static final String PROTOCOL_VERSION = "10";
+    private static final String PROTOCOL_VERSION = "11";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(AshenRail.MODID, "main"),
@@ -59,6 +59,9 @@ public class NetworkPacket {
                         ServerPlayer player = context.get().getSender();
 
                         if (player != null && player.getVehicle() instanceof TrainCar trainCar) {
+                            // (on a train that runs by its schedule, only the driver can)
+                            if (trainCar.isDriver(player)) Autopilot.takeOver(trainCar, player);
+                            else if (Autopilot.driving(trainCar.getGroupCars()) != null) return;
                             trainCar.toggleReversed();
 
                             // the reverser is a heavy lever: it goes over with a low click,
@@ -84,6 +87,7 @@ public class NetworkPacket {
 
                         // only the driver of a locomotive has a lever to move
                         if (player != null && player.getVehicle() instanceof TrainCar trainCar && trainCar.isDriver(player)) {
+                            Autopilot.takeOver(trainCar, player);
                             trainCar.setLever(trainCar.getLever() + message.steps);
 
                             // A locomotive with no switch has nothing else to tell its driver why
@@ -154,6 +158,7 @@ public class NetworkPacket {
                                 // track), or off the track, where it has no power at all
                                 player.displayClientMessage(trainCar.getNoPowerMessage(), true);
                             } else {
+                                Autopilot.takeOver(trainCar, player);
                                 trainCar.switchPower(!trainCar.isPowered());
                             }
                         }
@@ -310,6 +315,68 @@ public class NetworkPacket {
                 (message, context) -> {
                     context.get().enqueueWork(() ->
                             DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> TrainAssemblerScreen.receive(message)));
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        // the stations of a dimension, for the players' games
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                StationsMessage.class,
+                StationsMessage::write,
+                StationsMessage::read,
+                (message, context) -> {
+                    context.get().enqueueWork(() ->
+                            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientStations.receive(message)));
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        // asks a player for the name of a new station
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                StationPrompt.class,
+                StationPrompt::write,
+                StationPrompt::read,
+                (message, context) -> {
+                    context.get().enqueueWork(() ->
+                            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientStations.prompt(message)));
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        // what a train's driver does with its schedule, and how the train is doing with it
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                ScheduleRequest.class,
+                ScheduleRequest::write,
+                ScheduleRequest::read,
+                (message, context) -> {
+                    context.get().enqueueWork(() -> message.handle(context.get().getSender()));
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                ScheduleMessage.class,
+                ScheduleMessage::write,
+                ScheduleMessage::read,
+                (message, context) -> {
+                    context.get().enqueueWork(() ->
+                            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ScheduleScreen.receive(message)));
+                    context.get().setPacketHandled(true);
+                }
+        );
+
+        // a station that a player has named, changed, or knocked off its track
+        CHANNEL.registerMessage(
+                nextPacketId(),
+                StationRequest.class,
+                StationRequest::write,
+                StationRequest::read,
+                (message, context) -> {
+                    context.get().enqueueWork(() -> message.handle(context.get().getSender()));
                     context.get().setPacketHandled(true);
                 }
         );

@@ -13,8 +13,10 @@ import net.minecraft.world.item.ItemStack;
 public class TrainMenu extends AbstractContainerMenu {
     // where the places are on the panel (its picture is made to fit: model_tools/SteamMenuTexture.java)
     private static final int INVENTORY_X = 8, INVENTORY_Y = 124, HOTBAR_Y = 182;
-    // in a locomotive they are this much further down: there is the slider for the speed limit above them
-    static final int LIMIT_ROW = 18;
+    // In a locomotive they are this much further down: there are the slider for the speed limit and the
+    // button for the schedule above them. (Its rows are closer together: the game's menus are to fit on a
+    // screen of 240 pixels' height.)
+    static final int LIMIT_ROW = 29;
     private static final int HOTBAR_START = 27, END = HOTBAR_START + 9;
 
     // (null on a client that has lost sight of the car in the meantime)

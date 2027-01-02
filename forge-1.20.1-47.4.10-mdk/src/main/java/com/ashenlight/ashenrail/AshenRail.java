@@ -131,6 +131,9 @@ public class AshenRail
     // the railroad pole, for uncoupling cars (see RailroadPoleItem)
     public static final RegistryObject<Item> RAILROAD_POLE = ITEMS.register("railroad_pole",
             () -> new RailroadPoleItem(new Item.Properties().stacksTo(1)));
+    // the flag that makes a place on a track a station (see StationMarkerItem)
+    public static final RegistryObject<Item> STATION_MARKER = ITEMS.register("station_marker",
+            () -> new StationMarkerItem(new Item.Properties()));
     public static final RegistryObject<Item> OIL_BUCKET = ITEMS.register("oil_bucket",
             () -> new BucketItem(OIL, new Item.Properties().craftRemainder(Items.BUCKET).stacksTo(1)));
     public static final Map<TrackMaterial, RegistryObject<Item>> TRAIN_TRACK_ITEMS = itemsOf(TRAIN_TRACKS, false);
@@ -198,6 +201,7 @@ public class AshenRail
             .displayItems((parameters, output) -> {
                 output.accept(TRAIN_ASSEMBLER_ITEM.get());
                 output.accept(RAILROAD_POLE.get());
+                output.accept(STATION_MARKER.get());
                 output.accept(OIL_BUCKET.get());
                 for (TrackMaterial material : TrackMaterial.values()) output.accept(TRAIN_TRACK_ITEMS.get(material).get());
                 for (TrackMaterial material : TrackMaterial.values()) output.accept(POWERED_TRAIN_TRACK_ITEMS.get(material).get());
@@ -278,5 +282,6 @@ public class AshenRail
     private void commonSetup(final FMLCommonSetupEvent event)
     {
         NetworkPacket.register();
+        event.enqueueWork(TrainChunks::register);
     }
 }

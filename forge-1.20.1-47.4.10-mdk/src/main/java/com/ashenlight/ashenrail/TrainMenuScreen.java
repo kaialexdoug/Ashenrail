@@ -15,10 +15,11 @@ import java.util.List;
 // (see MenuSwitch): the power switch, if it is a locomotive's; the lights of this car, if it has some;
 // and the lights of every car of the train at once. Under them are the two buttons that let go of the
 // cars in front and at the back (see DecoupleButton), and in a locomotive, across the panel, the slider
-// for the speed limit (see SpeedLimitSlider). The train's name is at the top, if it has one. On the
-// right is the diesel locomotive's tank, with as much oil in it as there is, and in a car that is not a
-// locomotive a picture of the car. The electric locomotive has nothing there, and its buttons reach
-// across the whole panel. The player's things are below.
+// for the speed limit (see SpeedLimitSlider) and the button for the train's schedule (see
+// ScheduleButton). The train's name is at the top, if it has one. On the right is the diesel
+// locomotive's tank, with as much oil in it as there is, and in a car that is not a locomotive a
+// picture of the car. The electric locomotive has nothing there, and its buttons reach across the
+// whole panel. The player's things are below.
 //
 // The picture of the panel is made by model_tools/SteamMenuTexture.java.
 public class TrainMenuScreen extends AbstractContainerScreen<TrainMenu> {
@@ -33,6 +34,8 @@ public class TrainMenuScreen extends AbstractContainerScreen<TrainMenu> {
     // the buttons, one under the other. (The panel is made for five of them; fewer stand in the middle.)
     private static final int BUTTON_X = 8, BUTTON_Y = 19, BUTTON_WIDTH = 96, FULL_WIDTH = 160, BUTTON_HEIGHT = 16, BUTTON_STEP = 18;
     private static final int MOST_BUTTONS = 5;
+    // a locomotive has two rows more, and they are closer together
+    private static final int CLOSE_STEP = 17;
 
     // the tank, or the box with the picture of the car in its place: where it is on the panel, and
     // where the backs of the two are on the picture, outside of the panel
@@ -42,7 +45,7 @@ public class TrainMenuScreen extends AbstractContainerScreen<TrainMenu> {
 
     // The slider, in a row of its own under the buttons, that the panel is taller by: its picture is cut
     // there, and a plain piece of it is put in between.
-    private static final int LIMIT_Y = BUTTON_Y + MOST_BUTTONS * BUTTON_STEP;
+    private static final int LIMIT_Y = BUTTON_Y + MOST_BUTTONS * CLOSE_STEP;
     private static final int CUT = 110, PLAIN = 40;
 
     private final List<MenuSwitch> switches = new ArrayList<>();
@@ -70,15 +73,17 @@ public class TrainMenuScreen extends AbstractContainerScreen<TrainMenu> {
         this.back = new DecoupleButton(car, false);
 
         int width = hasTank(car) || hasPicture(car) ? BUTTON_WIDTH : FULL_WIDTH;
-        int x = this.leftPos + BUTTON_X, y = this.topPos + BUTTON_Y + (MOST_BUTTONS - this.switches.size() - 2) * BUTTON_STEP / 2;
+        int step = car.isLocomotive() ? CLOSE_STEP : BUTTON_STEP;
+        int x = this.leftPos + BUTTON_X, y = this.topPos + BUTTON_Y + (MOST_BUTTONS - this.switches.size() - 2) * step / 2;
         for (MenuSwitch menuSwitch : this.switches) {
             this.addRenderableWidget(menuSwitch.makeButton(x, y, width, BUTTON_HEIGHT));
-            y += BUTTON_STEP;
+            y += step;
         }
         this.addRenderableWidget(this.front.makeButton(x, y, width, BUTTON_HEIGHT));
-        this.addRenderableWidget(this.back.makeButton(x, y + BUTTON_STEP, width, BUTTON_HEIGHT));
+        this.addRenderableWidget(this.back.makeButton(x, y + step, width, BUTTON_HEIGHT));
         if (car.isLocomotive()) {
             this.limit = this.addRenderableWidget(new SpeedLimitSlider(car, x, this.topPos + LIMIT_Y, FULL_WIDTH, BUTTON_HEIGHT));
+            this.addRenderableWidget(ScheduleButton.make(car, x, this.topPos + LIMIT_Y + CLOSE_STEP, FULL_WIDTH, BUTTON_HEIGHT));
         }
     }
 

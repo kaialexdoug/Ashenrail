@@ -114,6 +114,7 @@ public class TrainCar extends Entity {
     // told about them (see ZoneStop)
     private static final EntityDataAccessor<Float> ZONE_DISTANCE = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Byte> ZONE_NOTICE = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Component> ZONE_STATION = SynchedEntityData.defineId(TrainCar.class, EntityDataSerializers.COMPONENT);
 
     private static final Logger log = LoggerFactory.getLogger(TrainCar.class);
 
@@ -151,6 +152,7 @@ public class TrainCar extends Entity {
         this.entityData.define(SPEED_LIMIT, 0);
         this.entityData.define(ZONE_DISTANCE, 0.0f);
         this.entityData.define(ZONE_NOTICE, ZoneStop.NONE);
+        this.entityData.define(ZONE_STATION, Component.empty());
     }
 
     @Override
@@ -161,6 +163,7 @@ public class TrainCar extends Entity {
         this.entityData.set(IS_REVERSED, compoundTag.getBoolean("Reversed"));
         this.entityData.set(TRAIN_NAME, fittingName(compoundTag.getString("TrainName")));
         this.entityData.set(SPEED_LIMIT, compoundTag.getInt("SpeedLimit"));
+        if (compoundTag.contains("Autopilot", Tag.TAG_COMPOUND)) this.autopilot().load(compoundTag.getCompound("Autopilot"));
 
         // couplers that were let go with the railroad pole, and not yet parted
         this.frontReleased = compoundTag.getBoolean("FrontReleased");
@@ -242,6 +245,7 @@ public class TrainCar extends Entity {
             compoundTag.putBoolean("Powered", this.isPowered());
             compoundTag.putBoolean("Reversed", this.isReversed());
             if (this.getSpeedLimit() > 0) compoundTag.putInt("SpeedLimit", this.getSpeedLimit());
+            if (!this.autopilot().isBlank()) compoundTag.put("Autopilot", this.autopilot().save());
         }
         if (!this.getTrainName().isEmpty()) compoundTag.putString("TrainName", this.getTrainName());
 
@@ -1520,6 +1524,7 @@ public class TrainCar extends Entity {
     public void derail() {
         if (this.isDerailed()) return;
 
+        if (this.autopilot != null) this.autopilot.wrecked();
         // it is coupled to nothing any more, and what is left of its train goes on without it
         this.uncoupleAll();
         if (this.assembly != null) this.assembly.removeCar(this);
@@ -2089,6 +2094,7 @@ public class TrainCar extends Entity {
     @Override
     public void remove(Entity.RemovalReason reason) {
         TrainCar front = this.frontCoupledCar, rear = this.rearCoupledCar;
+        if (this.autopilot != null && reason.shouldDestroy()) this.autopilot.wrecked();
         this.uncoupleAll();
 
         if (this.currentEdge != null) {
@@ -2640,7 +2646,7 @@ public class TrainCar extends Entity {
         return limit == 0 ? this.getTopSpeed() : Math.min(this.getTopSpeed(), limit * KMH);
     }
 
-    // ---- stopping at a train assembler (see ZoneStop) -------------------------------------
+    // ---- stopping at a train assembler or a station (see ZoneStop) ------------------------
 
     // (only a locomotive that someone drives has one)
     private ZoneStop zoneStop = null;
@@ -2650,7 +2656,17 @@ public class TrainCar extends Entity {
         return this.zoneStop;
     }
 
-    // what the driver is told: one of the numbers in ZoneStop, and how far it is, in blocks
+    // ---- running by a schedule (see Autopilot) --------------------------------------------
+
+    private Autopilot autopilot = null;
+
+    Autopilot autopilot() {
+        if (this.autopilot == null) this.autopilot = new Autopilot(this);
+        return this.autopilot;
+    }
+
+    // what the driver is told: one of the numbers in ZoneStop, how far it is, in blocks, and the name of the
+    // station, if it is one (or nothing, for the plates of a train assembler)
     public byte getZoneNotice() {
         return this.entityData.get(ZONE_NOTICE);
     }
@@ -2659,8 +2675,17 @@ public class TrainCar extends Entity {
         return this.entityData.get(ZONE_DISTANCE);
     }
 
+    public Component getZoneStation() {
+        return this.entityData.get(ZONE_STATION);
+    }
+
     void tellZone(byte notice, double distance) {
+        this.tellZone(notice, distance, Component.empty());
+    }
+
+    void tellZone(byte notice, double distance, Component station) {
         this.entityData.set(ZONE_NOTICE, notice);
+        this.entityData.set(ZONE_STATION, station);
         // (rounded, so that it is not sent again for every tiny change)
         this.entityData.set(ZONE_DISTANCE, Math.round(distance * 10.0d) / 10.0f);
     }
@@ -2830,9 +2855,16 @@ public class TrainCar extends Entity {
                     this.speed = 0.0d;
                 } else if (this.isAlone()) {
                     if (this.isLocomotive()) {
-                        if (!this.zoneStop().drive()) this.easeEffort();
+                        // (one that runs by its schedule drives itself)
+                        Autopilot pilot = this.autopilot().isRunning() ? this.autopilot() : null;
+                        if (pilot != null) {
+                            pilot.drive(List.of(this), this.speed);
+                        } else {
+                            this.ownRoute.plan(Map.of());
+                            if (!this.zoneStop().drive()) this.easeEffort();
+                        }
                         this.speed = nextSpeed(this.speed, this.getPowerAt(this.speed), this.getBrake(), this.getCruisingSpeed());
-                        this.speed = this.zoneStop().settle(this.speed);
+                        this.speed = pilot != null ? pilot.settle(this.speed) : this.zoneStop().settle(this.speed);
                         this.setBraking(this.getBrake());
                     } else {
                         // (the friction is taken off twice a tick, as it always was)

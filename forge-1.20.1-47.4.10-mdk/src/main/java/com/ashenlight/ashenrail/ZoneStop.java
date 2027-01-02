@@ -1,26 +1,27 @@
 package com.ashenlight.ashenrail;
 
-import net.minecraft.util.Mth;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-// How a train stops by itself on the plates of a train assembler. Every locomotive has one of these,
-// on the server, and it does something only while someone drives that locomotive.
+// How a train stops by itself on the plates of a train assembler, and on the plate of a station. Every
+// locomotive has one of these, on the server, and it does something only while someone drives that
+// locomotive.
 //
-// It looks along the track ahead, the way the train is going, for plates that point that way too, and
-// tells the driver how far off they are (see ZoneHud): in yellow while the train can still stop on them,
-// in red once it is too fast for that. While the driver holds the key for it and the train can stop,
-// it has the lever: it pulls for as long as it can, then brakes just as hard as it takes, and the middle
-// of the car that goes first comes to rest on the middle of the plates.
+// It looks along the track ahead, the way the train is going, for the next plate of a station, or plates of
+// an assembler that point that way too, and tells the driver how far off they are (see ZoneHud): in yellow
+// while the train can still stop on them, in red once it is too fast for that. While the driver holds the
+// key for it and the train can stop, it has the lever: it pulls for as long as it can, then brakes just as
+// hard as it takes, and the middle of the car that goes first comes to rest on the middle of the plates.
 //
-// How hard that is it finds out by trying: it works out, tick by tick and with the very rules the train
-// rolls by (TrainCar.nextSpeed), where the train would stop.
+// (How hard that is: see Approach.)
 public final class ZoneStop {
     // what the driver is told
     public static final byte NONE = 0, IN_REACH = 1, TOO_FAST = 2, OCCUPIED = 3;
@@ -30,24 +31,12 @@ public final class ZoneStop {
     private static final double RANGE = 50.0d;
     private static final double AHEAD_OF_TIME = 60.0d;
 
-    // How hard it brakes, as a part of all there is, when it can choose. Once it brakes it does not pull
-    // again, unless braking as little as EASY would do.
-    private static final double COMFORTABLE = 0.7d, EASY = 0.4d;
-    // it brakes less and less below this speed, in blocks per tick, down to this part at a stand
-    private static final double SOFT_BELOW = 0.12d, SOFTEST = 0.35d;
-
-    // no train takes longer than this to stop, in ticks
-    private static final int LONGEST_STOP = 3000;
-
-    // nearer than this it is there; and the last bit, when it is that slow, it creeps, in blocks (per tick)
-    private static final double THERE = 1.0e-3d;
-    private static final double LAST_BIT = 0.02d, SLOW = 0.01d, CREEPS = 0.004d;
-
     private final TrainCar locomotive;
     // who is holding the key
     private Entity holder = null;
-    // whether it has the lever, and whether it has begun to brake
-    private boolean driving = false, braking = false;
+    // whether it has the lever
+    private boolean driving = false;
+    private final Approach approach = new Approach();
 
     // how far the train has to go, and whether that is the way the locomotive's nose points
     private double distance = 0.0d;
@@ -72,13 +61,13 @@ public final class ZoneStop {
         double speed = Math.abs(car.speed), effort = car.getEffort(), top = car.getCruisingSpeed();
         this.noseFirst = car.speed != 0.0d ? car.speed > 0.0d : !car.isReversed();
 
-        double least = stoppingDistance(speed, effort, 1.0d, top);
+        double least = Approach.stoppingDistance(speed, effort, 1.0d, top);
         Zone zone = this.find(Math.max(RANGE, least + speed * AHEAD_OF_TIME));
         if (zone == null) return this.rest(NONE, 0.0d);
         this.distance = zone.distance;
 
         // on the plates: it stays there while the key is held
-        if (zone.distance < THERE && (speed == 0.0d || this.driving)) {
+        if (zone.distance < Approach.THERE && (speed == 0.0d || this.driving)) {
             if (!this.driving || this.holder == null) return this.rest(NONE, 0.0d);
             car.tellZone(NONE, 0.0d);
             car.driveAt(0.0d);
@@ -89,19 +78,23 @@ public final class ZoneStop {
         byte notice = zone.occupied ? OCCUPIED : canStop ? IN_REACH : TOO_FAST;
         if (this.holder == null || notice != IN_REACH) {
             // (a train that stands is told nothing, until its driver asks for it)
-            return this.rest(this.holder == null && speed == 0.0d ? NONE : notice, zone.distance);
+            this.driving = false;
+            car.tellZone(this.holder == null && speed == 0.0d ? NONE : notice, zone.distance, zone.station);
+            return false;
         }
-        car.tellZone(notice, zone.distance);
+        car.tellZone(notice, zone.distance, zone.station);
 
         if (!this.driving) {
             this.driving = true;
-            this.braking = false;
+            this.approach.begin();
             // (the other locomotives of the train do not pull against it)
             for (TrainCar other : car.getGroupCars()) {
                 if (other != car && other.isLocomotive()) other.setLever(0);
             }
         }
-        car.driveAt(this.plan(speed, effort, top));
+        // pulling is no use with no power, or with the reverser set the other way
+        boolean pulls = car.isPowered() && this.noseFirst != car.isReversed();
+        car.driveAt(this.approach.effort(speed, effort, pulls ? 1.0d : 0.0d, top, this.distance));
         return true;
     }
 
@@ -111,70 +104,24 @@ public final class ZoneStop {
         return false;
     }
 
-    // the effort for this tick
-    private double plan(double speed, double effort, double top) {
-        // pulling is no use with no power, or with the reverser set the other way
-        boolean pulls = this.locomotive.isPowered() && this.noseFirst != this.locomotive.isReversed();
-        double more = TrainCar.eased(effort, pulls ? 1.0d : 0.0d);
-        double faster = nextSpeed(speed, more, top);
-
-        this.braking = stoppingDistance(faster, more, this.braking ? EASY : COMFORTABLE, top) > this.distance - faster;
-        if (!this.braking) return more;
-
-        // as hard as it takes to stop right there
-        double least = 0.0d, most = 1.0d;
-        for (int i = 0; i < 30; i++) {
-            double brake = (least + most) / 2.0d;
-            if (stoppingDistance(speed, effort, brake, top) > this.distance) least = brake;
-            else most = brake;
-        }
-        return TrainCar.eased(effort, -most * softness(speed));
-    }
-
-    // Called with the speed the train has after this tick's pulling or braking, in the locomotive's own
-    // terms. The last step of the way is exactly as long as what is left.
+    // called with the speed the train has after this tick's pulling or braking, in the locomotive's own terms
     double settle(double speed) {
         if (!this.driving) return speed;
-        double way = this.noseFirst ? 1.0d : -1.0d, ahead = speed * way;
-
-        if (this.distance < THERE) return 0.0d;
-        if (ahead >= this.distance) return this.distance * way;
-        if (this.distance < LAST_BIT && ahead < SLOW) return Math.min(this.distance, Math.max(ahead, CREEPS)) * way;
-        return speed;
-    }
-
-    // ---- where the train would stop ---------------------------------------------------------------
-
-    private static double softness(double speed) {
-        return Mth.clamp(SOFTEST + (1.0d - SOFTEST) * speed / SOFT_BELOW, SOFTEST, 1.0d);
-    }
-
-    // (the same as the train will do: see TrainCar.getPowerAt and getBrake)
-    private static double nextSpeed(double speed, double effort, double top) {
-        return TrainCar.nextSpeed(speed, effort > 0.0d && speed <= top ? effort : 0.0d, Math.max(0.0d, -effort), top);
-    }
-
-    // how far a train goes until it stands, if it brakes this hard from now on
-    private static double stoppingDistance(double speed, double effort, double brake, double top) {
-        double gone = 0.0d;
-        for (int tick = 0; tick < LONGEST_STOP; tick++) {
-            effort = TrainCar.eased(effort, -brake * softness(speed));
-            speed = nextSpeed(speed, effort, top);
-            if (speed <= 0.0d) break;
-            gone += speed;
-        }
-        return gone;
+        double way = this.noseFirst ? 1.0d : -1.0d;
+        return Approach.settle(speed * way, this.distance) * way;
     }
 
     // ---- the plates ahead -------------------------------------------------------------------------
 
     // how far the middle of the car that goes first is from the middle of the plates, along the track, and
-    // whether a car is in the way there, or on the way there
-    private record Zone(double distance, boolean occupied) {}
+    // whether a car is in the way there, or on the way there; and the station's name, if it is one
+    private record Zone(double distance, boolean occupied, Component station) {}
 
-    private record Plates(AssemblyTrack track, double distance, boolean towardB) {}
+    // Plates, and where they are on their piece of track. An assembler's (track) point one way: to its end B, or
+    // not. A station's can be come to both ways.
+    private record Plates(double distance, AssemblyTrack track, boolean towardB, Station station) {}
 
-    // the next plates within `range` blocks that point the way the train goes, or null
+    // the next plates within `range` blocks that the train can stop on the way it goes, or null
     private Zone find(double range) {
         Level level = this.locomotive.level();
 
@@ -185,17 +132,21 @@ public final class ZoneStop {
         boolean forward = towardFront == first.getTrainFacing() > 0.0d;
 
         // the plates around, by the track they are on
-        Map<TrackEdge, Plates> plates = new HashMap<>();
+        TrackGraph graph = TrackGraph.get(level);
+        Map<TrackEdge, List<Plates>> plates = new HashMap<>();
         Vec3 here = first.position();
         for (TrainAssemblerBlockEntity assembler : TrainAssemblerBlockEntity.loaded(level)) {
             AssemblyTrack track = assembler.getTrack();
             if (track == null || track.middle().distanceToSqr(here) > range * range) continue;
             TrackEdge edge = track.edge(level);
             if (edge == null) continue;
-
-            // (of two on the same piece of track, the one that is met first)
-            Plates these = new Plates(track, edge.project(track.middle()), track.facesNodeB(edge)), others = plates.get(edge);
-            if (others == null || others.towardB != these.towardB || (these.distance < others.distance) == these.towardB) plates.put(edge, these);
+            plates.computeIfAbsent(edge, one -> new ArrayList<>()).add(new Plates(edge.project(track.middle()), track, track.facesNodeB(edge), null));
+        }
+        for (Station station : Stations.get(level).all()) {
+            if (station.place().distanceToSqr(here) > range * range) continue;
+            TrackEdge edge = station.spot().edge(graph);
+            if (edge == null) continue;
+            plates.computeIfAbsent(edge, one -> new ArrayList<>()).add(new Plates(edge.project(station.place()), null, false, station));
         }
         if (plates.isEmpty()) return null;
 
@@ -204,20 +155,20 @@ public final class ZoneStop {
         TrackRoute way = new TrackRoute();
         way.copyFrom(first.route());
         TrackCursor cursor = first.cursor(way);
-        TrackGraph graph = TrackGraph.get(level);
 
         double walked = 0.0d, found = Double.POSITIVE_INFINITY, blocked = Double.POSITIVE_INFINITY;
-        AssemblyTrack track = null;
+        Plates next = null;
         for (int hop = 0; hop < 64 && walked <= Math.min(range, found + AssemblyTrack.LENGTH * 2); hop++) {
             boolean towardB = cursor.headsTowardB(forward);
             double sign = towardB ? 1.0d : -1.0d;
 
-            Plates these = plates.get(cursor.edge);
-            if (these != null && these.towardB == towardB && track == null) {
-                double gap = (these.distance - cursor.distance) * sign;
-                if (gap > -THERE) {
+            // (of several on the same piece of track, the one that is met first)
+            if (next == null) {
+                for (Plates these : plates.getOrDefault(cursor.edge, List.of())) {
+                    double gap = (these.distance - cursor.distance) * sign;
+                    if (these.track != null && these.towardB != towardB || gap <= -Approach.THERE || walked + gap >= found) continue;
                     found = walked + Math.max(0.0d, gap);
-                    track = these.track;
+                    next = these;
                 }
             }
             for (TrainCar other : cursor.edge.getTrainCars()) {
@@ -229,10 +180,10 @@ public final class ZoneStop {
             walked += cursor.room(forward);
             if (!cursor.cross(graph, forward)) break;
         }
-        if (track == null || found > range) return null;
+        if (next == null || found > range) return null;
 
         boolean occupied = blocked < found - TrainCar.TOUCHING;
-        for (TrainCar there : track.carsOn(level)) occupied |= there.isLoose();
-        return new Zone(found, occupied);
+        if (next.track != null) for (TrainCar there : next.track.carsOn(level)) occupied |= there.isLoose();
+        return new Zone(found, occupied, next.station == null ? Component.empty() : next.station.title());
     }
 }

@@ -13,13 +13,14 @@ import net.minecraft.world.entity.player.Inventory;
 import java.util.ArrayList;
 import java.util.List;
 
-// The steam locomotive's train menu: a panel like a furnace's. At the top left is the light that says
-// whether it is using fuel, the same as on the driver's display (see LeverHud: the locomotive has no
-// power switch), the two buttons for decoupling (see DecoupleButton), and the switch for the lights of
-// the train's other cars, if any of them has some. At the top right is the boiler, with as much water
-// in it as there is (see TankGauge). Under it is the fire, and to the left of that the place for the
-// fuel. The flame is gray while the fire is out; lit, it burns down as a furnace's does, over the
-// time that one piece of fuel lasts.
+// The steam locomotive's train menu: a panel like a furnace's. At the top left are the two buttons for
+// decoupling (see DecoupleButton), the one for the train's schedule (see ScheduleButton), and the switch for
+// the lights of the train's other cars, if any of them has some. At the top right is the boiler, with as
+// much water in it as there is (see TankGauge). Under it is the fire, and to the left of that the place for
+// the fuel. The flame is gray while the fire is out; lit, it burns down as a furnace's does, over the
+// time that one piece of fuel lasts. Under these are the light that says whether the locomotive is using
+// fuel, the same as on the driver's display (see LeverHud: it has no power switch), and how much coal the
+// tender has.
 //
 // The picture of the panel is made by model_tools/SteamMenuTexture.java. The water is the game's
 // own water.
@@ -43,11 +44,11 @@ public class SteamLocomotiveScreen extends AbstractContainerScreen<SteamLocomoti
     private static final int WARNING = 0xB02020;
 
     // the light for using fuel, with its rim, in the colours of the one on the driver's display
-    private static final int LIGHT_X = 9, LIGHT_Y = 19, LIGHT = 7;
+    private static final int LIGHT_X = 9, LIGHT_Y = 118, LIGHT = 7;
     private static final int LIGHT_RIM = 0xFF000000, LIGHT_DARK = 0xFF1F4D22, LIGHT_LIT = 0xFF4FC456;
 
     // the buttons, one under the other
-    private static final int BUTTON_X = 8, BUTTON_Y = 30, BUTTON_WIDTH = 96, BUTTON_HEIGHT = 16, BUTTON_STEP = 18;
+    private static final int BUTTON_X = 8, BUTTON_Y = 20, BUTTON_WIDTH = 96, BUTTON_HEIGHT = 16, BUTTON_STEP = 17;
 
     // the slider for the speed limit, across the panel
     private static final int LIMIT_Y = 128, LIMIT_WIDTH = 160;
@@ -77,9 +78,11 @@ public class SteamLocomotiveScreen extends AbstractContainerScreen<SteamLocomoti
         this.addRenderableWidget(this.front.makeButton(x, y, BUTTON_WIDTH, BUTTON_HEIGHT));
         this.addRenderableWidget(this.back.makeButton(x, y + BUTTON_STEP, BUTTON_WIDTH, BUTTON_HEIGHT));
 
+        this.addRenderableWidget(ScheduleButton.make(locomotive, x, y + 2 * BUTTON_STEP, BUTTON_WIDTH, BUTTON_HEIGHT));
+
         // (there are no lights in this locomotive: this switch is for the other cars)
         this.lights = new MenuSwitch.Lights(locomotive, Component.translatable("gui.ashenrail.train_menu.lights.all"), true);
-        this.addRenderableWidget(this.lights.makeButton(x, y + 2 * BUTTON_STEP, BUTTON_WIDTH, BUTTON_HEIGHT));
+        this.addRenderableWidget(this.lights.makeButton(x, y + 3 * BUTTON_STEP, BUTTON_WIDTH, BUTTON_HEIGHT));
         this.showLights();
 
         this.limit = this.addRenderableWidget(new SpeedLimitSlider(locomotive, x, this.topPos + LIMIT_Y, LIMIT_WIDTH, BUTTON_HEIGHT));
@@ -152,9 +155,9 @@ public class SteamLocomotiveScreen extends AbstractContainerScreen<SteamLocomoti
         // how much there is in the tender behind, if there is one, and whether it is shut in
         Tender tender = locomotive.getTenderBehind();
         if (tender != null) {
-            if (!tender.isChuteOpen()) graphics.drawString(this.font, CHUTE_CLOSED, 45, 84, WARNING, false);
-            graphics.drawString(this.font, Component.translatable("gui.ashenrail.train_menu.tender", tender.getCoal(), Tender.MAX_COAL),
-                    8, 118, WRITING, false);
+            if (!tender.isChuteOpen()) graphics.drawString(this.font, CHUTE_CLOSED, 45, 109, WARNING, false);
+            Component coal = Component.translatable("gui.ashenrail.train_menu.tender", tender.getCoal(), Tender.MAX_COAL);
+            graphics.drawString(this.font, coal, this.imageWidth - 8 - this.font.width(coal), LIGHT_Y, WRITING, false);
         }
     }
 
@@ -166,7 +169,7 @@ public class SteamLocomotiveScreen extends AbstractContainerScreen<SteamLocomoti
         boolean overTank = this.isHovering(TANK_X, TANK_Y, TankGauge.WIDTH, TankGauge.HEIGHT, mouseX, mouseY);
         if (locomotive == null || !this.menu.getCarried().isEmpty() && !overTank) return;
 
-        if (this.isHovering(LIGHT_X, LIGHT_Y, 90, LIGHT, mouseX, mouseY)) {
+        if (this.isHovering(LIGHT_X, LIGHT_Y, 65, LIGHT, mouseX, mouseY)) {
             Component says = locomotive.isSupplied() ? Component.translatable("gui.ashenrail.train_menu.using_fuel.tooltip") : locomotive.getNoPowerMessage();
             graphics.renderTooltip(this.font, this.font.split(says, 170), mouseX, mouseY);
         } else if (overTank) {
