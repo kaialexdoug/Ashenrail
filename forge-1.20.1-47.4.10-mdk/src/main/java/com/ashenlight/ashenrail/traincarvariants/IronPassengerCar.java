@@ -9,8 +9,8 @@ import java.util.List;
 
 import static com.ashenlight.ashenrail.AshenRail.IRON_PASSENGER_CAR_ITEMS;
 
-// The iron passenger car, in every colour: smooth steel, a band of dark glass, and two strips of light
-// along its ceiling.
+// The iron passenger car, in every colour: a smooth floor, a roof that is flush with its walls, and two
+// strips of light along its ceiling.
 public class IronPassengerCar extends PassengerCar {
     public IronPassengerCar(EntityType<?> type, Level level) {
         super(type, level);

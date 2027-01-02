@@ -183,14 +183,12 @@ public class PassengerCarBuilder {
     static final double SIDEFRAME_TOP = 10.5;
 
     // The body stands on the floor: one long room, with four windows in each side wall and a
-    // door in each end wall. Of the iron car's walls the foot is painted, and the rest is bare iron, with
-    // one dark band all round for the windows.
+    // door in each end wall. Of the iron car's walls the foot is painted, and the rest is bare iron.
     static final double FLOOR_H = 14.0;
     static final double BODY_END = 30.0;     // the end walls
     static final double BODY_X = 11.0;       // half the width of the body
-    static final double PAINT_TOP = 22.0;    // how high the paint reaches on the walls
+    static final double PAINT_TOP = 23.0;    // how high the paint reaches on the walls
     static final double WALL_TOP = 36.0;     // as high as the locomotives' walls
-    static final double BAND_LOW = 24.0, BAND_HIGH = 35.0;
 
     // The iron car's roof is flush with its walls: a slab as big as the body, a smaller one on it, which
     // rounds its edges off, and two flat boxes for the air conditioning.
@@ -203,8 +201,8 @@ public class PassengerCarBuilder {
     // the four windows of each side wall: the middle of each, half the width of its glass, and
     // the lower and upper edges of the glass
     static final double[] WINDOW_Z = {-21.0, -7.0, 7.0, 21.0};
-    static final double WINDOW_HALF = 5.0;
-    static final double WINDOW_LOW = 25.0, WINDOW_HIGH = 34.0;
+    static final double WINDOW_HALF = 4.0;
+    static final double WINDOW_LOW = 26.0, WINDOW_HIGH = 34.0;
 
     // The four seats, one behind the other down the middle of the car, all facing its front:
     // the middle of each, the front one first. They are as far forward as they can be: a
@@ -399,8 +397,7 @@ public class PassengerCarBuilder {
     static final int[] GRIME = {0x686060, 0x5A5152, 0x4A4142, 0x3E3637, 0x342D2D, 0x292424};
     static final int[] OAK = {0xC8A265, 0xB8945F, 0xA6844F, 0x8F7040, 0x6E5530};    // piston top
     static final int[] STEEL = {0xDDE1E4, 0xCCD1D5, 0xBCC2C7, 0xA5ABB1, 0x868C93};   // smooth steel sheet
-    static final int[] BAND = {0x3B4148, 0x2B3036, 0x22262B, 0x1A1D21};           // dark glass
-    static final int FLOOR = 0x8B9095;                                            // smooth flooring
+    static final int FLOOR = 0x5F6367;                                            // smooth flooring
     static final int[] LAMP = {0xFFFBE0, 0xFFE98A, 0xF2C04E, 0xB98A2E};
     static final int[] TAIL = {0xFF4332, 0xE5382A, 0xC42B1F};   // a tail lamp's glass (top, bottom), and its sides
     static final int REDSTONE = 0xB3261A;
@@ -590,57 +587,49 @@ public class PassengerCarBuilder {
         return lighter(STEEL[level], (int) Math.round((soft(a / 4.0, b / 4.0, 23) - 0.5) * 8.0 + (noise(a, b, 24) - 0.5) * 6.0));
     }
 
-    // The dark band all round the car that its windows are in: it shines a little along its upper edge, as
-    // glass does.
-    static int band(int a, int ih) {
-        if (ih == (int) BAND_LOW || ih == (int) BAND_HIGH - 1) return solid(BAND[2]);
-        return solid(BAND[Math.floorMod(a + ih, 9) < 2 ? 0 : 1]);
-    }
-
-    // one pixel of a side wall: paint along its foot, steel above it, and the band with four windows
+    // one pixel of a side wall: paint along its foot, bare iron above it, and four windows
     static int wallSide(int iz, int ih, double z, double h) {
         if (WOOD != null) return woodenSide(iz, ih, z, h);
         if (h < PAINT_TOP) return painted(iz, ih);
-        if (ih == (int) PAINT_TOP) return solid(STEEL[0]);                           // a bright line along the paint's edge
-        if (ih == 35) return solid(STEEL[1]);
+        if (ih == (int) PAINT_TOP) return calm(IRON, 0, iz, ih, 71);                 // a bright line along the paint's edge
+        if (ih == 35) return calm(IRON, 0, iz, ih, 8);                               // bright lip under the roof
 
-        if (between(h, BAND_LOW, BAND_HIGH)) {
-            for (double window : WINDOW_Z) {
-                double away = Math.abs(z - window);
-                // (the corners of the glass are rounded off)
-                boolean corner = away > WINDOW_HALF - 1.0 && (ih == (int) WINDOW_LOW || ih == (int) WINDOW_HIGH - 1);
-                if (away < WINDOW_HALF && between(h, WINDOW_LOW, WINDOW_HIGH) && !corner) return CLEAR;
-            }
-            if (Math.abs(z) < 28.0) return band(iz, ih);
+        for (double window : WINDOW_Z) {
+            double away = Math.abs(z - window);
+            if (away < WINDOW_HALF && between(h, WINDOW_LOW, WINDOW_HIGH)) return CLEAR;
+            if (away < WINDOW_HALF + 1.0 && between(h, WINDOW_LOW - 1.0, WINDOW_HIGH + 1.0)) return shade(DARK, 2, iz, ih, 6);   // its frame
         }
-        return sheet(Math.abs(z) > 29.0 ? 3 : 2, iz, ih);
+
+        // a small grille high up between the first two windows, and between the last two
+        if (between(Math.abs(z), 13.0, 15.0) && between(h, 29.0, 33.0)) return solid(ih % 2 == 0 ? DARK[3] : IRON[3]);
+        // a row of rivets over the paint
+        if (ih == 24 && Math.floorMod(iz, 4) == 1) return solid(IRON[3]);
+        return calm(IRON, 1, iz, ih, 10);
     }
 
-    // one pixel of an end wall: a door in the middle with a tall window in it, and the band with a window
-    // on each side of the door
+    // one pixel of an end wall: a door in the middle with a window in it, and on each side of
+    // the door a narrow window over a patch of paint
     static int wallEnd(int ix, int ih, double x, double h) {
         if (WOOD != null) return woodenEnd(ix, ih, x, h);
         double away = Math.abs(x);
         int ia = (int) Math.floor(away);
+        if (ih == 35) return calm(IRON, 0, ix, ih, 8);                               // bright lip under the roof
 
         if (away < 4.0 && h < 34.0) {
-            if (ia == 3 || ih == 33) return solid(STEEL[4]);                         // the door's edges
-            boolean corner = ia == 1 && (ih == 21 || ih == 31);
-            if (away < 2.0 && between(h, 21.0, 32.0) && !corner) return CLEAR;       // its window
-            if (between(h, 20.0, 33.0)) return solid(BAND[2]);                       // the window's rubber seal
+            if (ia == 3 || ih == 33) return solid(IRON[4]);                          // the door's edges
+            if (away < 2.0 && between(h, 26.0, 32.0)) return CLEAR;                  // its window
+            if (between(h, 25.0, 33.0)) return shade(DARK, 2, ix, ih, 6);            // the window's frame
+            if (ix == 1 && between(h, 20.0, 22.0)) return solid(IRON[0]);            // handle
             if (ih == 14) return shade(DARK, 3, ix, ih, 50);                         // kick plate
-            if (ih == 18 && ia < 2) return solid(STEEL[0]);                          // handle
-            return sheet(2, ix, ih);
+            if (ih == 19 || ih == 23) return calm(IRON, 3, ix, ih, 51);              // pressed panels
+            return calm(IRON, 2, ix, ih, 72);
         }
 
         if (h < PAINT_TOP) return painted(ix, ih);
-        if (ih == (int) PAINT_TOP) return solid(STEEL[0]);                           // the bright line, come round the corner
-        if (ih == 35) return solid(STEEL[1]);
-        if (between(h, BAND_LOW, BAND_HIGH) && away < 10.0 && away >= 4.0) {
-            if (between(away, 5.0, 9.0) && between(h, WINDOW_LOW, WINDOW_HIGH)) return CLEAR;
-            return band(ix, ih);
-        }
-        return sheet(ia == 10 ? 3 : 2, ix, ih);
+        if (ih == (int) PAINT_TOP) return calm(IRON, 0, ix, ih, 71);                 // the bright line, come round the corner
+        if (between(away, 6.0, 9.0) && between(h, WINDOW_LOW, WINDOW_HIGH)) return CLEAR;
+        if (between(away, 5.0, 10.0) && between(h, WINDOW_LOW - 1.0, WINDOW_HIGH + 1.0)) return shade(DARK, 2, ix, ih, 6);
+        return calm(IRON, 1, ix, ih, 10);
     }
 
     // ------------------------------------------------------------------------------------
@@ -1183,8 +1172,6 @@ public class PassengerCarBuilder {
                 // sheet of its own.
                 if (top) return ceiling(ix, iz);
                 if (face == Face.UP) return CLEAR;
-                // (in the iron car the posts between the windows are dark outside only)
-                if (WOOD == null && !end && between(h, BAND_LOW, BAND_HIGH) && wallSide(iz, ih, z, h) != CLEAR) return sheet(1, iz, ih);
                 return end ? wallEnd(ix, ih, x, h) : wallSide(iz, ih, z, h);
             }
 
