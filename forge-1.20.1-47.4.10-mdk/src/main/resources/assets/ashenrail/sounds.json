@@ -1,22 +1,38 @@
 {
   "track_clack_slow": {
     "sounds": [
-      "ashenrail:track_clack_slow"
+      "ashenrail:track_clack/slow_1",
+      "ashenrail:track_clack/slow_2",
+      "ashenrail:track_clack/slow_3",
+      "ashenrail:track_clack/slow_4",
+      "ashenrail:track_clack/slow_5"
     ]
   },
   "track_clack": {
     "sounds": [
-      "ashenrail:track_clack"
+      "ashenrail:track_clack/normal_1",
+      "ashenrail:track_clack/normal_2",
+      "ashenrail:track_clack/normal_3",
+      "ashenrail:track_clack/normal_4",
+      "ashenrail:track_clack/normal_5"
     ]
   },
   "track_clack_brisk": {
     "sounds": [
-      "ashenrail:track_clack_brisk"
+      "ashenrail:track_clack/brisk_1",
+      "ashenrail:track_clack/brisk_2",
+      "ashenrail:track_clack/brisk_3",
+      "ashenrail:track_clack/brisk_4",
+      "ashenrail:track_clack/brisk_5"
     ]
   },
   "track_clack_fast": {
     "sounds": [
-      "ashenrail:track_clack_fast"
+      "ashenrail:track_clack/fast_1",
+      "ashenrail:track_clack/fast_2",
+      "ashenrail:track_clack/fast_3",
+      "ashenrail:track_clack/fast_4",
+      "ashenrail:track_clack/fast_5"
     ]
   },
   "track_roll": {

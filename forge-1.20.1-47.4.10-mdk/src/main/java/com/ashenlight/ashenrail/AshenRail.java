@@ -136,7 +136,7 @@ public class AshenRail
 
     // sounds
     // the four clacks of a car's wheels over a joint in the rails, closer together the faster the car
-    // is (see TrainCar.playTrackClack)
+    // is (see TrainCar.playTrackClack). Each is one of five recordings, by chance.
     public static final RegistryObject<SoundEvent> TRACK_CLACK_SLOW_SOUND = SOUNDS.register("track_clack_slow",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "track_clack_slow")));
     public static final RegistryObject<SoundEvent> TRACK_CLACK_SOUND = SOUNDS.register("track_clack",
