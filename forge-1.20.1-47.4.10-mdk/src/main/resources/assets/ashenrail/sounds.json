@@ -40,6 +40,25 @@
       "ashenrail:track_roll"
     ]
   },
+  "oil_splash": {
+    "subtitle": "subtitles.entity.generic.splash",
+    "sounds": [
+      "ashenrail:oil_swim/splash_1",
+      "ashenrail:oil_swim/splash_2",
+      "ashenrail:oil_swim/splash_3"
+    ]
+  },
+  "oil_swim": {
+    "subtitle": "subtitles.entity.generic.swim",
+    "sounds": [
+      "ashenrail:oil_swim/swim_1",
+      "ashenrail:oil_swim/swim_2",
+      "ashenrail:oil_swim/swim_3",
+      "ashenrail:oil_swim/swim_4",
+      "ashenrail:oil_swim/swim_5",
+      "ashenrail:oil_swim/swim_6"
+    ]
+  },
   "oil_flow": {
     "subtitle": "subtitles.ashenrail.oil_flow",
     "sounds": [

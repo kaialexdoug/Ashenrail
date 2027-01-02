@@ -158,6 +158,11 @@ public class AshenRail
     // oil that flows
     public static final RegistryObject<SoundEvent> OIL_FLOW_SOUND = SOUNDS.register("oil_flow",
             () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "oil_flow")));
+    // someone who gets into it, and who moves through it
+    public static final RegistryObject<SoundEvent> OIL_SPLASH_SOUND = SOUNDS.register("oil_splash",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "oil_splash")));
+    public static final RegistryObject<SoundEvent> OIL_SWIM_SOUND = SOUNDS.register("oil_swim",
+            () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(AshenRail.MODID, "oil_swim")));
 
     // the steam locomotive's whistle and the other locomotives' horns: each a short sound
     // that repeats for as long as the horn key is held (see HornSounds)
